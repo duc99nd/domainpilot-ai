@@ -1,0 +1,373 @@
+// CareGuide AI relational schema.
+// All data is synthetic. Timestamps are stored as timestamptz (UTC) and
+// presented in Asia/Ho_Chi_Minh by the application.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  runtime                = "nodejs"
+  importFileExtension    = "js"
+  generatedFileExtension = "ts"
+}
+
+datasource db {
+  provider   = "postgresql"
+}
+
+enum ConsultationType {
+  IN_PERSON
+  VIDEO
+}
+
+enum SlotStatus {
+  AVAILABLE
+  BOOKED
+  BLOCKED
+}
+
+enum AppointmentStatus {
+  CONFIRMED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum PendingActionKind {
+  BOOK
+  CANCEL
+  RESCHEDULE
+}
+
+enum MessageRole {
+  user
+  assistant
+}
+
+// ---------------------------------------------------------------------------
+// Directory
+// ---------------------------------------------------------------------------
+
+model Location {
+  id           String   @id
+  city         String
+  citySlug     String   @map("city_slug")
+  district     String
+  districtSlug String   @map("district_slug")
+  clinics      Clinic[]
+
+  @@unique([citySlug, districtSlug])
+  @@map("locations")
+}
+
+model Specialty {
+  id            String     @id
+  code          String     @unique
+  nameVi        String     @map("name_vi")
+  nameEn        String     @map("name_en")
+  descriptionVi String     @map("description_vi")
+  descriptionEn String     @map("description_en")
+  /// Alternate VI/EN terms used by keyword search and the rule-based NLU.
+  synonyms      String[]
+  providers     Provider[]
+  services      Service[]
+
+  @@map("specialties")
+}
+
+model Clinic {
+  id                String     @id
+  slug              String     @unique
+  name              String
+  locationId        String     @map("location_id")
+  location          Location   @relation(fields: [locationId], references: [id])
+  address           String
+  /// Fictional phone number in a reserved, non-routable format.
+  phone             String
+  /// Weekly opening hours: { "mon": ["07:30","17:00"] | null, ... }
+  openingHours      Json       @map("opening_hours")
+  languages         String[]
+  amenities         String[]
+  paymentMethods    String[]   @map("payment_methods")
+  acceptsDemoInsurance Boolean @default(false) @map("accepts_demo_insurance")
+  descriptionVi     String     @map("description_vi")
+  descriptionEn     String     @map("description_en")
+  /// Accent-folded, lowercase text for keyword search (see normalizeText).
+  searchText        String     @map("search_text")
+  providers         Provider[]
+  services          Service[]
+  documents         KnowledgeDocument[]
+
+  @@index([locationId])
+  @@map("clinics")
+}
+
+model Provider {
+  id                String             @id
+  slug              String             @unique
+  fullName          String             @map("full_name")
+  title             String
+  specialtyId       String             @map("specialty_id")
+  specialty         Specialty          @relation(fields: [specialtyId], references: [id])
+  clinicId          String             @map("clinic_id")
+  clinic            Clinic             @relation(fields: [clinicId], references: [id])
+  languages         String[]
+  consultationTypes ConsultationType[] @map("consultation_types")
+  consultationFeeVnd Int               @map("consultation_fee_vnd")
+  yearsInPractice   Int                @map("years_in_practice")
+  bioVi             String             @map("bio_vi")
+  bioEn             String             @map("bio_en")
+  avatarHue         Int                @map("avatar_hue")
+  searchText        String             @map("search_text")
+  schedules         ProviderSchedule[]
+  slots             AppointmentSlot[]
+  appointments      Appointment[]
+
+  @@index([specialtyId])
+  @@index([clinicId])
+  @@index([consultationFeeVnd])
+  @@map("providers")
+}
+
+model Service {
+  id          String     @id
+  clinicId    String     @map("clinic_id")
+  clinic      Clinic     @relation(fields: [clinicId], references: [id])
+  specialtyId String?    @map("specialty_id")
+  specialty   Specialty? @relation(fields: [specialtyId], references: [id])
+  code        String
+  nameVi      String     @map("name_vi")
+  nameEn      String     @map("name_en")
+  priceVnd    Int        @map("price_vnd")
+  durationMin Int        @map("duration_min")
+
+  @@unique([clinicId, code])
+  @@index([priceVnd])
+  @@map("services")
+}
+
+/// Weekly working template used to generate concrete appointment slots.
+model ProviderSchedule {
+  id               String           @id
+  providerId       String           @map("provider_id")
+  provider         Provider         @relation(fields: [providerId], references: [id])
+  /// ISO weekday: 1 = Monday ... 7 = Sunday.
+  weekday          Int
+  /// Local wall-clock time in Asia/Ho_Chi_Minh, "HH:mm".
+  startTime        String           @map("start_time")
+  endTime          String           @map("end_time")
+  slotMinutes      Int              @map("slot_minutes")
+  consultationType ConsultationType @map("consultation_type")
+
+  @@index([providerId, weekday])
+  @@map("provider_schedules")
+}
+
+model AppointmentSlot {
+  id               String           @id
+  providerId       String           @map("provider_id")
+  provider         Provider         @relation(fields: [providerId], references: [id])
+  startsAt         DateTime         @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime         @map("ends_at") @db.Timestamptz(3)
+  /// Local calendar date (Asia/Ho_Chi_Minh) for cheap date filtering.
+  localDate        String           @map("local_date")
+  consultationType ConsultationType @map("consultation_type")
+  status           SlotStatus       @default(AVAILABLE)
+  /// Optimistic concurrency counter, incremented on every status change.
+  version          Int              @default(0)
+  appointments     Appointment[]
+
+  @@unique([providerId, startsAt])
+  @@index([status, startsAt])
+  @@index([providerId, localDate, status])
+  @@map("appointment_slots")
+}
+
+// ---------------------------------------------------------------------------
+// Users, appointments and confirmations
+// ---------------------------------------------------------------------------
+
+/// Anonymous demo identity issued per browser through a signed cookie.
+model DemoUser {
+  id             String          @id @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt     DateTime        @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  appointments   Appointment[]
+  conversations  Conversation[]
+  pendingActions PendingAction[]
+
+  @@map("demo_users")
+}
+
+model Appointment {
+  id               String            @id @db.Uuid
+  referenceCode    String            @unique @map("reference_code")
+  userId           String            @map("user_id") @db.Uuid
+  user             DemoUser          @relation(fields: [userId], references: [id])
+  providerId       String            @map("provider_id")
+  provider         Provider          @relation(fields: [providerId], references: [id])
+  slotId           String            @map("slot_id")
+  slot             AppointmentSlot   @relation(fields: [slotId], references: [id])
+  /// Denormalized from the slot so the overlap exclusion constraint can use it.
+  startsAt         DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime          @map("ends_at") @db.Timestamptz(3)
+  status           AppointmentStatus @default(CONFIRMED)
+  patientName      String            @map("patient_name")
+  idempotencyKey   String            @map("idempotency_key")
+  rescheduledFromId String?          @unique @map("rescheduled_from_id") @db.Uuid
+  rescheduledFrom  Appointment?      @relation("Reschedule", fields: [rescheduledFromId], references: [id])
+  rescheduledTo    Appointment?      @relation("Reschedule")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  cancelledAt      DateTime?         @map("cancelled_at") @db.Timestamptz(3)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, status, startsAt])
+  @@map("appointments")
+}
+
+/// A server-side record of an action the assistant prepared but the user has
+/// not yet confirmed. Only the SHA-256 hash of the confirmation token is stored.
+model PendingAction {
+  id             String            @id @db.Uuid
+  userId         String            @map("user_id") @db.Uuid
+  user           DemoUser          @relation(fields: [userId], references: [id])
+  conversationId String?           @map("conversation_id") @db.Uuid
+  kind           PendingActionKind
+  payload        Json
+  tokenHash      String            @unique @map("token_hash")
+  expiresAt      DateTime          @map("expires_at") @db.Timestamptz(3)
+  consumedAt     DateTime?         @map("consumed_at") @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@map("pending_actions")
+}
+
+// ---------------------------------------------------------------------------
+// Conversations
+// ---------------------------------------------------------------------------
+
+model Conversation {
+  id        String    @id @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      DemoUser  @relation(fields: [userId], references: [id])
+  title     String
+  /// Zod-validated ConversationState (last criteria, last result ids, locale).
+  state     Json
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  messages  Message[]
+  toolExecutions ToolExecution[]
+
+  @@index([userId, updatedAt])
+  @@map("conversations")
+}
+
+model Message {
+  id             String       @id
+  conversationId String       @map("conversation_id") @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           MessageRole
+  /// UI message parts (text, citations, cards) used to rehydrate the thread.
+  parts          Json
+  /// Model, provider, token usage and latency for assistant messages.
+  meta           Json?
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+/// Audit log of tool calls. Inputs are stored after redaction.
+model ToolExecution {
+  id             String        @id @db.Uuid
+  conversationId String?       @map("conversation_id") @db.Uuid
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String        @map("user_id") @db.Uuid
+  toolName       String        @map("tool_name")
+  status         String
+  input          Json
+  resultCount    Int?          @map("result_count")
+  errorCode      String?       @map("error_code")
+  durationMs     Int           @map("duration_ms")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([toolName, createdAt])
+  @@map("tool_executions")
+}
+
+// ---------------------------------------------------------------------------
+// Knowledge base and retrieval
+// ---------------------------------------------------------------------------
+
+model KnowledgeDocument {
+  id          String          @id
+  /// Path relative to data/knowledge-base, e.g. "clinics/an-binh/parking.vi.md".
+  sourcePath  String          @unique @map("source_path")
+  title       String
+  language    String
+  docType     String          @map("doc_type")
+  clinicId    String?         @map("clinic_id")
+  clinic      Clinic?         @relation(fields: [clinicId], references: [id])
+  contentHash String          @map("content_hash")
+  /// Chunking parameters used, so a config change triggers re-chunking.
+  chunkConfig String          @map("chunk_config")
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  chunks      DocumentChunk[]
+
+  @@index([docType, language])
+  @@index([clinicId])
+  @@map("knowledge_documents")
+}
+
+model DocumentChunk {
+  id          String            @id
+  documentId  String            @map("document_id")
+  document    KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunkIndex  Int               @map("chunk_index")
+  heading     String
+  content     String
+  /// Accent-folded text; a generated tsvector column is built from it in SQL.
+  searchText  String            @map("search_text")
+  contentHash String            @map("content_hash")
+  tokenCount  Int               @map("token_count")
+  embeddings  ChunkEmbedding[]
+
+  @@unique([documentId, chunkIndex])
+  @@map("document_chunks")
+}
+
+/// One row per (chunk, embedding model). The vector column has no fixed
+/// dimension so several models can coexist; queries always filter by model
+/// and the dimension is recorded and checked on write.
+model ChunkEmbedding {
+  id          String                       @id @default(uuid()) @db.Uuid
+  chunkId     String                       @map("chunk_id")
+  chunk       DocumentChunk                @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  model       String
+  dimensions  Int
+  contentHash String                       @map("content_hash")
+  embedding   Unsupported("vector")
+  createdAt   DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([chunkId, model])
+  @@index([model])
+  @@map("chunk_embeddings")
+}
+
+model EvaluationRun {
+  id             String   @id @db.Uuid
+  suite          String
+  /// Pipeline under test, e.g. "retrieval:lexical", "agent:mock", "agent:openai:gpt-x".
+  mode           String
+  /// "deterministic" | "retrieval" | "llm"
+  category       String
+  datasetVersion String   @map("dataset_version")
+  caseCount      Int      @map("case_count")
+  metrics        Json
+  cases          Json
+  startedAt      DateTime @map("started_at") @db.Timestamptz(3)
+  finishedAt     DateTime @map("finished_at") @db.Timestamptz(3)
+
+  @@index([suite, startedAt])
+  @@map("evaluation_runs")
+}

@@ -1,0 +1,38 @@
+{
+  "name": "@careguide/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@careguide/shared": "workspace:*",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "dotenv": "^18.0.10",
+    "pg": "8.23.1",
+    "prisma": "7.10.1"
+  },
+  "devDependencies": {
+    "@careguide/config": "workspace:*",
+    "@types/pg": "^8.23.1"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "generate": "prisma generate --config prisma.config.ts",
+    "build": "pnpm generate && tsc -p tsconfig.build.json",
+    "typecheck": "pnpm generate && tsc --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run --passWithNoTests",
+    "db:migrate": "prisma migrate deploy --config prisma.config.ts",
+    "db:seed": "tsx src/seed.ts",
+    "db:reset": "prisma migrate reset --force --config prisma.config.ts && tsx src/seed.ts",
+    "db:purge": "tsx src/purge.ts",
+    "kb:generate": "tsx src/catalog/generate-kb.ts"
+  }
+}
