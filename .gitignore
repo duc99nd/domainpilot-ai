@@ -26,3 +26,7 @@ evaluations/results/tmp/
 .claude/
 skills-lock.json
 packages/database/prisma7.config.ts
+
+# Next.js generated
+*.tsbuildinfo
+next-env.d.ts

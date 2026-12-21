@@ -1,0 +1,75 @@
+import { Badge } from '@/components/ui/badge';
+import type { Dictionary } from '@/lib/i18n/dictionaries';
+
+export interface EvalRun {
+  id: string;
+  suite: string;
+  mode: string;
+  category: string | null;
+  datasetVersion: string;
+  caseCount: number;
+  metrics: Record<string, number | null>;
+  startedAt: string;
+  finishedAt: string | null;
+  cases?: Array<{
+    id: string;
+    category: string;
+    language: string;
+    passed: boolean;
+    input?: string;
+    details?: Record<string, unknown>;
+  }>;
+}
+
+/** Ratios (0-1) render as percentages, `*Ms` keys as milliseconds, everything else raw. */
+export function MetricBars({
+  metrics,
+  empty,
+}: {
+  metrics: Record<string, number | null>;
+  empty: string;
+}) {
+  const entries = Object.entries(metrics);
+  if (entries.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
+  return (
+    <dl className="grid gap-3">
+      {entries.map(([key, value]) => {
+        const isMs = key.endsWith('Ms');
+        const isRatio = !isMs && value !== null && value >= 0 && value <= 1;
+        const text =
+          value === null
+            ? '—'
+            : isMs
+              ? `${Math.round(value)} ms`
+              : isRatio
+                ? `${(value * 100).toFixed(1)}%`
+                : String(value);
+        return (
+          <div key={key}>
+            <div className="flex items-baseline justify-between gap-2 text-sm">
+              <dt className="min-w-0 break-words text-muted-foreground">{key}</dt>
+              <dd className="font-semibold tabular-nums">{text}</dd>
+            </div>
+            {isRatio && value !== null && (
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden>
+                <div
+                  className="h-full rounded-full bg-primary"
+                  style={{ width: `${value * 100}%` }}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+export function MockBadge({ mode, t }: { mode: string; t: Dictionary }) {
+  if (mode !== 'mock') return null;
+  return (
+    <Badge variant="outline" title={t.evaluations.mockWarning}>
+      {t.demo.mockBadge}
+    </Badge>
+  );
+}
