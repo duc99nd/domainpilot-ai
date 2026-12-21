@@ -12,3 +12,13 @@ allowBuilds:
   onnxruntime-node: true
   sharp: true
   protobufjs: true
+  # Install-time telemetry from swagger-ui-dist; not needed.
+  '@scarf/scarf': false
+
+minimumReleaseAgeExclude:
+  - '@ai-sdk/gateway@4.0.177'
+  - '@ai-sdk/provider-utils@5.0.97'
+  - '@nestjs/common@12.7.4'
+  - '@nestjs/core@12.7.4'
+  - '@nestjs/platform-express@12.7.4'
+  - ai@7.1.16

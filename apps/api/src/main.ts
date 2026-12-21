@@ -1,0 +1,33 @@
+import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
+import { loadRootEnv } from '@careguide/database';
+
+loadRootEnv();
+// Import after env is loaded: the module reads configuration at import time.
+const { AppModule } = await import('./app.module.js');
+const { ErrorsFilter } = await import('./common/errors.filter.js');
+const { loadConfig } = await import('./config.js');
+
+const config = loadConfig();
+const app = await NestFactory.create(AppModule, { logger: ['error', 'warn', 'log'] });
+app.setGlobalPrefix('api');
+app.use(cookieParser());
+app.enableCors({ origin: config.WEB_ORIGIN, credentials: true });
+app.useGlobalFilters(new ErrorsFilter());
+app.enableShutdownHooks();
+
+const document = SwaggerModule.createDocument(
+  app,
+  new DocumentBuilder()
+    .setTitle('CareGuide AI API')
+    .setDescription('Demo API for a bilingual healthcare appointment assistant. All data is fictional.')
+    .setVersion('0.1.0')
+    .build(),
+);
+SwaggerModule.setup('api/docs', app, document);
+
+await app.listen(config.API_PORT, '127.0.0.1');
+new Logger('Bootstrap').log(`API listening on http://127.0.0.1:${config.API_PORT} (LLM: ${config.LLM_PROVIDER}, retrieval: ${config.RETRIEVAL_MODE})`);

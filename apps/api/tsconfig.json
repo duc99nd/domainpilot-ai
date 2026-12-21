@@ -1,0 +1,12 @@
+{
+  "extends": "@careguide/config/tsconfig.node.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "declaration": false,
+    "isolatedModules": false
+  },
+  "include": ["src"]
+}
