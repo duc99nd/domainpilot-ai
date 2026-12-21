@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Everything runs in mock mode: no API keys, no paid model calls.
+env:
+  LLM_PROVIDER: mock
+  EMBEDDING_PROVIDER: none
+  RETRIEVAL_MODE: lexical
+  SESSION_SECRET: ci-only-session-secret-not-used-anywhere-else
+  DATABASE_URL: postgresql://careguide:careguide@127.0.0.1:5432/careguide
+  TEST_DATABASE_URL: postgresql://careguide:careguide@127.0.0.1:5432/careguide_test
+
+jobs:
+  validate:
+    name: Lint, typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: pnpm validate
+
+  integration:
+    name: Integration tests, evaluations and E2E
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: careguide
+          POSTGRES_PASSWORD: careguide
+          POSTGRES_DB: careguide
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U careguide" --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - name: Create test database
+        run: PGPASSWORD=careguide psql -h 127.0.0.1 -U careguide -d careguide -f scripts/db-init.sql
+      - run: pnpm turbo run build
+      - run: pnpm test:integration
+      - name: Prepare demo database
+        run: pnpm db:migrate && pnpm db:seed && pnpm ai:ingest
+      - name: Evaluations (lexical retrieval + deterministic mock agent)
+        run: pnpm ai:evaluate --no-save --min-pass 0.9
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

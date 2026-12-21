@@ -1,0 +1,47 @@
+import { expect, test } from '@playwright/test';
+
+test('landing page shows the demo notice and real catalogue counts @mobile', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('demo-notice')).toContainText('115');
+  await expect(page.getByTestId('home-stats')).toContainText('30');
+  await page.getByTestId('cta-assistant').click();
+  await expect(page).toHaveURL(/\/assistant/);
+});
+
+test('switches the interface language', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('locale-en').click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Find a doctor');
+  await page.getByTestId('locale-vi').click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Tìm bác sĩ');
+});
+
+test('filters the directory and opens a provider with live availability', async ({ page }) => {
+  await page.goto('/providers');
+  await page.getByLabel(/Chuyên khoa|Specialty/).selectOption('cardiology');
+  await expect(page).toHaveURL(/specialty=cardiology/);
+  const first = page.getByTestId('provider-card').first();
+  await expect(first).toContainText(/Tim mạch/);
+  await first.getByRole('link').first().click();
+  await expect(page.getByTestId('provider-details')).toBeVisible();
+  await expect(page.getByTestId('booking-panel').getByTestId('slot-time').first()).toBeVisible();
+});
+
+test('unknown provider returns the not-found page', async ({ page }) => {
+  const response = await page.goto('/providers/does-not-exist');
+  expect(response?.status()).toBe(404);
+});
+
+test('knowledge sources page runs retrieval', async ({ page }) => {
+  await page.goto('/sources');
+  const panel = page.getByTestId('retrieval-panel');
+  await panel.getByRole('textbox').first().fill('gửi xe ô tô Mộc Lan');
+  await panel.getByRole('button', { name: /Tìm|Search/ }).click();
+  await expect(panel).toContainText(/Mộc Lan|Moc Lan/);
+  await expect(page.getByTestId('documents-table')).toBeVisible();
+});
+
+test('evaluation dashboard states that mock runs are not model performance', async ({ page }) => {
+  await page.goto('/evaluations');
+  await expect(page.getByTestId('eval-honesty')).toBeVisible();
+});

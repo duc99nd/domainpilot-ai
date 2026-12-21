@@ -1,13 +1,16 @@
 /**
  * pnpm ai:evaluate [--suite retrieval|agent|all] [--modes lexical,vector,hybrid]
  *                  [--embeddings local|openai|gemini] [--provider mock|openai|gemini]
- *                  [--k 5] [--no-save]
+ *                  [--k 5] [--no-save] [--min-pass 0.9]
  *
  * Runs the evaluation datasets against the local database and writes results
  * to evaluations/results/*.json and the evaluation_runs table. Real LLM runs
  * only happen when --provider names one AND its API key is set; otherwise the
  * suite is reported as "not run". Mock results describe the deterministic
  * pipeline, never language-model quality.
+ *
+ * --no-save    print results only (no JSON files, no database rows), e.g. in CI
+ * --min-pass   exit non-zero if any run's pass rate is below this fraction
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -40,9 +43,15 @@ interface RunRecord {
   finishedAt: Date;
 }
 
+const passRates: { name: string; rate: number }[] = [];
+
 async function save(db: Database, run: RunRecord, persist: boolean) {
-  mkdirSync(RESULTS_DIR, { recursive: true });
+  const metrics = run.metrics as Record<string, unknown>;
+  const rate = metrics['passRate'] ?? metrics['taskCompletionRate'];
+  if (typeof rate === 'number') passRates.push({ name: `${run.suite}:${run.mode}`, rate });
   const file = `${RESULTS_DIR}${run.suite}-${run.mode}.json`;
+  if (!persist) return `${file} (not written: --no-save)`;
+  mkdirSync(RESULTS_DIR, { recursive: true });
   const payload = {
     suite: run.suite,
     mode: run.mode,
@@ -56,7 +65,7 @@ async function save(db: Database, run: RunRecord, persist: boolean) {
     cases: run.cases,
   };
   writeFileSync(file, `${JSON.stringify(payload, null, 2)}\n`);
-  if (persist) {
+  {
     await db.evaluationRun.create({
       data: {
         id: randomUUID(),
@@ -233,6 +242,14 @@ async function main() {
     if (suite === 'agent' || suite === 'all') await evaluateAgent(db, persist);
   } finally {
     await db.$disconnect();
+  }
+  const minPass = flag('min-pass');
+  if (minPass !== undefined) {
+    const threshold = Number(minPass);
+    const failing = passRates.filter((p) => p.rate < threshold);
+    for (const p of failing)
+      console.error(`✗ ${p.name} pass rate ${(p.rate * 100).toFixed(1)}% < ${threshold * 100}%`);
+    if (failing.length > 0) process.exitCode = 1;
   }
 }
 

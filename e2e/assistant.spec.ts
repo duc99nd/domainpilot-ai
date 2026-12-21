@@ -1,0 +1,82 @@
+import { expect, test } from '@playwright/test';
+import { ask, openAssistant } from './helpers';
+
+test.describe('assistant', () => {
+  test('finds providers, books only after explicit confirmation, then cancels @mobile', async ({
+    page,
+  }) => {
+    await openAssistant(page);
+    await ask(page, 'Tìm bác sĩ da liễu ở Cầu Giấy');
+
+    const cards = page.getByTestId('provider-card');
+    await expect(cards.first()).toBeVisible();
+    await expect(page.getByTestId('mock-badge').last()).toBeVisible();
+
+    await cards.first().getByTestId('slot-chip').first().click();
+    const confirmation = page.getByTestId('confirmation-card');
+    await expect(confirmation).toBeVisible({ timeout: 20_000 });
+    // Nothing is booked yet: no reference code exists until the user confirms.
+    await expect(page.getByTestId('reference-code')).toHaveCount(0);
+
+    await confirmation.getByTestId('patient-name').fill('Nguyễn Văn Demo');
+    await confirmation.getByTestId('confirm-button').click();
+    const code = page.getByTestId('reference-code');
+    await expect(code).toHaveText(/^CG-[A-Z0-9]{6}$/);
+    const reference = await code.textContent();
+
+    await page.goto('/appointments');
+    const item = page.getByTestId('appointment-item').filter({ hasText: reference! });
+    await expect(item).toBeVisible();
+    await item.getByRole('button', { name: /Huỷ lịch|Cancel/ }).click();
+    await item.getByTestId('confirm-button').click();
+    await expect(item.getByTestId('confirmation-result')).toContainText(reference!);
+  });
+
+  test('answers a knowledge question with citations', async ({ page }) => {
+    await openAssistant(page);
+    await ask(page, 'Is there parking at Moc Lan clinic?');
+    const citations = page.getByTestId('citations');
+    await expect(citations).toBeVisible();
+    await expect(citations.getByRole('link').first()).toHaveAttribute('href', /\/sources\?doc=/);
+  });
+
+  test('refuses medical emergencies without searching', async ({ page }) => {
+    await openAssistant(page);
+    await ask(page, 'Bố tôi đau ngực dữ dội và khó thở');
+    await expect(page.getByTestId('notice-emergency')).toContainText('115');
+    await expect(page.getByTestId('provider-card')).toHaveCount(0);
+  });
+
+  test('says so when the knowledge base has no answer', async ({ page }) => {
+    await openAssistant(page);
+    await ask(page, 'Does the clinic have a rooftop swimming pool for patients?');
+    await expect(page.getByTestId('assistant-text').last()).toContainText(
+      /couldn’t find|cannot find|không tìm thấy/i,
+    );
+    await expect(page.getByTestId('citations')).toHaveCount(0);
+  });
+
+  test('compares selected providers and keeps history after reload', async ({ page }) => {
+    await openAssistant(page);
+    await ask(page, 'Tìm bác sĩ răng hàm mặt');
+    const checkboxes = page.getByTestId('provider-card').getByRole('checkbox');
+    await checkboxes.nth(0).check();
+    await checkboxes.nth(1).check();
+    await page.getByTestId('compare-button').click();
+    await expect(page.getByTestId('comparison-card')).toBeVisible({ timeout: 20_000 });
+
+    await expect(page).toHaveURL(/\/assistant\?c=/);
+    await page.reload();
+    await expect(page.getByTestId('comparison-card')).toBeVisible();
+    await expect(page.getByTestId('conversation-list')).toBeVisible();
+  });
+
+  test('labels answers produced by the fallback during a simulated outage', async ({ page }) => {
+    await page.goto('/settings');
+    await page.getByTestId('outage-switch').click();
+    await openAssistant(page);
+    await ask(page, 'Tìm bác sĩ nhi');
+    await expect(page.getByTestId('notice-degraded')).toBeVisible();
+    await expect(page.getByTestId('degraded-badge')).toBeVisible();
+  });
+});

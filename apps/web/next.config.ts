@@ -7,6 +7,7 @@ const apiOrigin = process.env['API_ORIGIN'] ?? 'http://127.0.0.1:4000';
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  devIndicators: false,
   // Do not write AGENTS.md files into the repository during dev/build.
   agentRules: false,
   experimental: { agentUpgrade: false },

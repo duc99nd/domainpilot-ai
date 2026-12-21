@@ -5,7 +5,7 @@ import { Building2, CalendarClock, Languages, MapPin, Video } from 'lucide-react
 import type { ProviderSummary, SlotView } from '@careguide/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { formatLocalDate, formatVnd } from '@/lib/format';
+import { formatShortDate, formatVnd } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
 import { cn } from '@/lib/utils';
 import { ProviderAvatar } from './provider-avatar';
@@ -115,7 +115,7 @@ export function ProviderCard({
               >
                 <span className="font-semibold">{slot.localTime}</span>
                 <span className="text-[11px] font-normal text-muted-foreground">
-                  {formatLocalDate(slot.localDate, locale)}
+                  {formatShortDate(slot.localDate, locale)}
                 </span>
               </Button>
             ))}
