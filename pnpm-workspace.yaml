@@ -22,3 +22,8 @@ minimumReleaseAgeExclude:
   - '@nestjs/core@12.7.4'
   - '@nestjs/platform-express@12.7.4'
   - ai@7.1.16
+
+# onnxruntime-node >= 1.24 ships no macOS x64 (Intel) binary; 1.23.2 is the
+# newest release that runs on every platform we support.
+overrides:
+  onnxruntime-node: 1.23.2
