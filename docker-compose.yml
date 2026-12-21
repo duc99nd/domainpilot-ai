@@ -1,0 +1,23 @@
+name: careguide-ai
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: careguide
+      POSTGRES_PASSWORD: careguide
+      POSTGRES_DB: careguide
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-54329}:5432"
+    volumes:
+      - careguide-pg:/var/lib/postgresql/data
+      - ./scripts/db-init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U careguide -d careguide"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  careguide-pg:

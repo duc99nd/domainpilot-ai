@@ -1,0 +1,14 @@
+packages:
+  - apps/*
+  - packages/*
+  - evaluations
+
+# Dependencies allowed to run install scripts (pnpm blocks them by default).
+allowBuilds:
+  esbuild: true
+  prisma: true
+  '@prisma/engines': true
+  '@swc/core': true
+  onnxruntime-node: true
+  sharp: true
+  protobufjs: true

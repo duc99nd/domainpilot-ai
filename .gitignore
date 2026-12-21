@@ -1,0 +1,28 @@
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+# Generated Prisma client
+packages/database/src/generated/
+# Playwright
+apps/web/test-results/
+apps/web/playwright-report/
+# Local model cache for transformers.js
+.cache/
+# Evaluation run artifacts that are not curated
+evaluations/results/tmp/
+# Personal, non-public notes
+.private/
+# Tooling files written by `prisma init` and AI editors; not part of the project
+.agents/
+.windsurf/
+.claude/
+skills-lock.json
+packages/database/prisma7.config.ts

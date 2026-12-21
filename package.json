@@ -1,0 +1,41 @@
+{
+  "name": "careguide-ai",
+  "private": true,
+  "description": "Bilingual AI appointment assistant with LangGraph, hybrid RAG, pgvector, typed tool calling and reproducible AI evaluations.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22.12",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "dev": "turbo run dev --parallel --filter=@careguide/web --filter=@careguide/api",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:integration": "pnpm --filter @careguide/database build && vitest run --config vitest.integration.config.ts",
+    "test:e2e": "pnpm --filter @careguide/web exec playwright test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:migrate": "pnpm --filter @careguide/database db:migrate",
+    "db:seed": "pnpm --filter @careguide/database db:seed",
+    "ai:ingest": "pnpm --filter @careguide/evaluations exec tsx src/ingest-cli.ts",
+    "ai:evaluate": "pnpm --filter @careguide/evaluations exec tsx src/evaluate-cli.ts",
+    "demo": "node scripts/demo.mjs",
+    "validate": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "tsx": "4.23.16",
+    "turbo": "2.11.17",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,11 @@
+pnpm-lock.yaml
+dist
+.next
+.turbo
+coverage
+packages/database/src/generated
+packages/database/prisma/migrations
+evaluations/results
+apps/web/playwright-report
+apps/web/test-results
+data/knowledge-base
