@@ -49,7 +49,10 @@ export function buildSlotWindow(criteria: SearchCriteria, now: Date): SlotWindow
       if (criteria.timeOfDay) {
         const [startHour, endHour] = TIME_OF_DAY_HOURS[criteria.timeOfDay];
         const start = localMidnight(date).getTime() + startHour * 3_600_000;
-        return { gte: new Date(start), lt: new Date(localMidnight(date).getTime() + endHour * 3_600_000) };
+        return {
+          gte: new Date(start),
+          lt: new Date(localMidnight(date).getTime() + endHour * 3_600_000),
+        };
       }
       return { gte: localMidnight(date), lt: localMidnight(addDays(date, 1)) };
     })
@@ -63,7 +66,10 @@ export function buildSlotWindow(criteria: SearchCriteria, now: Date): SlotWindow
   };
 }
 
-export function buildSlotWhere(criteria: SearchCriteria, window: SlotWindow): Prisma.AppointmentSlotWhereInput {
+export function buildSlotWhere(
+  criteria: SearchCriteria,
+  window: SlotWindow,
+): Prisma.AppointmentSlotWhereInput {
   return {
     status: 'AVAILABLE',
     startsAt: { gte: window.earliest },
@@ -82,13 +88,19 @@ export function buildProviderWhere(
   const and: Prisma.ProviderWhereInput[] = [];
   if (criteria.specialty) and.push({ specialty: { code: criteria.specialty } });
   if (criteria.district) and.push({ clinic: { location: { districtSlug: criteria.district } } });
-  if (criteria.city) and.push({ clinic: { location: { citySlug: normalizeText(criteria.city).replace(/\s+/g, '-') } } });
+  if (criteria.city)
+    and.push({
+      clinic: { location: { citySlug: normalizeText(criteria.city).replace(/\s+/g, '-') } },
+    });
   if (criteria.clinicSlug) and.push({ clinic: { slug: criteria.clinicSlug } });
   if (criteria.nameQuery) and.push({ searchText: { contains: normalizeText(criteria.nameQuery) } });
-  if (criteria.minFeeVnd !== undefined) and.push({ consultationFeeVnd: { gte: criteria.minFeeVnd } });
-  if (criteria.maxFeeVnd !== undefined) and.push({ consultationFeeVnd: { lte: criteria.maxFeeVnd } });
+  if (criteria.minFeeVnd !== undefined)
+    and.push({ consultationFeeVnd: { gte: criteria.minFeeVnd } });
+  if (criteria.maxFeeVnd !== undefined)
+    and.push({ consultationFeeVnd: { lte: criteria.maxFeeVnd } });
   if (criteria.language) and.push({ languages: { has: criteria.language } });
-  if (criteria.consultationType) and.push({ consultationTypes: { has: criteria.consultationType } });
+  if (criteria.consultationType)
+    and.push({ consultationTypes: { has: criteria.consultationType } });
   if (slotWhere) and.push({ slots: { some: slotWhere } });
   return and.length > 0 ? { AND: and } : {};
 }

@@ -34,18 +34,28 @@ export const DEFAULT_LOCAL_EMBEDDING_MODEL = 'Xenova/multilingual-e5-small';
  */
 export class LocalEmbeddings implements EmbeddingProvider {
   readonly dimensions = 384;
-  private extractor: Promise<(texts: string[], options: Record<string, unknown>) => Promise<{ tolist(): number[][] }>> | null = null;
+  private extractor: Promise<
+    (texts: string[], options: Record<string, unknown>) => Promise<{ tolist(): number[][] }>
+  > | null = null;
 
   constructor(
     readonly model: string = DEFAULT_LOCAL_EMBEDDING_MODEL,
-    private readonly cacheDir: string = fileURLToPath(new URL('../../../../.cache/transformers', import.meta.url)),
+    private readonly cacheDir: string = fileURLToPath(
+      new URL('../../../../.cache/transformers', import.meta.url),
+    ),
   ) {}
 
   private load() {
     this.extractor ??= (async () => {
       const { pipeline } = await import('@huggingface/transformers');
-      const extractor = await pipeline('feature-extraction', this.model, { cache_dir: this.cacheDir, dtype: 'q8' });
-      return extractor as unknown as (texts: string[], options: Record<string, unknown>) => Promise<{ tolist(): number[][] }>;
+      const extractor = await pipeline('feature-extraction', this.model, {
+        cache_dir: this.cacheDir,
+        dtype: 'q8',
+      });
+      return extractor as unknown as (
+        texts: string[],
+        options: Record<string, unknown>,
+      ) => Promise<{ tolist(): number[][] }>;
     })();
     return this.extractor;
   }
@@ -76,7 +86,10 @@ class LangChainEmbeddings implements EmbeddingProvider {
   constructor(
     readonly model: string,
     readonly dimensions: number,
-    private readonly inner: { embedDocuments(t: string[]): Promise<number[][]>; embedQuery(t: string): Promise<number[]> },
+    private readonly inner: {
+      embedDocuments(t: string[]): Promise<number[][]>;
+      embedQuery(t: string): Promise<number[]>;
+    },
   ) {}
 
   embedDocuments(texts: string[]) {
@@ -88,14 +101,17 @@ class LangChainEmbeddings implements EmbeddingProvider {
   }
 }
 
-export async function createEmbeddingProvider(config: EmbeddingConfig): Promise<EmbeddingProvider | null> {
+export async function createEmbeddingProvider(
+  config: EmbeddingConfig,
+): Promise<EmbeddingProvider | null> {
   switch (config.provider) {
     case 'none':
       return null;
     case 'local':
       return new LocalEmbeddings(config.model ?? DEFAULT_LOCAL_EMBEDDING_MODEL, config.cacheDir);
     case 'openai': {
-      if (!config.openaiApiKey) throw new Error('EMBEDDING_PROVIDER=openai requires OPENAI_API_KEY');
+      if (!config.openaiApiKey)
+        throw new Error('EMBEDDING_PROVIDER=openai requires OPENAI_API_KEY');
       const { OpenAIEmbeddings } = await import('@langchain/openai');
       const model = config.model ?? 'text-embedding-3-small';
       const dimensions = 1536;
@@ -106,10 +122,15 @@ export async function createEmbeddingProvider(config: EmbeddingConfig): Promise<
       );
     }
     case 'gemini': {
-      if (!config.googleApiKey) throw new Error('EMBEDDING_PROVIDER=gemini requires GOOGLE_API_KEY');
+      if (!config.googleApiKey)
+        throw new Error('EMBEDDING_PROVIDER=gemini requires GOOGLE_API_KEY');
       const { GoogleGenerativeAIEmbeddings } = await import('@langchain/google-genai');
       const model = config.model ?? 'gemini-embedding-001';
-      const inner = new GoogleGenerativeAIEmbeddings({ model, apiKey: config.googleApiKey, maxRetries: 2 });
+      const inner = new GoogleGenerativeAIEmbeddings({
+        model,
+        apiKey: config.googleApiKey,
+        maxRetries: 2,
+      });
       // The dimension depends on the model; measure it once instead of assuming.
       const probe = await inner.embedQuery('dimension probe');
       return new LangChainEmbeddings(`gemini/${model}`, probe.length, inner);
@@ -118,6 +139,7 @@ export async function createEmbeddingProvider(config: EmbeddingConfig): Promise<
 }
 
 export function toVectorLiteral(vector: number[]): string {
-  if (!vector.every((v) => Number.isFinite(v))) throw new Error('Embedding contains non-finite values');
+  if (!vector.every((v) => Number.isFinite(v)))
+    throw new Error('Embedding contains non-finite values');
   return `[${vector.join(',')}]`;
 }

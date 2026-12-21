@@ -11,9 +11,13 @@ export default function setup(): void {
   }
   const url = process.env['TEST_DATABASE_URL'];
   if (!url) throw new Error('TEST_DATABASE_URL is required for integration tests');
-  if (!/_test\b/.test(url)) throw new Error('Refusing to run integration tests against a non-test database');
+  if (!/_test\b/.test(url))
+    throw new Error('Refusing to run integration tests against a non-test database');
   process.env['DATABASE_URL'] = url;
   const env = { ...process.env, DATABASE_URL: url };
-  execSync('pnpm --filter @careguide/database exec prisma migrate deploy --config prisma.config.ts', { env, stdio: 'inherit' });
+  execSync(
+    'pnpm --filter @careguide/database exec prisma migrate deploy --config prisma.config.ts',
+    { env, stdio: 'inherit' },
+  );
   execSync('pnpm --filter @careguide/database db:seed', { env, stdio: 'inherit' });
 }

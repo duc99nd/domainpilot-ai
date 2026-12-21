@@ -30,9 +30,12 @@ describe('buildSlotWindow', () => {
   });
 
   it('clips today to the lead time and drops windows already in the past', () => {
-    expect(buildSlotWindow({ date: '2026-12-21', timeOfDay: 'morning' }, NOW).ranges[0]!.gte.toISOString()).toBe(
-      '2026-12-21T03:00:00.000Z',
-    );
+    expect(
+      buildSlotWindow(
+        { date: '2026-12-21', timeOfDay: 'morning' },
+        NOW,
+      ).ranges[0]!.gte.toISOString(),
+    ).toBe('2026-12-21T03:00:00.000Z');
     expect(buildSlotWindow({ date: '2026-12-20' }, NOW).ranges).toEqual([]);
   });
 });
@@ -40,7 +43,13 @@ describe('buildSlotWindow', () => {
 describe('buildProviderWhere', () => {
   it('translates every structured filter into SQL conditions', () => {
     const where = buildProviderWhere(
-      { specialty: 'dermatology', district: 'cau-giay', maxFeeVnd: 500_000, language: 'en', nameQuery: 'Ngọc' },
+      {
+        specialty: 'dermatology',
+        district: 'cau-giay',
+        maxFeeVnd: 500_000,
+        language: 'en',
+        nameQuery: 'Ngọc',
+      },
       null,
     );
     expect(where).toEqual({

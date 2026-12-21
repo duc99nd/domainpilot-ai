@@ -1,4 +1,5 @@
-import { ArgumentsHost, Catch, HttpException, Logger, type ExceptionFilter } from '@nestjs/common';
+import type { ArgumentsHost } from '@nestjs/common';
+import { Catch, HttpException, Logger, type ExceptionFilter } from '@nestjs/common';
 import type { Response } from 'express';
 import { isDomainError } from '@careguide/domain';
 
@@ -22,7 +23,8 @@ export class ErrorsFilter implements ExceptionFilter {
       return;
     }
     // Log the error type and message only; request bodies are never logged.
-    const message = exception instanceof Error ? `${exception.name}: ${exception.message}` : 'Unknown error';
+    const message =
+      exception instanceof Error ? `${exception.name}: ${exception.message}` : 'Unknown error';
     this.logger.error(message.slice(0, 500));
     response.status(500).json({ code: 'INTERNAL_ERROR', message: 'Something went wrong' });
   }

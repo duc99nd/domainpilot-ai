@@ -10,10 +10,18 @@ import { DATABASE } from '../common/tokens.js';
 export class ConversationLog {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
-  async recordConfirmation(userId: string, token: string, result: ConfirmActionResult): Promise<void> {
-    const action = await this.db.pendingAction.findUnique({ where: { tokenHash: hashToken(token) } });
+  async recordConfirmation(
+    userId: string,
+    token: string,
+    result: ConfirmActionResult,
+  ): Promise<void> {
+    const action = await this.db.pendingAction.findUnique({
+      where: { tokenHash: hashToken(token) },
+    });
     if (!action?.conversationId || action.userId !== userId) return;
-    const conversation = await this.db.conversation.findFirst({ where: { id: action.conversationId, userId } });
+    const conversation = await this.db.conversation.findFirst({
+      where: { id: action.conversationId, userId },
+    });
     if (!conversation) return;
     await this.db.message.create({
       data: {
@@ -24,6 +32,9 @@ export class ConversationLog {
         meta: { provider: 'system', model: 'none', mock: false },
       },
     });
-    await this.db.conversation.update({ where: { id: conversation.id }, data: { updatedAt: new Date() } });
+    await this.db.conversation.update({
+      where: { id: conversation.id },
+      data: { updatedAt: new Date() },
+    });
   }
 }

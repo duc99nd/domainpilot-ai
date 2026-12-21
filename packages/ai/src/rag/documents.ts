@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { DocTypeSchema, LocaleSchema, normalizeText, toNfc, type DocType, type Locale } from '@careguide/shared';
+import {
+  DocTypeSchema,
+  LocaleSchema,
+  normalizeText,
+  toNfc,
+  type DocType,
+  type Locale,
+} from '@careguide/shared';
 import { z } from 'zod';
 
 export interface SourceDocument {
@@ -24,7 +31,10 @@ const FrontMatterSchema = z.object({
 });
 
 /** Minimal front-matter parser for the flat `key: value` headers we author. */
-export function parseFrontMatter(raw: string): { meta: Record<string, string | null>; body: string } {
+export function parseFrontMatter(raw: string): {
+  meta: Record<string, string | null>;
+  body: string;
+} {
   const text = raw.replace(/\r\n/g, '\n');
   if (!text.startsWith('---\n')) return { meta: {}, body: text };
   const end = text.indexOf('\n---', 4);
@@ -47,7 +57,9 @@ export function parseDocument(sourcePath: string, raw: string): SourceDocument {
   const { meta, body } = parseFrontMatter(toNfc(raw));
   const parsed = FrontMatterSchema.safeParse(meta);
   if (!parsed.success) {
-    throw new Error(`Invalid front matter in ${sourcePath}: ${parsed.error.issues.map((i) => i.path.join('.')).join(', ')}`);
+    throw new Error(
+      `Invalid front matter in ${sourcePath}: ${parsed.error.issues.map((i) => i.path.join('.')).join(', ')}`,
+    );
   }
   const normalizedBody = body.trim();
   return {
@@ -74,7 +86,9 @@ export async function loadKnowledgeBase(root: string): Promise<SourceDocument[]>
   await walk(root);
   files.sort();
   return Promise.all(
-    files.map(async (path) => parseDocument(relative(root, path).split(sep).join('/'), await readFile(path, 'utf8'))),
+    files.map(async (path) =>
+      parseDocument(relative(root, path).split(sep).join('/'), await readFile(path, 'utf8')),
+    ),
   );
 }
 
@@ -139,7 +153,9 @@ export function splitText(text: string, chunkSize: number, overlap: number): str
   if (text.length <= chunkSize) return [text];
   const units = text
     .split(/\n{2,}/)
-    .flatMap((paragraph) => (paragraph.length <= chunkSize ? [paragraph] : paragraph.split(/(?<=[.!?])\s+/)))
+    .flatMap((paragraph) =>
+      paragraph.length <= chunkSize ? [paragraph] : paragraph.split(/(?<=[.!?])\s+/),
+    )
     .flatMap((unit) => {
       // Last resort for a single very long sentence: hard split.
       if (unit.length <= chunkSize) return [unit];

@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import type { BookingService } from '@careguide/domain';
@@ -30,7 +40,10 @@ export class AppointmentsController {
 
   @Get('appointments')
   @ApiOperation({ summary: "List the caller's demo appointments" })
-  list(@UserId() userId: string, @Query(new ZodPipe(ScopeSchema)) query: z.infer<typeof ScopeSchema>) {
+  list(
+    @UserId() userId: string,
+    @Query(new ZodPipe(ScopeSchema)) query: z.infer<typeof ScopeSchema>,
+  ) {
     return this.booking.listAppointments(userId, query.scope);
   }
 
@@ -44,7 +57,10 @@ export class AppointmentsController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Prepare a booking (no side effects on appointments)' })
   @ApiBody({ schema: jsonSchema(PrepareBookingInputSchema) })
-  prepare(@UserId() userId: string, @Body(new ZodPipe(PrepareBookingInputSchema)) body: z.infer<typeof PrepareBookingInputSchema>) {
+  prepare(
+    @UserId() userId: string,
+    @Body(new ZodPipe(PrepareBookingInputSchema)) body: z.infer<typeof PrepareBookingInputSchema>,
+  ) {
     return this.booking.prepareBooking(userId, body.slotId, body.conversationId);
   }
 
@@ -52,7 +68,10 @@ export class AppointmentsController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Prepare a cancellation' })
   @ApiBody({ schema: jsonSchema(PrepareCancelInputSchema) })
-  prepareCancel(@UserId() userId: string, @Body(new ZodPipe(PrepareCancelInputSchema)) body: z.infer<typeof PrepareCancelInputSchema>) {
+  prepareCancel(
+    @UserId() userId: string,
+    @Body(new ZodPipe(PrepareCancelInputSchema)) body: z.infer<typeof PrepareCancelInputSchema>,
+  ) {
     return this.booking.prepareCancellation(userId, body.appointmentId, body.conversationId);
   }
 
@@ -62,16 +81,27 @@ export class AppointmentsController {
   @ApiBody({ schema: jsonSchema(PrepareRescheduleInputSchema) })
   prepareReschedule(
     @UserId() userId: string,
-    @Body(new ZodPipe(PrepareRescheduleInputSchema)) body: z.infer<typeof PrepareRescheduleInputSchema>,
+    @Body(new ZodPipe(PrepareRescheduleInputSchema))
+    body: z.infer<typeof PrepareRescheduleInputSchema>,
   ) {
-    return this.booking.prepareReschedule(userId, body.appointmentId, body.newSlotId, body.conversationId);
+    return this.booking.prepareReschedule(
+      userId,
+      body.appointmentId,
+      body.newSlotId,
+      body.conversationId,
+    );
   }
 
   @Post('confirmations')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Confirm a prepared action (human-in-the-loop gate). Idempotent per token.' })
+  @ApiOperation({
+    summary: 'Confirm a prepared action (human-in-the-loop gate). Idempotent per token.',
+  })
   @ApiBody({ schema: jsonSchema(ConfirmActionInputSchema) })
-  async confirm(@UserId() userId: string, @Body(new ZodPipe(ConfirmActionInputSchema)) body: z.infer<typeof ConfirmActionInputSchema>) {
+  async confirm(
+    @UserId() userId: string,
+    @Body(new ZodPipe(ConfirmActionInputSchema)) body: z.infer<typeof ConfirmActionInputSchema>,
+  ) {
     const result = await this.booking.confirm(userId, body.token, body.patientName);
     if (!result.replayed) await this.log.recordConfirmation(userId, body.token, result);
     return result;

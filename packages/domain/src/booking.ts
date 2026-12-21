@@ -69,7 +69,11 @@ export class BookingService {
   // Prepare
   // -------------------------------------------------------------------------
 
-  async prepareBooking(userId: string, slotId: string, conversationId?: string): Promise<ConfirmationSummary> {
+  async prepareBooking(
+    userId: string,
+    slotId: string,
+    conversationId?: string,
+  ): Promise<ConfirmationSummary> {
     const now = this.clock.now();
     const slot = await this.db.appointmentSlot.findUnique({
       where: { id: slotId },
@@ -79,12 +83,20 @@ export class BookingService {
     this.assertSlotBookable(slot, now);
     await this.assertUserCanHold(this.db, userId, slot.startsAt, slot.endsAt, now);
 
-    const { token, expiresAt } = await this.createPendingAction(userId, { kind: 'BOOK', slotId }, conversationId);
+    const { token, expiresAt } = await this.createPendingAction(
+      userId,
+      { kind: 'BOOK', slotId },
+      conversationId,
+    );
     return {
       kind: 'BOOK',
       token,
       expiresAt: expiresAt.toISOString(),
-      provider: { id: slot.provider.id, fullName: slot.provider.fullName, title: slot.provider.title },
+      provider: {
+        id: slot.provider.id,
+        fullName: slot.provider.fullName,
+        title: slot.provider.title,
+      },
       specialty: { nameVi: slot.provider.specialty.nameVi, nameEn: slot.provider.specialty.nameEn },
       clinic: { name: slot.provider.clinic.name, address: slot.provider.clinic.address },
       slot: toSlotView(slot),
@@ -96,11 +108,19 @@ export class BookingService {
     };
   }
 
-  async prepareCancellation(userId: string, appointmentId: string, conversationId?: string): Promise<ConfirmationSummary> {
+  async prepareCancellation(
+    userId: string,
+    appointmentId: string,
+    conversationId?: string,
+  ): Promise<ConfirmationSummary> {
     const now = this.clock.now();
     const appointment = await this.getOwnedAppointmentRow(userId, appointmentId);
     this.assertChangeable(appointment, now);
-    const { token, expiresAt } = await this.createPendingAction(userId, { kind: 'CANCEL', appointmentId }, conversationId);
+    const { token, expiresAt } = await this.createPendingAction(
+      userId,
+      { kind: 'CANCEL', appointmentId },
+      conversationId,
+    );
     return this.summaryForExisting('CANCEL', token, expiresAt, appointment, null);
   }
 
@@ -116,36 +136,64 @@ export class BookingService {
     const newSlot = await this.db.appointmentSlot.findUnique({ where: { id: newSlotId } });
     if (!newSlot) throw new DomainError('NOT_FOUND', 'Slot not found');
     if (newSlot.providerId !== appointment.providerId) {
-      throw new DomainError('VALIDATION_FAILED', 'Rescheduling keeps the same provider; pick one of their slots');
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        'Rescheduling keeps the same provider; pick one of their slots',
+      );
     }
     this.assertSlotBookable(newSlot, now);
-    await this.assertUserCanHold(this.db, userId, newSlot.startsAt, newSlot.endsAt, now, appointment.id);
+    await this.assertUserCanHold(
+      this.db,
+      userId,
+      newSlot.startsAt,
+      newSlot.endsAt,
+      now,
+      appointment.id,
+    );
     const { token, expiresAt } = await this.createPendingAction(
       userId,
       { kind: 'RESCHEDULE', appointmentId, newSlotId },
       conversationId,
     );
-    return this.summaryForExisting('RESCHEDULE', token, expiresAt, appointment, toSlotView(newSlot));
+    return this.summaryForExisting(
+      'RESCHEDULE',
+      token,
+      expiresAt,
+      appointment,
+      toSlotView(newSlot),
+    );
   }
 
   // -------------------------------------------------------------------------
   // Confirm
   // -------------------------------------------------------------------------
 
-  async confirm(userId: string, token: string, patientNameInput?: string): Promise<ConfirmActionResult> {
+  async confirm(
+    userId: string,
+    token: string,
+    patientNameInput?: string,
+  ): Promise<ConfirmActionResult> {
     const now = this.clock.now();
-    const action = await this.db.pendingAction.findUnique({ where: { tokenHash: hashToken(token) } });
+    const action = await this.db.pendingAction.findUnique({
+      where: { tokenHash: hashToken(token) },
+    });
     // A token owned by someone else is indistinguishable from an unknown one.
-    if (!action || action.userId !== userId) throw new DomainError('CONFIRMATION_INVALID', 'Confirmation not found');
+    if (!action || action.userId !== userId)
+      throw new DomainError('CONFIRMATION_INVALID', 'Confirmation not found');
     const payload = action.payload as unknown as ActionPayload;
 
     if (action.consumedAt) return this.replay(userId, action.kind, payload);
-    if (action.expiresAt <= now) throw new DomainError('CONFIRMATION_EXPIRED', 'This confirmation has expired');
+    if (action.expiresAt <= now)
+      throw new DomainError('CONFIRMATION_EXPIRED', 'This confirmation has expired');
 
     let patientName: string | undefined;
     if (payload.kind === 'BOOK') {
       const parsed = PatientNameSchema.safeParse(patientNameInput ?? '');
-      if (!parsed.success) throw new DomainError('PATIENT_NAME_REQUIRED', 'Enter a (fictional) patient name to confirm');
+      if (!parsed.success)
+        throw new DomainError(
+          'PATIENT_NAME_REQUIRED',
+          'Enter a (fictional) patient name to confirm',
+        );
       patientName = parsed.data;
     }
 
@@ -159,8 +207,10 @@ export class BookingService {
         if (claimed.count === 0) throw new ReplaySignal();
 
         let resultId: string;
-        if (payload.kind === 'BOOK') resultId = await this.executeBook(tx, userId, payload, action.id, patientName!, now);
-        else if (payload.kind === 'CANCEL') resultId = await this.executeCancel(tx, userId, payload, now);
+        if (payload.kind === 'BOOK')
+          resultId = await this.executeBook(tx, userId, payload, action.id, patientName!, now);
+        else if (payload.kind === 'CANCEL')
+          resultId = await this.executeCancel(tx, userId, payload, now);
         else resultId = await this.executeReschedule(tx, userId, payload, action.id, now);
 
         await tx.pendingAction.update({
@@ -169,14 +219,21 @@ export class BookingService {
         });
         return resultId;
       });
-      return { kind: action.kind, appointment: await this.getAppointment(userId, appointmentId), replayed: false };
+      return {
+        kind: action.kind,
+        appointment: await this.getAppointment(userId, appointmentId),
+        replayed: false,
+      };
     } catch (error) {
       if (error instanceof ReplaySignal) {
         const fresh = await this.db.pendingAction.findUniqueOrThrow({ where: { id: action.id } });
         return this.replay(userId, fresh.kind, fresh.payload as unknown as ActionPayload);
       }
       if (isExclusionViolation(error)) {
-        throw new DomainError('APPOINTMENT_OVERLAP', 'You already have an appointment at an overlapping time');
+        throw new DomainError(
+          'APPOINTMENT_OVERLAP',
+          'You already have an appointment at an overlapping time',
+        );
       }
       if (isUniqueViolation(error)) {
         throw new DomainError('SLOT_UNAVAILABLE', 'This slot has just been booked by someone else');
@@ -185,11 +242,19 @@ export class BookingService {
     }
   }
 
-  private async replay(userId: string, kind: PendingActionKind, payload: ActionPayload): Promise<ConfirmActionResult> {
+  private async replay(
+    userId: string,
+    kind: PendingActionKind,
+    payload: ActionPayload,
+  ): Promise<ConfirmActionResult> {
     if (!payload.resultAppointmentId) {
       throw new DomainError('CONFIRMATION_USED', 'This confirmation is already being processed');
     }
-    return { kind, appointment: await this.getAppointment(userId, payload.resultAppointmentId), replayed: true };
+    return {
+      kind,
+      appointment: await this.getAppointment(userId, payload.resultAppointmentId),
+      replayed: true,
+    };
   }
 
   private async executeBook(
@@ -208,7 +273,8 @@ export class BookingService {
     });
     if (taken.count === 0) {
       const slot = await tx.appointmentSlot.findUnique({ where: { id: payload.slotId } });
-      if (slot && slot.startsAt < earliest) throw new DomainError('SLOT_TOO_SOON', 'This slot is no longer bookable');
+      if (slot && slot.startsAt < earliest)
+        throw new DomainError('SLOT_TOO_SOON', 'This slot is no longer bookable');
       throw new DomainError('SLOT_UNAVAILABLE', 'This slot has just been booked by someone else');
     }
     const slot = await tx.appointmentSlot.findUniqueOrThrow({ where: { id: payload.slotId } });
@@ -229,14 +295,21 @@ export class BookingService {
     return created.id;
   }
 
-  private async executeCancel(tx: Tx, userId: string, payload: CancelPayload, now: Date): Promise<string> {
+  private async executeCancel(
+    tx: Tx,
+    userId: string,
+    payload: CancelPayload,
+    now: Date,
+  ): Promise<string> {
     const cutoff = new Date(now.getTime() + BOOKING_POLICY.changeCutoffMinutes * 60_000);
     const updated = await tx.appointment.updateMany({
       where: { id: payload.appointmentId, userId, status: 'CONFIRMED', startsAt: { gt: cutoff } },
       data: { status: 'CANCELLED', cancelledAt: now },
     });
     if (updated.count === 0) await this.explainUnchangeable(tx, userId, payload.appointmentId, now);
-    const appointment = await tx.appointment.findUniqueOrThrow({ where: { id: payload.appointmentId } });
+    const appointment = await tx.appointment.findUniqueOrThrow({
+      where: { id: payload.appointmentId },
+    });
     await tx.appointmentSlot.updateMany({
       where: { id: appointment.slotId, status: 'BOOKED' },
       data: { status: 'AVAILABLE', version: { increment: 1 } },
@@ -264,10 +337,16 @@ export class BookingService {
 
     // 2. Take the new slot.
     const taken = await tx.appointmentSlot.updateMany({
-      where: { id: payload.newSlotId, providerId: old.providerId, status: 'AVAILABLE', startsAt: { gte: earliest } },
+      where: {
+        id: payload.newSlotId,
+        providerId: old.providerId,
+        status: 'AVAILABLE',
+        startsAt: { gte: earliest },
+      },
       data: { status: 'BOOKED', version: { increment: 1 } },
     });
-    if (taken.count === 0) throw new DomainError('SLOT_UNAVAILABLE', 'The new slot is no longer available');
+    if (taken.count === 0)
+      throw new DomainError('SLOT_UNAVAILABLE', 'The new slot is no longer available');
     const slot = await tx.appointmentSlot.findUniqueOrThrow({ where: { id: payload.newSlotId } });
 
     // 3. Release the old slot and create the replacement appointment.
@@ -296,11 +375,15 @@ export class BookingService {
   // Queries
   // -------------------------------------------------------------------------
 
-  async listAppointments(userId: string, scope: 'upcoming' | 'past' | 'all' = 'all'): Promise<AppointmentView[]> {
+  async listAppointments(
+    userId: string,
+    scope: 'upcoming' | 'past' | 'all' = 'all',
+  ): Promise<AppointmentView[]> {
     const now = this.clock.now();
     const where: Prisma.AppointmentWhereInput = { userId };
     if (scope === 'upcoming') Object.assign(where, { status: 'CONFIRMED', startsAt: { gt: now } });
-    if (scope === 'past') Object.assign(where, { OR: [{ startsAt: { lte: now } }, { status: { not: 'CONFIRMED' } }] });
+    if (scope === 'past')
+      Object.assign(where, { OR: [{ startsAt: { lte: now } }, { status: { not: 'CONFIRMED' } }] });
     const rows = await this.db.appointment.findMany({
       where,
       include: appointmentInclude,
@@ -319,25 +402,39 @@ export class BookingService {
   // -------------------------------------------------------------------------
 
   private async getOwnedAppointmentRow(userId: string, appointmentId: string) {
-    const row = await this.db.appointment.findFirst({ where: { id: appointmentId, userId }, include: appointmentInclude });
+    const row = await this.db.appointment.findFirst({
+      where: { id: appointmentId, userId },
+      include: appointmentInclude,
+    });
     if (!row) throw new DomainError('NOT_FOUND', 'Appointment not found');
     return row;
   }
 
   private assertSlotBookable(slot: { status: string; startsAt: Date }, now: Date): void {
     const earliest = now.getTime() + BOOKING_POLICY.bookingLeadMinutes * 60_000;
-    if (slot.startsAt.getTime() < earliest) throw new DomainError('SLOT_TOO_SOON', 'This slot is no longer bookable');
-    if (slot.status !== 'AVAILABLE') throw new DomainError('SLOT_UNAVAILABLE', 'This slot is not available');
+    if (slot.startsAt.getTime() < earliest)
+      throw new DomainError('SLOT_TOO_SOON', 'This slot is no longer bookable');
+    if (slot.status !== 'AVAILABLE')
+      throw new DomainError('SLOT_UNAVAILABLE', 'This slot is not available');
   }
 
   private assertChangeable(appointment: { status: string; startsAt: Date }, now: Date): void {
-    if (appointment.status !== 'CONFIRMED') throw new DomainError('APPOINTMENT_NOT_ACTIVE', 'This appointment is not active');
-    if (appointment.startsAt.getTime() <= now.getTime() + BOOKING_POLICY.changeCutoffMinutes * 60_000) {
+    if (appointment.status !== 'CONFIRMED')
+      throw new DomainError('APPOINTMENT_NOT_ACTIVE', 'This appointment is not active');
+    if (
+      appointment.startsAt.getTime() <=
+      now.getTime() + BOOKING_POLICY.changeCutoffMinutes * 60_000
+    ) {
       throw new DomainError('CHANGE_WINDOW_CLOSED', 'Changes close 2 hours before the appointment');
     }
   }
 
-  private async explainUnchangeable(tx: Tx, userId: string, appointmentId: string, now: Date): Promise<never> {
+  private async explainUnchangeable(
+    tx: Tx,
+    userId: string,
+    appointmentId: string,
+    now: Date,
+  ): Promise<never> {
     const row = await tx.appointment.findFirst({ where: { id: appointmentId, userId } });
     if (!row) throw new DomainError('NOT_FOUND', 'Appointment not found');
     this.assertChangeable(row, now);
@@ -362,10 +459,16 @@ export class BookingService {
       select: { startsAt: true, endsAt: true },
     });
     if (active.some((a) => a.startsAt < endsAt && a.endsAt > startsAt)) {
-      throw new DomainError('APPOINTMENT_OVERLAP', 'You already have an appointment at an overlapping time');
+      throw new DomainError(
+        'APPOINTMENT_OVERLAP',
+        'You already have an appointment at an overlapping time',
+      );
     }
     if (active.length >= BOOKING_POLICY.maxUpcomingAppointments) {
-      throw new DomainError('APPOINTMENT_LIMIT', `A demo user can hold at most ${BOOKING_POLICY.maxUpcomingAppointments} upcoming appointments`);
+      throw new DomainError(
+        'APPOINTMENT_LIMIT',
+        `A demo user can hold at most ${BOOKING_POLICY.maxUpcomingAppointments} upcoming appointments`,
+      );
     }
   }
 
@@ -375,7 +478,9 @@ export class BookingService {
     conversationId?: string,
   ): Promise<{ token: string; expiresAt: Date }> {
     const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(this.clock.now().getTime() + BOOKING_POLICY.confirmationTtlMinutes * 60_000);
+    const expiresAt = new Date(
+      this.clock.now().getTime() + BOOKING_POLICY.confirmationTtlMinutes * 60_000,
+    );
     await this.db.pendingAction.create({
       data: {
         id: randomUUID(),
@@ -402,9 +507,19 @@ export class BookingService {
       kind,
       token,
       expiresAt: expiresAt.toISOString(),
-      provider: { id: appointment.provider.id, fullName: appointment.provider.fullName, title: appointment.provider.title },
-      specialty: { nameVi: appointment.provider.specialty.nameVi, nameEn: appointment.provider.specialty.nameEn },
-      clinic: { name: appointment.provider.clinic.name, address: appointment.provider.clinic.address },
+      provider: {
+        id: appointment.provider.id,
+        fullName: appointment.provider.fullName,
+        title: appointment.provider.title,
+      },
+      specialty: {
+        nameVi: appointment.provider.specialty.nameVi,
+        nameEn: appointment.provider.specialty.nameEn,
+      },
+      clinic: {
+        name: appointment.provider.clinic.name,
+        address: appointment.provider.clinic.address,
+      },
       slot: newSlot ?? current,
       previousSlot: newSlot ? current : null,
       appointmentId: appointment.id,

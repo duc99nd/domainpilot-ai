@@ -23,11 +23,15 @@ const document = SwaggerModule.createDocument(
   app,
   new DocumentBuilder()
     .setTitle('CareGuide AI API')
-    .setDescription('Demo API for a bilingual healthcare appointment assistant. All data is fictional.')
+    .setDescription(
+      'Demo API for a bilingual healthcare appointment assistant. All data is fictional.',
+    )
     .setVersion('0.1.0')
     .build(),
 );
 SwaggerModule.setup('api/docs', app, document);
 
 await app.listen(config.API_PORT, '127.0.0.1');
-new Logger('Bootstrap').log(`API listening on http://127.0.0.1:${config.API_PORT} (LLM: ${config.LLM_PROVIDER}, retrieval: ${config.RETRIEVAL_MODE})`);
+new Logger('Bootstrap').log(
+  `API listening on http://127.0.0.1:${config.API_PORT} (LLM: ${config.LLM_PROVIDER}, retrieval: ${config.RETRIEVAL_MODE})`,
+);

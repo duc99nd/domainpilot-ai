@@ -47,7 +47,10 @@ describe('provider search against seeded data', () => {
 
   it('answers "who is free tomorrow afternoon" from real slots', async () => {
     const tomorrow = addDays(toLocalDate(new Date()), 1);
-    const result = await search.search({ date: tomorrow, timeOfDay: 'afternoon' }, { pageSize: 50 });
+    const result = await search.search(
+      { date: tomorrow, timeOfDay: 'afternoon' },
+      { pageSize: 50 },
+    );
     for (const p of result.items) {
       for (const slot of p.nextSlots) {
         expect(slot.localDate).toBe(tomorrow);
@@ -64,7 +67,10 @@ describe('provider search against seeded data', () => {
   });
 
   it('filters by spoken language and consultation type', async () => {
-    const result = await search.search({ language: 'fr', consultationType: 'VIDEO' }, { pageSize: 50 });
+    const result = await search.search(
+      { language: 'fr', consultationType: 'VIDEO' },
+      { pageSize: 50 },
+    );
     for (const p of result.items) {
       expect(p.languages).toContain('fr');
       expect(p.consultationTypes).toContain('VIDEO');

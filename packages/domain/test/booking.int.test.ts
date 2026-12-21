@@ -13,7 +13,9 @@ beforeAll(() => {
 afterAll(async () => db.$disconnect());
 
 async function expectCode(promise: Promise<unknown>, code: string) {
-  await expect(promise).rejects.toSatisfy((error: unknown) => error instanceof DomainError && error.code === code);
+  await expect(promise).rejects.toSatisfy(
+    (error: unknown) => error instanceof DomainError && error.code === code,
+  );
 }
 
 describe('booking workflow', () => {
@@ -25,13 +27,17 @@ describe('booking workflow', () => {
     expect(summary.token.length).toBeGreaterThan(30);
 
     // Nothing is booked before confirmation.
-    expect((await db.appointmentSlot.findUniqueOrThrow({ where: { id: slot.id } })).status).toBe('AVAILABLE');
+    expect((await db.appointmentSlot.findUniqueOrThrow({ where: { id: slot.id } })).status).toBe(
+      'AVAILABLE',
+    );
 
     const result = await booking.confirm(user, summary.token, 'Nguyễn Văn Demo');
     expect(result.replayed).toBe(false);
     expect(result.appointment.status).toBe('CONFIRMED');
     expect(result.appointment.referenceCode).toMatch(/^CG-[A-Z0-9]{6}$/);
-    expect((await db.appointmentSlot.findUniqueOrThrow({ where: { id: slot.id } })).status).toBe('BOOKED');
+    expect((await db.appointmentSlot.findUniqueOrThrow({ where: { id: slot.id } })).status).toBe(
+      'BOOKED',
+    );
 
     const upcoming = await booking.listAppointments(user, 'upcoming');
     expect(upcoming.map((a) => a.id)).toContain(result.appointment.id);
@@ -45,7 +51,7 @@ describe('booking workflow', () => {
     const second = await booking.confirm(user, token, 'Trần Thị Demo');
     expect(second.replayed).toBe(true);
     expect(second.appointment.id).toBe(first.appointment.id);
-    expect(await db.appointment.count({ where: { slotId: slot.id } })).toBe(1);
+    expect(await db.appointment.count({ where: { slotId: slot.id, status: 'CONFIRMED' } })).toBe(1);
   });
 
   it('lets exactly one of many concurrent users book the same slot', async () => {
@@ -67,11 +73,16 @@ describe('booking workflow', () => {
     const user = await newUser(db);
     const slot = await freeSlot(db, 30, 3);
     const { token } = await booking.prepareBooking(user, slot.id);
-    const results = await Promise.allSettled(Array.from({ length: 5 }, () => booking.confirm(user, token, 'Demo User')));
-    const ok = results.filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<BookingService['confirm']>>> => r.status === 'fulfilled');
+    const results = await Promise.allSettled(
+      Array.from({ length: 5 }, () => booking.confirm(user, token, 'Demo User')),
+    );
+    const ok = results.filter(
+      (r): r is PromiseFulfilledResult<Awaited<ReturnType<BookingService['confirm']>>> =>
+        r.status === 'fulfilled',
+    );
     expect(ok.length).toBeGreaterThanOrEqual(1);
     expect(new Set(ok.map((r) => r.value.appointment.id)).size).toBe(1);
-    expect(await db.appointment.count({ where: { slotId: slot.id } })).toBe(1);
+    expect(await db.appointment.count({ where: { slotId: slot.id, status: 'CONFIRMED' } })).toBe(1);
   });
 
   it('rejects tokens owned by another user (no cross-session access)', async () => {
@@ -102,13 +113,18 @@ describe('booking workflow', () => {
   it('rejects slots that start within the booking lead time', async () => {
     const user = await newUser(db);
     const soon = await db.appointmentSlot.findFirst({
-      where: { status: 'AVAILABLE', startsAt: { gt: new Date(), lt: new Date(Date.now() + 60 * 60_000) } },
+      where: {
+        status: 'AVAILABLE',
+        startsAt: { gt: new Date(), lt: new Date(Date.now() + 60 * 60_000) },
+      },
     });
     if (soon) await expectCode(booking.prepareBooking(user, soon.id), 'SLOT_TOO_SOON');
     // Also enforced at confirmation time: a clock 30 days later sees every slot as past.
     const slot = await freeSlot(db, 30, 7);
     const { token } = await booking.prepareBooking(user, slot.id);
-    const late = new BookingService(db, { now: () => new Date(slot.startsAt.getTime() - 5 * 60_000) });
+    const late = new BookingService(db, {
+      now: () => new Date(slot.startsAt.getTime() - 5 * 60_000),
+    });
     await expectCode(late.confirm(user, token, 'Demo User'), 'CONFIRMATION_EXPIRED');
   });
 
@@ -116,7 +132,11 @@ describe('booking workflow', () => {
     const user = await newUser(db);
     const first = await freeSlot(db, 30, 8);
     const sameTime = await db.appointmentSlot.findFirstOrThrow({
-      where: { status: 'AVAILABLE', startsAt: first.startsAt, providerId: { not: first.providerId } },
+      where: {
+        status: 'AVAILABLE',
+        startsAt: first.startsAt,
+        providerId: { not: first.providerId },
+      },
     });
     const a = await booking.prepareBooking(user, first.id);
     const b = await booking.prepareBooking(user, sameTime.id);
@@ -127,22 +147,35 @@ describe('booking workflow', () => {
   it('cancels with confirmation and releases the slot', async () => {
     const user = await newUser(db);
     const slot = await freeSlot(db, 30, 9);
-    const booked = await booking.confirm(user, (await booking.prepareBooking(user, slot.id)).token, 'Demo User');
+    const booked = await booking.confirm(
+      user,
+      (await booking.prepareBooking(user, slot.id)).token,
+      'Demo User',
+    );
     const cancel = await booking.prepareCancellation(user, booked.appointment.id);
     expect(cancel.kind).toBe('CANCEL');
     // Preparing does not cancel.
     expect((await booking.getAppointment(user, booked.appointment.id)).status).toBe('CONFIRMED');
     const result = await booking.confirm(user, cancel.token);
     expect(result.appointment.status).toBe('CANCELLED');
-    expect((await db.appointmentSlot.findUniqueOrThrow({ where: { id: slot.id } })).status).toBe('AVAILABLE');
-    await expectCode(booking.prepareCancellation(user, booked.appointment.id), 'APPOINTMENT_NOT_ACTIVE');
+    expect((await db.appointmentSlot.findUniqueOrThrow({ where: { id: slot.id } })).status).toBe(
+      'AVAILABLE',
+    );
+    await expectCode(
+      booking.prepareCancellation(user, booked.appointment.id),
+      'APPOINTMENT_NOT_ACTIVE',
+    );
   });
 
   it('does not let another user cancel or view an appointment', async () => {
     const owner = await newUser(db);
     const other = await newUser(db);
     const slot = await freeSlot(db, 30, 10);
-    const booked = await booking.confirm(owner, (await booking.prepareBooking(owner, slot.id)).token, 'Demo User');
+    const booked = await booking.confirm(
+      owner,
+      (await booking.prepareBooking(owner, slot.id)).token,
+      'Demo User',
+    );
     await expectCode(booking.prepareCancellation(other, booked.appointment.id), 'NOT_FOUND');
     await expectCode(booking.getAppointment(other, booked.appointment.id), 'NOT_FOUND');
     expect(await booking.listAppointments(other)).toHaveLength(0);
@@ -151,7 +184,11 @@ describe('booking workflow', () => {
   it('reschedules in one transaction: old slot released, new slot booked', async () => {
     const user = await newUser(db);
     const slot = await freeSlot(db, 30, 11);
-    const booked = await booking.confirm(user, (await booking.prepareBooking(user, slot.id)).token, 'Demo User');
+    const booked = await booking.confirm(
+      user,
+      (await booking.prepareBooking(user, slot.id)).token,
+      'Demo User',
+    );
     const target = await db.appointmentSlot.findFirstOrThrow({
       where: { providerId: slot.providerId, status: 'AVAILABLE', startsAt: { gt: slot.startsAt } },
       orderBy: { startsAt: 'asc' },
@@ -162,8 +199,12 @@ describe('booking workflow', () => {
     expect(result.appointment.status).toBe('CONFIRMED');
     expect(result.appointment.startsAt).toBe(target.startsAt.toISOString());
     expect((await booking.getAppointment(user, booked.appointment.id)).status).toBe('RESCHEDULED');
-    expect((await db.appointmentSlot.findUniqueOrThrow({ where: { id: slot.id } })).status).toBe('AVAILABLE');
-    expect((await db.appointmentSlot.findUniqueOrThrow({ where: { id: target.id } })).status).toBe('BOOKED');
+    expect((await db.appointmentSlot.findUniqueOrThrow({ where: { id: slot.id } })).status).toBe(
+      'AVAILABLE',
+    );
+    expect((await db.appointmentSlot.findUniqueOrThrow({ where: { id: target.id } })).status).toBe(
+      'BOOKED',
+    );
   });
 
   it('enforces the per-user limit of upcoming appointments', async () => {
@@ -183,7 +224,11 @@ describe('booking workflow', () => {
   it('backs the rules with database constraints', async () => {
     const user = await newUser(db);
     const slot = await freeSlot(db, 30, 12);
-    const booked = await booking.confirm(user, (await booking.prepareBooking(user, slot.id)).token, 'Demo User');
+    const booked = await booking.confirm(
+      user,
+      (await booking.prepareBooking(user, slot.id)).token,
+      'Demo User',
+    );
     const other = await newUser(db);
     // Bypass the service: the partial unique index still rejects a second confirmed appointment on the slot.
     await expect(

@@ -13,7 +13,10 @@ export const ConfigSchema = z.object({
   WEB_ORIGIN: z.string().default('http://localhost:3000'),
   SESSION_SECRET: z.string().min(16),
   LLM_PROVIDER: z.enum(['mock', 'openai', 'gemini']).default('mock'),
-  LLM_MODEL: z.string().optional().transform((v) => v || undefined),
+  LLM_MODEL: z
+    .string()
+    .optional()
+    .transform((v) => v || undefined),
   LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
   LLM_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
   LLM_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(100).max(4000).default(800),
@@ -21,7 +24,10 @@ export const ConfigSchema = z.object({
   GOOGLE_API_KEY: z.string().optional(),
   RETRIEVAL_MODE: z.enum(['lexical', 'vector', 'hybrid']).default('lexical'),
   EMBEDDING_PROVIDER: z.enum(['none', 'local', 'openai', 'gemini']).default('none'),
-  EMBEDDING_MODEL: z.string().optional().transform((v) => v || undefined),
+  EMBEDDING_MODEL: z
+    .string()
+    .optional()
+    .transform((v) => v || undefined),
   RETRIEVAL_TOP_K: z.coerce.number().int().min(1).max(20).default(5),
   RETRIEVAL_MIN_SCORE: z.coerce.number().min(0).default(0),
   AGENT_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(12).default(6),

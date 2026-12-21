@@ -16,7 +16,10 @@ export async function newUser(db: Database): Promise<string> {
 /** An AVAILABLE slot at least `minHoursAhead` hours in the future, not used by other tests. */
 export async function freeSlot(db: Database, minHoursAhead = 24, skip = 0) {
   return db.appointmentSlot.findFirstOrThrow({
-    where: { status: 'AVAILABLE', startsAt: { gt: new Date(Date.now() + minHoursAhead * 3_600_000) } },
+    where: {
+      status: 'AVAILABLE',
+      startsAt: { gt: new Date(Date.now() + minHoursAhead * 3_600_000) },
+    },
     orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     skip,
   });

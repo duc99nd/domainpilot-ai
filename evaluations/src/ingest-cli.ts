@@ -20,7 +20,8 @@ try {
     log: flag('verbose') ? (m) => console.info(m) : undefined,
   });
   console.info('Ingestion complete', report);
-  if (!embeddings) console.info('No embedding provider configured: retrieval will run in lexical (keyword) mode.');
+  if (!embeddings)
+    console.info('No embedding provider configured: retrieval will run in lexical (keyword) mode.');
 } finally {
   await database.$disconnect();
 }

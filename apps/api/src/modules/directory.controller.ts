@@ -69,7 +69,11 @@ export class DirectoryController {
       language: query.language,
       consultationType: query.consultationType,
     });
-    return this.search.search(criteria, { page: query.page, pageSize: query.pageSize, sort: query.sort });
+    return this.search.search(criteria, {
+      page: query.page,
+      pageSize: query.pageSize,
+      sort: query.sort,
+    });
   }
 
   @Get('providers/:idOrSlug')
@@ -80,7 +84,10 @@ export class DirectoryController {
 
   @Get('providers/:idOrSlug/slots')
   @ApiOperation({ summary: 'Bookable slots for a provider (Asia/Ho_Chi_Minh)' })
-  slots(@Param('idOrSlug') idOrSlug: string, @Query(new ZodPipe(SlotsQuerySchema)) query: z.infer<typeof SlotsQuerySchema>) {
+  slots(
+    @Param('idOrSlug') idOrSlug: string,
+    @Query(new ZodPipe(SlotsQuerySchema)) query: z.infer<typeof SlotsQuerySchema>,
+  ) {
     return this.directory.getAvailableSlots(idOrSlug, query);
   }
 
@@ -106,7 +113,10 @@ export class DirectoryController {
   @Get('meta')
   @ApiOperation({ summary: 'Filter vocabularies: specialties and districts' })
   async meta() {
-    const [specialties, districts] = await Promise.all([this.directory.listSpecialties(), this.directory.listDistricts()]);
+    const [specialties, districts] = await Promise.all([
+      this.directory.listSpecialties(),
+      this.directory.listDistricts(),
+    ]);
     return { specialties, districts };
   }
 }

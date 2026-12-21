@@ -5,7 +5,11 @@ import { defineConfig } from 'vitest/config';
 // files run sequentially.
 export default defineConfig({
   test: {
-    include: ['packages/*/test/**/*.int.test.ts', 'apps/api/test/**/*.int.test.ts', 'evaluations/test/**/*.int.test.ts'],
+    include: [
+      'packages/*/test/**/*.int.test.ts',
+      'apps/api/test/**/*.int.test.ts',
+      'evaluations/test/**/*.int.test.ts',
+    ],
     globalSetup: ['./scripts/integration-setup.ts'],
     fileParallelism: false,
     testTimeout: 30_000,

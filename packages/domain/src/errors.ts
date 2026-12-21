@@ -57,11 +57,13 @@ export function pgErrorCode(error: unknown): string | undefined {
   while (current && typeof current === 'object' && !seen.has(current)) {
     seen.add(current);
     const record = current as Record<string, unknown>;
-    if (typeof record['code'] === 'string' && /^[0-9A-Z]{5}$/.test(record['code'])) return record['code'];
+    if (typeof record['code'] === 'string' && /^[0-9A-Z]{5}$/.test(record['code']))
+      return record['code'];
     if (typeof record['originalCode'] === 'string') return record['originalCode'];
     const meta = record['meta'] as Record<string, unknown> | undefined;
     if (meta) {
-      if (typeof meta['code'] === 'string' && /^[0-9A-Z]{5}$/.test(meta['code'])) return meta['code'];
+      if (typeof meta['code'] === 'string' && /^[0-9A-Z]{5}$/.test(meta['code']))
+        return meta['code'];
       const adapterError = meta['driverAdapterError'] as Record<string, unknown> | undefined;
       if (adapterError) {
         current = adapterError['cause'] ?? adapterError;
@@ -76,7 +78,9 @@ export function pgErrorCode(error: unknown): string | undefined {
 /** Prisma's own code for a unique-constraint violation on model queries. */
 export function isUniqueViolation(error: unknown): boolean {
   return (
-    (typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002') ||
+    (typeof error === 'object' &&
+      error !== null &&
+      (error as { code?: unknown }).code === 'P2002') ||
     pgErrorCode(error) === '23505'
   );
 }

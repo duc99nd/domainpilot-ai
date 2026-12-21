@@ -1,5 +1,11 @@
 import type { Database } from '@careguide/database';
-import { chunkConfigKey, chunkDocument, loadKnowledgeBase, sha256, type ChunkOptions } from './documents.js';
+import {
+  chunkConfigKey,
+  chunkDocument,
+  loadKnowledgeBase,
+  sha256,
+  type ChunkOptions,
+} from './documents.js';
 import { toVectorLiteral, type EmbeddingProvider } from './embeddings.js';
 
 export interface IngestOptions extends ChunkOptions {
@@ -35,7 +41,10 @@ export function documentId(sourcePath: string): string {
  *  4. If an embedding provider is configured, only chunks without a current
  *     embedding for that model (or whose text hash changed) are embedded.
  */
-export async function ingestKnowledgeBase(db: Database, options: IngestOptions): Promise<IngestReport> {
+export async function ingestKnowledgeBase(
+  db: Database,
+  options: IngestOptions,
+): Promise<IngestReport> {
   const log = options.log ?? (() => undefined);
   const config = chunkConfigKey(options);
   const docs = await loadKnowledgeBase(options.root);
@@ -55,9 +64,11 @@ export async function ingestKnowledgeBase(db: Database, options: IngestOptions):
   };
 
   const existing = new Map(
-    (await db.knowledgeDocument.findMany({ select: { id: true, sourcePath: true, contentHash: true, chunkConfig: true } })).map(
-      (d) => [d.sourcePath, d],
-    ),
+    (
+      await db.knowledgeDocument.findMany({
+        select: { id: true, sourcePath: true, contentHash: true, chunkConfig: true },
+      })
+    ).map((d) => [d.sourcePath, d]),
   );
 
   for (const doc of docs) {
@@ -69,7 +80,8 @@ export async function ingestKnowledgeBase(db: Database, options: IngestOptions):
       continue;
     }
     const clinicId = doc.clinicSlug ? clinicIds.get(doc.clinicSlug) : null;
-    if (doc.clinicSlug && !clinicId) throw new Error(`${doc.sourcePath} references unknown clinic "${doc.clinicSlug}"`);
+    if (doc.clinicSlug && !clinicId)
+      throw new Error(`${doc.sourcePath} references unknown clinic "${doc.clinicSlug}"`);
     const chunks = chunkDocument(doc, options);
     await db.$transaction(async (tx) => {
       const data = {
@@ -109,7 +121,10 @@ export async function ingestKnowledgeBase(db: Database, options: IngestOptions):
 
   report.chunks = await db.documentChunk.count();
   if (options.embeddings) {
-    const result = await embedChunks(db, options.embeddings, { reembed: options.reembed ?? false, log });
+    const result = await embedChunks(db, options.embeddings, {
+      reembed: options.reembed ?? false,
+      log,
+    });
     report.embedded = result.embedded;
     report.embeddingsUpToDate = result.upToDate;
   }
@@ -128,24 +143,36 @@ async function embedChunks(
       content: true,
       contentHash: true,
       document: { select: { title: true } },
-      embeddings: { where: { model: provider.model }, select: { contentHash: true, dimensions: true } },
+      embeddings: {
+        where: { model: provider.model },
+        select: { contentHash: true, dimensions: true },
+      },
     },
     orderBy: { id: 'asc' },
   });
   const pending = chunks.filter((chunk) => {
     const current = chunk.embeddings[0];
-    return options.reembed || !current || current.contentHash !== chunk.contentHash || current.dimensions !== provider.dimensions;
+    return (
+      options.reembed ||
+      !current ||
+      current.contentHash !== chunk.contentHash ||
+      current.dimensions !== provider.dimensions
+    );
   });
   options.log(`embedding ${pending.length} of ${chunks.length} chunks with ${provider.model}`);
 
   const batchSize = 32;
   for (let i = 0; i < pending.length; i += batchSize) {
     const batch = pending.slice(i, i + batchSize);
-    const vectors = await provider.embedDocuments(batch.map((c) => `${c.document.title} › ${c.heading}\n${c.content}`));
+    const vectors = await provider.embedDocuments(
+      batch.map((c) => `${c.document.title} › ${c.heading}\n${c.content}`),
+    );
     for (const [index, chunk] of batch.entries()) {
       const vector = vectors[index];
       if (!vector || vector.length !== provider.dimensions) {
-        throw new Error(`Embedding dimension mismatch for ${provider.model}: expected ${provider.dimensions}, got ${vector?.length}`);
+        throw new Error(
+          `Embedding dimension mismatch for ${provider.model}: expected ${provider.dimensions}, got ${vector?.length}`,
+        );
       }
       // Parameterized raw SQL: Prisma has no native vector type.
       await db.$executeRaw`

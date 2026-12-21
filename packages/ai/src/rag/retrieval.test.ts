@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { expandQueryTerms, reciprocalRankFusion, toCitations, type RetrievedChunk } from './retrieval.js';
+import {
+  expandQueryTerms,
+  reciprocalRankFusion,
+  toCitations,
+  type RetrievedChunk,
+} from './retrieval.js';
 
 function chunk(id: string, score = 1): RetrievedChunk {
   return {
-    chunkId: id, documentId: `d-${id}`, title: `Title ${id}`, heading: 'H', content: 'x'.repeat(400),
-    sourcePath: `${id}.md`, docType: 'general', language: 'en', clinicName: null, score, termCoverage: 1,
+    chunkId: id,
+    documentId: `d-${id}`,
+    title: `Title ${id}`,
+    heading: 'H',
+    content: 'x'.repeat(400),
+    sourcePath: `${id}.md`,
+    docType: 'general',
+    language: 'en',
+    clinicName: null,
+    score,
+    termCoverage: 1,
   };
 }
 
@@ -15,7 +29,8 @@ describe('expandQueryTerms', () => {
   });
 
   it('only emits tsquery-safe terms', () => {
-    for (const term of expandQueryTerms("parking'); DROP TABLE x; -- & | !")) expect(term).toMatch(/^[a-z0-9]+$/);
+    for (const term of expandQueryTerms("parking'); DROP TABLE x; -- & | !"))
+      expect(term).toMatch(/^[a-z0-9]+$/);
   });
 });
 

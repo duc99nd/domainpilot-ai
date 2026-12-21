@@ -25,9 +25,14 @@ export class HealthController {
       const [providers, chunks, slots] = await Promise.all([
         this.db.provider.count(),
         this.db.documentChunk.count(),
-        this.db.appointmentSlot.count({ where: { startsAt: { gt: new Date() }, status: 'AVAILABLE' } }),
+        this.db.appointmentSlot.count({
+          where: { startsAt: { gt: new Date() }, status: 'AVAILABLE' },
+        }),
       ]);
-      const embeddings = await this.db.chunkEmbedding.groupBy({ by: ['model'], _count: { _all: true } });
+      const embeddings = await this.db.chunkEmbedding.groupBy({
+        by: ['model'],
+        _count: { _all: true },
+      });
       return {
         status: providers > 0 ? 'ready' : 'not_seeded',
         llmProvider: this.config.LLM_PROVIDER,
@@ -37,7 +42,10 @@ export class HealthController {
         embeddings: embeddings.map((e) => ({ model: e.model, chunks: e._count._all })),
       };
     } catch {
-      throw new ServiceUnavailableException({ status: 'unavailable', code: 'DATABASE_UNREACHABLE' });
+      throw new ServiceUnavailableException({
+        status: 'unavailable',
+        code: 'DATABASE_UNREACHABLE',
+      });
     }
   }
 }

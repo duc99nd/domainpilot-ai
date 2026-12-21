@@ -19,25 +19,27 @@ Status legend: `[x]` done and verified · `[~]` partial · `[ ]` not started
 
 ## Phase 3 — Deterministic business logic and REST API
 
-- [ ] Provider search (structured filters, availability, pagination)
-- [ ] Clinic and provider details, comparison
-- [ ] Booking: prepare → confirm with single-use token, idempotency, cancel, reschedule
-- [ ] Demo identity (signed cookie) and ownership checks
-- [ ] NestJS API with Zod validation, OpenAPI, health/readiness, rate limiting
+- [x] Provider search (structured filters, availability, pagination)
+- [x] Clinic and provider details, comparison
+- [x] Booking: prepare → confirm with single-use token, idempotency, cancel, reschedule
+- [x] Demo identity (signed cookie) and ownership checks
+- [x] NestJS API with Zod validation, OpenAPI, health/readiness, rate limiting
 
 ## Phase 4 — RAG
 
-- [ ] Markdown loader, normalizer, heading-aware chunker
-- [ ] Incremental ingestion with content hashes and embedding model tracking
-- [ ] Lexical (FTS), vector (pgvector), hybrid (RRF) retrieval with filters
-- [ ] Local multilingual embeddings via transformers.js (opt-in)
+- [x] Markdown loader, normalizer, heading-aware chunker
+- [x] Incremental ingestion with content hashes and embedding model tracking
+- [x] Lexical (FTS), vector (pgvector), hybrid (RRF) retrieval with filters
+- [x] Local multilingual embeddings via transformers.js (opt-in)
 
 ## Phase 5 — Agent
 
-- [ ] LLM provider abstraction: mock (rule-based), OpenAI, Gemini
-- [ ] LangGraph workflow with bounded tool execution and evidence checks
-- [ ] Typed tools with Zod; confirmation-only mutations
-- [ ] Streaming to the browser (AI SDK UI message stream)
+- [x] LLM provider abstraction: mock (rule-based), OpenAI, Gemini
+- [x] LangGraph workflow with bounded tool execution and evidence checks
+- [x] Typed tools with Zod; confirmation-only mutations
+- [x] Streaming to the browser (AI SDK UI message stream)
+- [x] Guardrails: emergency/medical-advice refusal, prompt-injection notice, simulated-outage fallback to rules
+- [x] Chat integration tests: session isolation, no booking without confirm, token never persisted
 
 ## Phase 6 — Frontend
 

@@ -2,7 +2,12 @@ import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { createPrismaClient, type Database } from '@careguide/database';
-import { BookingService, DemoUserService, DirectoryService, ProviderSearchService } from '@careguide/domain';
+import {
+  BookingService,
+  DemoUserService,
+  DirectoryService,
+  ProviderSearchService,
+} from '@careguide/domain';
 import { SessionMiddleware } from './common/session.js';
 import { BOOKING, CONFIG, DATABASE, DIRECTORY, SEARCH, USERS } from './common/tokens.js';
 import { loadConfig, type AppConfig } from './config.js';
@@ -33,9 +38,21 @@ const config = loadConfig();
   ],
   providers: [
     { provide: CONFIG, useValue: config },
-    { provide: DATABASE, useFactory: (cfg: AppConfig) => createPrismaClient(cfg.DATABASE_URL), inject: [CONFIG] },
-    { provide: SEARCH, useFactory: (db: Database) => new ProviderSearchService(db), inject: [DATABASE] },
-    { provide: DIRECTORY, useFactory: (db: Database) => new DirectoryService(db), inject: [DATABASE] },
+    {
+      provide: DATABASE,
+      useFactory: (cfg: AppConfig) => createPrismaClient(cfg.DATABASE_URL),
+      inject: [CONFIG],
+    },
+    {
+      provide: SEARCH,
+      useFactory: (db: Database) => new ProviderSearchService(db),
+      inject: [DATABASE],
+    },
+    {
+      provide: DIRECTORY,
+      useFactory: (db: Database) => new DirectoryService(db),
+      inject: [DATABASE],
+    },
     { provide: BOOKING, useFactory: (db: Database) => new BookingService(db), inject: [DATABASE] },
     { provide: USERS, useFactory: (db: Database) => new DemoUserService(db), inject: [DATABASE] },
     ...aiProviders,

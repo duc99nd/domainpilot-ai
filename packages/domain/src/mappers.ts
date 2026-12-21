@@ -120,7 +120,11 @@ export function toAppointmentView(row: AppointmentRow): AppointmentView {
       nameVi: row.provider.specialty.nameVi,
       nameEn: row.provider.specialty.nameEn,
     },
-    clinic: { id: row.provider.clinic.id, name: row.provider.clinic.name, address: row.provider.clinic.address },
+    clinic: {
+      id: row.provider.clinic.id,
+      name: row.provider.clinic.name,
+      address: row.provider.clinic.address,
+    },
     consultationFeeVnd: row.provider.consultationFeeVnd,
     createdAt: row.createdAt.toISOString(),
     cancelledAt: row.cancelledAt?.toISOString() ?? null,

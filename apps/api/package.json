@@ -12,6 +12,7 @@
     "test": "vitest run src --passWithNoTests"
   },
   "dependencies": {
+    "@careguide/ai": "workspace:*",
     "@careguide/database": "workspace:*",
     "@careguide/domain": "workspace:*",
     "@careguide/shared": "workspace:*",

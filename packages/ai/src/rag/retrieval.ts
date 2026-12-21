@@ -25,6 +25,8 @@ export interface RetrievedChunk {
   score: number;
   /** Share of the query's content terms that appear in the chunk (0-1). */
   termCoverage: number;
+  /** Cosine similarity, when a vector retriever scored this chunk. */
+  similarity?: number;
 }
 
 export interface RetrievalResult {
@@ -79,7 +81,18 @@ const SYNONYMS: Record<string, string[]> = {
  * "phòng khám", "bác sĩ"). Postgres FTS has no IDF weighting, so leaving them in
  * lets generic chunks outrank specific ones.
  */
-const CORPUS_STOPWORDS = new Set(['phong', 'kham', 'clinic', 'bac', 'si', 'doctor', 'benh', 'vien', 'demo', 'careguide']);
+const CORPUS_STOPWORDS = new Set([
+  'phong',
+  'kham',
+  'clinic',
+  'bac',
+  'si',
+  'doctor',
+  'benh',
+  'vien',
+  'demo',
+  'careguide',
+]);
 
 export function expandQueryTerms(query: string): string[] {
   const folded = normalizeText(query);
@@ -88,7 +101,9 @@ export function expandQueryTerms(query: string): string[] {
     if (new RegExp(`(^|\\s)${phrase}(\\s|$)`).test(folded)) extra.forEach((t) => terms.add(t));
   }
   // Only plain ascii word characters reach the tsquery; everything else was folded or dropped.
-  return [...terms].filter((t) => /^[a-z0-9]+$/.test(t) && t.length > 1 && !CORPUS_STOPWORDS.has(t));
+  return [...terms].filter(
+    (t) => /^[a-z0-9]+$/.test(t) && t.length > 1 && !CORPUS_STOPWORDS.has(t),
+  );
 }
 
 function termCoverage(queryTerms: string[], searchText: string): number {
@@ -145,7 +160,12 @@ export class KnowledgeRetriever {
     return requested !== 'lexical' && !this.embeddings ? 'lexical' : requested;
   }
 
-  async retrieve(query: string, mode: RetrievalMode, filter: KnowledgeFilter = {}, topK = this.options.topK): Promise<RetrievalResult> {
+  async retrieve(
+    query: string,
+    mode: RetrievalMode,
+    filter: KnowledgeFilter = {},
+    topK = this.options.topK,
+  ): Promise<RetrievalResult> {
     const started = performance.now();
     const effective = this.effectiveMode(mode);
     const terms = expandQueryTerms(query);
@@ -153,7 +173,10 @@ export class KnowledgeRetriever {
     let description: string;
     if (effective === 'lexical') {
       chunks = await this.lexical(terms, filter, topK);
-      description = mode === 'lexical' ? 'lexical(postgres-fts)' : `lexical(postgres-fts) — ${mode} requested but no embedding model is configured`;
+      description =
+        mode === 'lexical'
+          ? 'lexical(postgres-fts)'
+          : `lexical(postgres-fts) — ${mode} requested but no embedding model is configured`;
     } else if (effective === 'vector') {
       chunks = await this.vector(query, terms, filter, topK);
       description = `vector(pgvector:${this.embeddings!.model})`;
@@ -161,7 +184,12 @@ export class KnowledgeRetriever {
       chunks = await this.hybrid(query, terms, filter, topK);
       description = `hybrid(rrf: postgres-fts + pgvector:${this.embeddings!.model})`;
     }
-    return { mode: effective, description, chunks, latencyMs: Math.round(performance.now() - started) };
+    return {
+      mode: effective,
+      description,
+      chunks,
+      latencyMs: Math.round(performance.now() - started),
+    };
   }
 
   async lexical(terms: string[], filter: KnowledgeFilter, topK: number): Promise<RetrievedChunk[]> {
@@ -183,7 +211,12 @@ export class KnowledgeRetriever {
     return rows.map((row) => this.toChunk(row, terms));
   }
 
-  async vector(query: string, terms: string[], filter: KnowledgeFilter, topK: number): Promise<RetrievedChunk[]> {
+  async vector(
+    query: string,
+    terms: string[],
+    filter: KnowledgeFilter,
+    topK: number,
+  ): Promise<RetrievedChunk[]> {
     if (!this.embeddings) throw new Error('Vector retrieval requires an embedding provider');
     const vector = toVectorLiteral(await this.embeddings.embedQuery(query));
     // Exact cosine search over the model's vectors (see migration note on HNSW).
@@ -200,14 +233,22 @@ export class KnowledgeRetriever {
         AND ${filterSql(filter)}
       ORDER BY e.embedding <=> ${vector}::vector ASC, ch.id ASC
       LIMIT ${topK}`;
-    return rows.filter((r) => r.score >= this.options.minVectorSimilarity).map((row) => this.toChunk(row, terms));
+    return rows
+      .filter((r) => r.score >= this.options.minVectorSimilarity)
+      .map((row) => ({ ...this.toChunk(row, terms), similarity: Number(row.score) }));
   }
 
   /**
    * Reciprocal Rank Fusion: score = Σ 1 / (k + rank). Rank-based fusion avoids
    * calibrating ts_rank against cosine similarity, which live on different scales.
    */
-  async hybrid(query: string, terms: string[], filter: KnowledgeFilter, topK: number, k = 60): Promise<RetrievedChunk[]> {
+  async hybrid(
+    query: string,
+    terms: string[],
+    filter: KnowledgeFilter,
+    topK: number,
+    k = 60,
+  ): Promise<RetrievedChunk[]> {
     const depth = Math.max(topK * 4, 20);
     const [lexical, vector] = await Promise.all([
       this.lexical(terms, filter, depth),
@@ -239,11 +280,15 @@ export function reciprocalRankFusion(lists: RetrievedChunk[][], k = 60): Retriev
     list.forEach((chunk, rank) => {
       const contribution = 1 / (k + rank + 1);
       const existing = fused.get(chunk.chunkId);
-      if (existing) existing.score += contribution;
-      else fused.set(chunk.chunkId, { ...chunk, score: contribution });
+      if (existing) {
+        existing.score += contribution;
+        existing.similarity ??= chunk.similarity;
+      } else fused.set(chunk.chunkId, { ...chunk, score: contribution });
     });
   }
-  return [...fused.values()].sort((a, b) => b.score - a.score || a.chunkId.localeCompare(b.chunkId));
+  return [...fused.values()].sort(
+    (a, b) => b.score - a.score || a.chunkId.localeCompare(b.chunkId),
+  );
 }
 
 /** Turn retrieved chunks into numbered citations (1-based, in rank order). */
@@ -258,7 +303,10 @@ export function toCitations(chunks: RetrievedChunk[], snippetLength = 280): Cita
     docType: chunk.docType,
     language: chunk.language,
     clinicName: chunk.clinicName,
-    snippet: chunk.content.length > snippetLength ? `${chunk.content.slice(0, snippetLength).trimEnd()}…` : chunk.content,
+    snippet:
+      chunk.content.length > snippetLength
+        ? `${chunk.content.slice(0, snippetLength).trimEnd()}…`
+        : chunk.content,
     score: Math.round(chunk.score * 10_000) / 10_000,
   }));
 }
