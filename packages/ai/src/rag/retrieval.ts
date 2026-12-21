@@ -73,6 +73,9 @@ const SYNONYMS: Record<string, string[]> = {
   facilities: ['tien', 'ich'],
   'tien ich': ['facilities'],
   privacy: ['rieng', 'tu', 'retention'],
+  keep: ['kept', 'stored', 'retention', 'luu'],
+  history: ['conversation', 'conversations', 'chat'],
+  luu: ['kept', 'stored', 'retention'],
   card: ['the'],
 };
 

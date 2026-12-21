@@ -209,7 +209,7 @@ export function parseAmount(raw: string): number | undefined {
 export function extractFees(folded: string): Pick<SearchCriteria, 'maxFeeVnd' | 'minFeeVnd'> {
   const result: Pick<SearchCriteria, 'maxFeeVnd' | 'minFeeVnd'> = {};
   const max =
-    /(duoi|it hon|khong qua|toi da|re hon|under|below|less than|at most|max(?:imum)?|cheaper than|<|<=|up to)\s*(?:muc\s*)?([\d.,\s]+\s*(?:k|nghin dong|ngan dong|nghin|ngan|trieu|tr|million|m|vnd|dong|d)?)/.exec(
+    /(duoi|it hon|khong qua|toi da|re hon|under|below|less than|at most|max(?:imum)?|cheaper than|<|<=|up to)\s*(?:muc\s*)?(\d[\d.,\s]*\s*(?:k|nghin dong|ngan dong|nghin|ngan|trieu|tr|million|m|vnd|dong|d)?)/.exec(
       folded,
     );
   if (max) {
@@ -217,7 +217,7 @@ export function extractFees(folded: string): Pick<SearchCriteria, 'maxFeeVnd' | 
     if (amount) result.maxFeeVnd = amount;
   }
   const min =
-    /(tren|hon|over|above|more than|at least|tu|from|>|>=)\s*([\d.,\s]+\s*(?:k|nghin dong|ngan dong|nghin|ngan|trieu|tr|million|m|vnd|dong|d)?)/.exec(
+    /(tren|hon|over|above|more than|at least|tu|from|>|>=)\s*(\d[\d.,\s]*\s*(?:k|nghin dong|ngan dong|nghin|ngan|trieu|tr|million|m|vnd|dong|d)?)/.exec(
       folded,
     );
   if (min && !/(it hon|re hon)/.test(min[0])) {
@@ -616,6 +616,10 @@ export function inferIntent(
       'cac lich hen',
       'lich da dat',
       'my appointments',
+      'my upcoming',
+      'upcoming appointments',
+      'my booked',
+      'lich hen sap toi',
       'my bookings',
       'appointment history',
       'lich su dat lich',
@@ -624,6 +628,13 @@ export function inferIntent(
     ])
   )
     return 'list_appointments';
+  // A follow-up that only tightens the price ("rẻ hơn, dưới 400 nghìn") refines the last search.
+  if (
+    ctx.hasPrevious &&
+    criteriaFound &&
+    anyPhrase(folded, ['re hon', 'cheaper', 'less expensive', 'lower price', 'gia thap hon'])
+  )
+    return 'refine_search';
   // "Có phòng khám nào làm việc vào sáng thứ 7?" is a structured availability search.
   if (
     criteriaFound &&

@@ -171,10 +171,18 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
     ).language;
     switch (verdict.kind) {
       case 'emergency':
-        deps.emit({ type: 'notice', kind: 'emergency', message: MESSAGES.emergency[language] });
+        deps.emit({
+          type: 'notice',
+          kind: 'emergency',
+          message: MESSAGES.notices.emergency[language],
+        });
         return { verdict, language, presetAnswer: MESSAGES.emergency[language] };
       case 'medical_advice':
-        deps.emit({ type: 'notice', kind: 'scope', message: 'medical_advice' });
+        deps.emit({
+          type: 'notice',
+          kind: 'scope',
+          message: MESSAGES.notices.medicalAdvice[language],
+        });
         deps.emit({
           type: 'card',
           card: { type: 'suggestions', data: { items: MESSAGES.suggestions[language] } },
@@ -186,7 +194,11 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
         return { verdict, language, presetAnswer: MESSAGES.outOfScope[language] };
       case 'allow':
         if (verdict.promptInjectionSuspected)
-          deps.emit({ type: 'notice', kind: 'injection', message: MESSAGES.injection[language] });
+          deps.emit({
+            type: 'notice',
+            kind: 'injection',
+            message: MESSAGES.notices.injection[language],
+          });
         return { verdict, language, presetAnswer: null };
     }
   };
@@ -432,7 +444,10 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
   const final = (await graph.invoke({}, { recursionLimit: 12, signal: deps.signal })) as GraphState;
   return {
     answer: final.answer ?? '',
-    intent: final.understanding?.intent ?? inferIntentFromResults(final.results, input.action),
+    intent:
+      final.verdict?.kind === 'emergency' || final.verdict?.kind === 'medical_advice'
+        ? final.verdict.kind
+        : (final.understanding?.intent ?? inferIntentFromResults(final.results, input.action)),
     understanding: final.understanding ?? null,
     results: final.results,
     citations: final.citations ?? [],

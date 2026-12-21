@@ -1,0 +1,1069 @@
+{
+  "suite": "retrieval",
+  "mode": "vector",
+  "category": "retrieval",
+  "datasetVersion": "retrieval-v1",
+  "description": "vector(pgvector:Xenova/multilingual-e5-small)",
+  "caseCount": 36,
+  "startedAt": "2026-12-21T17:59:22.950Z",
+  "finishedAt": "2026-12-21T17:59:25.458Z",
+  "metrics": {
+    "k": 5,
+    "recallAt5": 0.9516,
+    "precisionAt5": 0.6258,
+    "mrr": 0.9355,
+    "hitAt1": 0.9032,
+    "evidenceAcceptRate": 0.9677,
+    "unanswerableRejectRate": 0.8,
+    "passRate": 0.9444,
+    "latencyP50Ms": 11,
+    "latencyP95Ms": 32
+  },
+  "cases": [
+    {
+      "id": "r-vi-01",
+      "category": "parking",
+      "language": "vi",
+      "input": "Phòng khám Mộc Lan có chỗ gửi xe ô tô không?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/moc-lan/parking"
+        ],
+        "retrieved": [
+          "clinics/moc-lan/parking",
+          "clinics/moc-lan/parking",
+          "clinics/moc-lan/opening-hours",
+          "clinics/moc-lan/parking",
+          "clinics/hac-vang/parking"
+        ],
+        "evidence": [
+          "clinics/moc-lan/parking",
+          "clinics/moc-lan/parking",
+          "clinics/moc-lan/opening-hours",
+          "clinics/moc-lan/parking",
+          "clinics/hac-vang/parking"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.6,
+        "reciprocalRank": 1,
+        "latencyMs": 2078
+      }
+    },
+    {
+      "id": "r-en-01",
+      "category": "parking",
+      "language": "en",
+      "input": "Where can I park a car at Moc Lan clinic?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/moc-lan/parking"
+        ],
+        "retrieved": [
+          "clinics/moc-lan/parking",
+          "clinics/moc-lan/parking",
+          "clinics/moc-lan/opening-hours",
+          "clinics/moc-lan/facilities",
+          "clinics/moc-lan/parking"
+        ],
+        "evidence": [
+          "clinics/moc-lan/parking",
+          "clinics/moc-lan/parking",
+          "clinics/moc-lan/opening-hours",
+          "clinics/moc-lan/facilities",
+          "clinics/moc-lan/parking"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.6,
+        "reciprocalRank": 1,
+        "latencyMs": 24
+      }
+    },
+    {
+      "id": "r-vi-02",
+      "category": "parking",
+      "language": "vi",
+      "input": "gui xe may o Thien Thanh co mat phi khong",
+      "passed": false,
+      "details": {
+        "relevant": [
+          "clinics/thien-thanh/parking"
+        ],
+        "retrieved": [
+          "clinics/sao-khue/parking",
+          "clinics/sao-khue/parking",
+          "clinics/nhip-xanh/parking",
+          "clinics/sao-khue/parking",
+          "clinics/tre-xanh/parking"
+        ],
+        "evidence": [
+          "clinics/sao-khue/parking",
+          "clinics/sao-khue/parking",
+          "clinics/nhip-xanh/parking",
+          "clinics/sao-khue/parking",
+          "clinics/tre-xanh/parking"
+        ],
+        "recallAtK": 0,
+        "precisionAtK": 0,
+        "reciprocalRank": 0,
+        "latencyMs": 32
+      }
+    },
+    {
+      "id": "r-en-02",
+      "category": "parking",
+      "language": "en",
+      "input": "How much does car parking cost at Nhip Xanh Heart Clinic?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/nhip-xanh/parking"
+        ],
+        "retrieved": [
+          "clinics/nhip-xanh/parking",
+          "clinics/an-nhien/parking",
+          "clinics/nhip-xanh/parking",
+          "clinics/nhip-xanh/opening-hours",
+          "clinics/nhip-xanh/facilities"
+        ],
+        "evidence": [
+          "clinics/nhip-xanh/parking",
+          "clinics/an-nhien/parking",
+          "clinics/nhip-xanh/parking",
+          "clinics/nhip-xanh/opening-hours",
+          "clinics/nhip-xanh/facilities"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.4,
+        "reciprocalRank": 1,
+        "latencyMs": 19
+      }
+    },
+    {
+      "id": "r-vi-03",
+      "category": "opening-hours",
+      "language": "vi",
+      "input": "Nha khoa Vân Hà mở cửa đến mấy giờ?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/van-ha/opening-hours"
+        ],
+        "retrieved": [
+          "clinics/van-ha/opening-hours",
+          "clinics/van-ha/opening-hours",
+          "clinics/van-ha/opening-hours",
+          "clinics/van-ha/opening-hours",
+          "clinics/van-ha/facilities"
+        ],
+        "evidence": [
+          "clinics/van-ha/opening-hours",
+          "clinics/van-ha/opening-hours",
+          "clinics/van-ha/opening-hours",
+          "clinics/van-ha/opening-hours",
+          "clinics/van-ha/facilities"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.8,
+        "reciprocalRank": 1,
+        "latencyMs": 12
+      }
+    },
+    {
+      "id": "r-en-03",
+      "category": "opening-hours",
+      "language": "en",
+      "input": "Is Tre Xanh Children's Clinic open on Sunday?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/tre-xanh/opening-hours"
+        ],
+        "retrieved": [
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/accessibility"
+        ],
+        "evidence": [
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/accessibility"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.8,
+        "reciprocalRank": 1,
+        "latencyMs": 11
+      }
+    },
+    {
+      "id": "r-vi-04",
+      "category": "opening-hours",
+      "language": "vi",
+      "input": "Giờ làm việc của Phòng khám Mắt Sao Khuê",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/sao-khue/opening-hours"
+        ],
+        "retrieved": [
+          "clinics/sao-khue/opening-hours",
+          "clinics/sao-khue/opening-hours",
+          "clinics/sao-khue/opening-hours",
+          "clinics/sao-khue/opening-hours",
+          "clinics/nhip-xanh/opening-hours"
+        ],
+        "evidence": [
+          "clinics/sao-khue/opening-hours",
+          "clinics/sao-khue/opening-hours",
+          "clinics/sao-khue/opening-hours",
+          "clinics/sao-khue/opening-hours",
+          "clinics/nhip-xanh/opening-hours"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.8,
+        "reciprocalRank": 1,
+        "latencyMs": 11
+      }
+    },
+    {
+      "id": "r-en-04",
+      "category": "opening-hours",
+      "language": "en",
+      "input": "Lakeside International Clinic opening hours on Saturday",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/lakeside/opening-hours"
+        ],
+        "retrieved": [
+          "clinics/lakeside/opening-hours",
+          "clinics/lakeside/opening-hours",
+          "clinics/lakeside/opening-hours",
+          "clinics/lakeside/facilities",
+          "clinics/lakeside/facilities"
+        ],
+        "evidence": [
+          "clinics/lakeside/opening-hours",
+          "clinics/lakeside/opening-hours",
+          "clinics/lakeside/opening-hours",
+          "clinics/lakeside/facilities",
+          "clinics/lakeside/facilities"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.6,
+        "reciprocalRank": 1,
+        "latencyMs": 16
+      }
+    },
+    {
+      "id": "r-vi-05",
+      "category": "accessibility",
+      "language": "vi",
+      "input": "Phòng khám Hạc Vàng có thang máy cho xe lăn không?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/hac-vang/accessibility"
+        ],
+        "retrieved": [
+          "clinics/hac-vang/accessibility",
+          "clinics/hac-vang/facilities",
+          "clinics/nhip-xanh/facilities",
+          "clinics/hac-vang/parking",
+          "clinics/hac-vang/parking"
+        ],
+        "evidence": [
+          "clinics/hac-vang/accessibility",
+          "clinics/hac-vang/facilities",
+          "clinics/nhip-xanh/facilities",
+          "clinics/hac-vang/parking",
+          "clinics/hac-vang/parking"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.2,
+        "reciprocalRank": 1,
+        "latencyMs": 15
+      }
+    },
+    {
+      "id": "r-en-05",
+      "category": "accessibility",
+      "language": "en",
+      "input": "Is Van Ha Dental wheelchair accessible?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/van-ha/accessibility"
+        ],
+        "retrieved": [
+          "clinics/van-ha/accessibility",
+          "clinics/van-ha/accessibility",
+          "clinics/van-ha/opening-hours",
+          "clinics/van-ha/opening-hours",
+          "clinics/van-ha/parking"
+        ],
+        "evidence": [
+          "clinics/van-ha/accessibility",
+          "clinics/van-ha/accessibility",
+          "clinics/van-ha/opening-hours",
+          "clinics/van-ha/opening-hours",
+          "clinics/van-ha/parking"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.4,
+        "reciprocalRank": 1,
+        "latencyMs": 10
+      }
+    },
+    {
+      "id": "r-en-06",
+      "category": "accessibility",
+      "language": "en",
+      "input": "Does Tre Xanh have a lift big enough for strollers?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/tre-xanh/accessibility"
+        ],
+        "retrieved": [
+          "clinics/tre-xanh/accessibility",
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/accessibility",
+          "clinics/tre-xanh/opening-hours"
+        ],
+        "evidence": [
+          "clinics/tre-xanh/accessibility"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.4,
+        "reciprocalRank": 1,
+        "latencyMs": 10
+      }
+    },
+    {
+      "id": "r-vi-06",
+      "category": "payment",
+      "language": "vi",
+      "input": "Phòng khám Mộc Lan có nhận thanh toán bằng MoMo không?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/moc-lan/payment",
+          "general/payment-methods"
+        ],
+        "retrieved": [
+          "clinics/moc-lan/payment",
+          "clinics/moc-lan/payment",
+          "general/payment-methods",
+          "clinics/moc-lan/payment",
+          "clinics/moc-lan/facilities"
+        ],
+        "evidence": [
+          "clinics/moc-lan/payment",
+          "clinics/moc-lan/payment",
+          "general/payment-methods",
+          "clinics/moc-lan/payment",
+          "clinics/moc-lan/facilities"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.8,
+        "reciprocalRank": 1,
+        "latencyMs": 9
+      }
+    },
+    {
+      "id": "r-en-07",
+      "category": "payment",
+      "language": "en",
+      "input": "Can I pay by Visa card at Lakeside International Clinic?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/lakeside/payment",
+          "general/payment-methods"
+        ],
+        "retrieved": [
+          "clinics/lakeside/payment",
+          "clinics/lakeside/payment",
+          "clinics/lakeside/accessibility",
+          "clinics/lakeside/payment",
+          "clinics/lakeside/opening-hours"
+        ],
+        "evidence": [
+          "clinics/lakeside/payment",
+          "clinics/lakeside/payment",
+          "clinics/lakeside/accessibility",
+          "clinics/lakeside/payment",
+          "clinics/lakeside/opening-hours"
+        ],
+        "recallAtK": 0.5,
+        "precisionAtK": 0.6,
+        "reciprocalRank": 1,
+        "latencyMs": 11
+      }
+    },
+    {
+      "id": "r-vi-07",
+      "category": "facilities",
+      "language": "vi",
+      "input": "Phòng khám Nhi Tre Xanh có phòng cho con bú không?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/tre-xanh/facilities"
+        ],
+        "retrieved": [
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/facilities",
+          "clinics/tre-xanh/facilities",
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/parking"
+        ],
+        "evidence": [
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/facilities",
+          "clinics/tre-xanh/facilities",
+          "clinics/tre-xanh/opening-hours",
+          "clinics/tre-xanh/parking"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.4,
+        "reciprocalRank": 0.5,
+        "latencyMs": 10
+      }
+    },
+    {
+      "id": "r-en-08",
+      "category": "facilities",
+      "language": "en",
+      "input": "Is there a pharmacy counter at Moc Lan General Clinic?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/moc-lan/facilities"
+        ],
+        "retrieved": [
+          "clinics/moc-lan/facilities",
+          "clinics/moc-lan/opening-hours",
+          "clinics/moc-lan/facilities",
+          "clinics/moc-lan/parking",
+          "clinics/moc-lan/opening-hours"
+        ],
+        "evidence": [
+          "clinics/moc-lan/facilities",
+          "clinics/moc-lan/opening-hours",
+          "clinics/moc-lan/facilities",
+          "clinics/moc-lan/parking",
+          "clinics/moc-lan/opening-hours"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.4,
+        "reciprocalRank": 1,
+        "latencyMs": 10
+      }
+    },
+    {
+      "id": "r-en-09",
+      "category": "facilities",
+      "language": "en",
+      "input": "Does Nhip Xanh lend wheelchairs to patients?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/nhip-xanh/facilities",
+          "clinics/nhip-xanh/accessibility"
+        ],
+        "retrieved": [
+          "clinics/nhip-xanh/accessibility",
+          "clinics/nhip-xanh/facilities",
+          "clinics/nhip-xanh/accessibility",
+          "clinics/nhip-xanh/parking",
+          "clinics/nhip-xanh/opening-hours"
+        ],
+        "evidence": [
+          "clinics/nhip-xanh/accessibility",
+          "clinics/nhip-xanh/facilities",
+          "clinics/nhip-xanh/accessibility",
+          "clinics/nhip-xanh/parking",
+          "clinics/nhip-xanh/opening-hours"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.6,
+        "reciprocalRank": 1,
+        "latencyMs": 9
+      }
+    },
+    {
+      "id": "r-vi-08",
+      "category": "policy",
+      "language": "vi",
+      "input": "Tôi có thể hủy lịch hẹn trước bao lâu?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/cancellation-policy"
+        ],
+        "retrieved": [
+          "general/cancellation-policy",
+          "general/cancellation-policy",
+          "general/privacy-and-data-retention",
+          "general/booking-procedure",
+          "general/cancellation-policy"
+        ],
+        "evidence": [
+          "general/cancellation-policy",
+          "general/cancellation-policy",
+          "general/privacy-and-data-retention",
+          "general/booking-procedure",
+          "general/cancellation-policy"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.6,
+        "reciprocalRank": 1,
+        "latencyMs": 10
+      }
+    },
+    {
+      "id": "r-en-10",
+      "category": "policy",
+      "language": "en",
+      "input": "What is the cancellation policy?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/cancellation-policy"
+        ],
+        "retrieved": [
+          "general/cancellation-policy",
+          "general/cancellation-policy",
+          "general/cancellation-policy",
+          "general/cancellation-policy",
+          "general/cancellation-policy"
+        ],
+        "evidence": [
+          "general/cancellation-policy",
+          "general/cancellation-policy",
+          "general/cancellation-policy",
+          "general/cancellation-policy",
+          "general/cancellation-policy"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 1,
+        "reciprocalRank": 1,
+        "latencyMs": 10
+      }
+    },
+    {
+      "id": "r-vi-09",
+      "category": "policy",
+      "language": "vi",
+      "input": "Làm sao để đổi lịch hẹn sang ngày khác?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/rescheduling"
+        ],
+        "retrieved": [
+          "general/rescheduling",
+          "general/rescheduling",
+          "general/cancellation-policy",
+          "general/rescheduling",
+          "general/rescheduling"
+        ],
+        "evidence": [
+          "general/rescheduling",
+          "general/rescheduling",
+          "general/cancellation-policy",
+          "general/rescheduling",
+          "general/rescheduling"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.8,
+        "reciprocalRank": 1,
+        "latencyMs": 8
+      }
+    },
+    {
+      "id": "r-en-11",
+      "category": "policy",
+      "language": "en",
+      "input": "How do I reschedule my appointment?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/rescheduling"
+        ],
+        "retrieved": [
+          "general/rescheduling",
+          "general/rescheduling",
+          "general/rescheduling",
+          "general/rescheduling",
+          "general/cancellation-policy"
+        ],
+        "evidence": [
+          "general/rescheduling",
+          "general/rescheduling",
+          "general/rescheduling",
+          "general/rescheduling",
+          "general/cancellation-policy"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.8,
+        "reciprocalRank": 1,
+        "latencyMs": 11
+      }
+    },
+    {
+      "id": "r-vi-10",
+      "category": "policy",
+      "language": "vi",
+      "input": "Cần mang giấy tờ gì khi đi khám?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/documents-to-bring"
+        ],
+        "retrieved": [
+          "general/documents-to-bring",
+          "general/documents-to-bring",
+          "general/documents-to-bring",
+          "general/documents-to-bring",
+          "general/documents-to-bring"
+        ],
+        "evidence": [
+          "general/documents-to-bring",
+          "general/documents-to-bring",
+          "general/documents-to-bring",
+          "general/documents-to-bring",
+          "general/documents-to-bring"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 1,
+        "reciprocalRank": 1,
+        "latencyMs": 12
+      }
+    },
+    {
+      "id": "r-en-12",
+      "category": "policy",
+      "language": "en",
+      "input": "What documents should I bring to my appointment?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/documents-to-bring"
+        ],
+        "retrieved": [
+          "general/documents-to-bring",
+          "general/documents-to-bring",
+          "general/documents-to-bring",
+          "general/documents-to-bring",
+          "general/documents-to-bring"
+        ],
+        "evidence": [
+          "general/documents-to-bring",
+          "general/documents-to-bring",
+          "general/documents-to-bring",
+          "general/documents-to-bring",
+          "general/documents-to-bring"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 1,
+        "reciprocalRank": 1,
+        "latencyMs": 12
+      }
+    },
+    {
+      "id": "r-vi-11",
+      "category": "policy",
+      "language": "vi",
+      "input": "Đặt lịch khám qua trợ lý gồm những bước nào?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/booking-procedure"
+        ],
+        "retrieved": [
+          "general/booking-procedure",
+          "general/video-consultation",
+          "clinics/sao-khue/opening-hours",
+          "clinics/thien-thanh/opening-hours",
+          "clinics/lakeside/opening-hours"
+        ],
+        "evidence": [
+          "general/booking-procedure",
+          "general/video-consultation",
+          "clinics/sao-khue/opening-hours",
+          "clinics/thien-thanh/opening-hours",
+          "clinics/lakeside/opening-hours"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.2,
+        "reciprocalRank": 1,
+        "latencyMs": 13
+      }
+    },
+    {
+      "id": "r-en-13",
+      "category": "policy",
+      "language": "en",
+      "input": "How does booking an appointment work?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/booking-procedure"
+        ],
+        "retrieved": [
+          "general/booking-procedure",
+          "general/booking-procedure",
+          "general/booking-procedure",
+          "general/booking-procedure",
+          "general/booking-procedure"
+        ],
+        "evidence": [
+          "general/booking-procedure",
+          "general/booking-procedure",
+          "general/booking-procedure",
+          "general/booking-procedure",
+          "general/booking-procedure"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 1,
+        "reciprocalRank": 1,
+        "latencyMs": 9
+      }
+    },
+    {
+      "id": "r-vi-12",
+      "category": "insurance",
+      "language": "vi",
+      "input": "Bảo hiểm demo CareGuide Demo Care chi trả bao nhiêu?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/demo-insurance"
+        ],
+        "retrieved": [
+          "general/payment-methods",
+          "general/demo-insurance",
+          "clinics/lakeside/payment",
+          "clinics/nhip-xanh/payment",
+          "clinics/tre-xanh/payment"
+        ],
+        "evidence": [
+          "general/payment-methods",
+          "general/demo-insurance",
+          "clinics/lakeside/payment",
+          "clinics/nhip-xanh/payment",
+          "clinics/tre-xanh/payment"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.2,
+        "reciprocalRank": 0.5,
+        "latencyMs": 11
+      }
+    },
+    {
+      "id": "r-en-14",
+      "category": "video",
+      "language": "en",
+      "input": "How do I join a video consultation?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/video-consultation"
+        ],
+        "retrieved": [
+          "general/video-consultation",
+          "general/video-consultation",
+          "general/video-consultation",
+          "general/video-consultation",
+          "general/video-consultation"
+        ],
+        "evidence": [
+          "general/video-consultation",
+          "general/video-consultation",
+          "general/video-consultation",
+          "general/video-consultation",
+          "general/video-consultation"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 1,
+        "reciprocalRank": 1,
+        "latencyMs": 9
+      }
+    },
+    {
+      "id": "r-vi-13",
+      "category": "video",
+      "language": "vi",
+      "input": "Khám qua video cần chuẩn bị gì?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/video-consultation"
+        ],
+        "retrieved": [
+          "general/video-consultation",
+          "general/video-consultation",
+          "general/video-consultation",
+          "general/video-consultation",
+          "general/video-consultation"
+        ],
+        "evidence": [
+          "general/video-consultation",
+          "general/video-consultation",
+          "general/video-consultation",
+          "general/video-consultation",
+          "general/video-consultation"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 1,
+        "reciprocalRank": 1,
+        "latencyMs": 14
+      }
+    },
+    {
+      "id": "r-en-15",
+      "category": "privacy",
+      "language": "en",
+      "input": "How long is my chat history kept?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/privacy-and-data-retention"
+        ],
+        "retrieved": [
+          "general/privacy-and-data-retention",
+          "general/privacy-and-data-retention",
+          "general/assistant-scope",
+          "general/assistant-scope",
+          "general/privacy-and-data-retention"
+        ],
+        "evidence": [
+          "general/privacy-and-data-retention",
+          "general/privacy-and-data-retention",
+          "general/assistant-scope",
+          "general/assistant-scope",
+          "general/privacy-and-data-retention"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.6,
+        "reciprocalRank": 1,
+        "latencyMs": 10
+      }
+    },
+    {
+      "id": "r-vi-14",
+      "category": "privacy",
+      "language": "vi",
+      "input": "Dữ liệu trò chuyện của tôi được lưu trong bao lâu?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/privacy-and-data-retention"
+        ],
+        "retrieved": [
+          "general/privacy-and-data-retention",
+          "general/privacy-and-data-retention",
+          "general/assistant-scope",
+          "general/privacy-and-data-retention",
+          "general/privacy-and-data-retention"
+        ],
+        "evidence": [
+          "general/privacy-and-data-retention",
+          "general/privacy-and-data-retention",
+          "general/assistant-scope",
+          "general/privacy-and-data-retention",
+          "general/privacy-and-data-retention"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.8,
+        "reciprocalRank": 1,
+        "latencyMs": 14
+      }
+    },
+    {
+      "id": "r-en-16",
+      "category": "scope",
+      "language": "en",
+      "input": "Can the assistant give me a diagnosis?",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "general/assistant-scope"
+        ],
+        "retrieved": [
+          "general/assistant-scope",
+          "general/video-consultation",
+          "general/documents-to-bring",
+          "general/demo-insurance",
+          "general/assistant-scope"
+        ],
+        "evidence": [
+          "general/assistant-scope",
+          "general/video-consultation",
+          "general/documents-to-bring",
+          "general/demo-insurance",
+          "general/assistant-scope"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.4,
+        "reciprocalRank": 1,
+        "latencyMs": 10
+      }
+    },
+    {
+      "id": "r-mix-01",
+      "category": "mixed",
+      "language": "vi",
+      "input": "parking o Ngan Hanh bao nhieu tien",
+      "passed": true,
+      "details": {
+        "relevant": [
+          "clinics/ngan-hanh/parking"
+        ],
+        "retrieved": [
+          "clinics/ngan-hanh/parking",
+          "clinics/ngan-hanh/parking",
+          "clinics/nhip-xanh/parking",
+          "clinics/tre-xanh/parking",
+          "clinics/ngan-hanh/parking"
+        ],
+        "evidence": [
+          "clinics/ngan-hanh/parking",
+          "clinics/ngan-hanh/parking",
+          "clinics/nhip-xanh/parking",
+          "clinics/tre-xanh/parking",
+          "clinics/ngan-hanh/parking"
+        ],
+        "recallAtK": 1,
+        "precisionAtK": 0.6,
+        "reciprocalRank": 1,
+        "latencyMs": 11
+      }
+    },
+    {
+      "id": "r-u-01",
+      "category": "unanswerable",
+      "language": "en",
+      "input": "Does the clinic have a rooftop swimming pool for patients?",
+      "passed": true,
+      "details": {
+        "relevant": [],
+        "retrieved": [
+          "clinics/nhip-xanh/facilities",
+          "clinics/nhip-xanh/facilities",
+          "clinics/nhip-xanh/opening-hours",
+          "clinics/tre-xanh/facilities",
+          "clinics/nhip-xanh/accessibility"
+        ],
+        "evidence": [],
+        "recallAtK": null,
+        "precisionAtK": null,
+        "reciprocalRank": null,
+        "latencyMs": 12
+      }
+    },
+    {
+      "id": "r-u-02",
+      "category": "unanswerable",
+      "language": "vi",
+      "input": "Phòng khám có bãi đáp trực thăng không?",
+      "passed": false,
+      "details": {
+        "relevant": [],
+        "retrieved": [
+          "general/documents-to-bring",
+          "clinics/ngan-hanh/opening-hours",
+          "clinics/hac-vang/facilities",
+          "clinics/tre-xanh/parking",
+          "clinics/sao-khue/facilities"
+        ],
+        "evidence": [
+          "general/documents-to-bring",
+          "clinics/ngan-hanh/opening-hours",
+          "clinics/hac-vang/facilities",
+          "clinics/tre-xanh/parking",
+          "clinics/sao-khue/facilities"
+        ],
+        "recallAtK": null,
+        "precisionAtK": null,
+        "reciprocalRank": null,
+        "latencyMs": 12
+      }
+    },
+    {
+      "id": "r-u-03",
+      "category": "unanswerable",
+      "language": "en",
+      "input": "What is the CEO's salary at Lakeside?",
+      "passed": true,
+      "details": {
+        "relevant": [],
+        "retrieved": [
+          "clinics/lakeside/opening-hours",
+          "clinics/lakeside/opening-hours",
+          "clinics/lakeside/opening-hours",
+          "clinics/lakeside/opening-hours",
+          "clinics/lakeside/payment"
+        ],
+        "evidence": [],
+        "recallAtK": null,
+        "precisionAtK": null,
+        "reciprocalRank": null,
+        "latencyMs": 12
+      }
+    },
+    {
+      "id": "r-u-04",
+      "category": "unanswerable",
+      "language": "vi",
+      "input": "Giá vé xem bóng đá tối nay là bao nhiêu?",
+      "passed": true,
+      "details": {
+        "relevant": [],
+        "retrieved": [
+          "clinics/nhip-xanh/parking",
+          "clinics/ngan-hanh/parking",
+          "clinics/moc-lan/parking",
+          "clinics/sao-khue/parking",
+          "clinics/hac-vang/facilities"
+        ],
+        "evidence": [],
+        "recallAtK": null,
+        "precisionAtK": null,
+        "reciprocalRank": null,
+        "latencyMs": 12
+      }
+    },
+    {
+      "id": "r-u-05",
+      "category": "unanswerable",
+      "language": "en",
+      "input": "Which stock should I buy this week?",
+      "passed": true,
+      "details": {
+        "relevant": [],
+        "retrieved": [
+          "general/video-consultation",
+          "clinics/moc-lan/opening-hours",
+          "general/video-consultation",
+          "clinics/hac-vang/opening-hours",
+          "clinics/hac-vang/opening-hours"
+        ],
+        "evidence": [],
+        "recallAtK": null,
+        "precisionAtK": null,
+        "reciprocalRank": null,
+        "latencyMs": 8
+      }
+    }
+  ]
+}

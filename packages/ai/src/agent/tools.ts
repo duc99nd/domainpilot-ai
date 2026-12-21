@@ -414,7 +414,7 @@ const IMPLEMENTATIONS: {
     const items = await ctx.booking.listAppointments(ctx.userId, scope);
     return {
       ...empty,
-      raw: items,
+      raw: { scope, purpose, items },
       modelOutput: items.map((a) => ({
         referenceCode: a.referenceCode,
         status: a.status,

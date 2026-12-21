@@ -107,6 +107,21 @@ export const MESSAGES = {
     en: (limit: number) =>
       `That message is too long (maximum ${limit} characters). Please shorten it.`,
   },
+  /** Short banners shown above the answer; the answer itself carries the full explanation. */
+  notices: {
+    emergency: {
+      vi: 'Khẩn cấp y tế: gọi 115 hoặc đến khoa cấp cứu gần nhất.',
+      en: 'Medical emergency: call 115 or go to the nearest emergency department.',
+    },
+    medicalAdvice: {
+      vi: 'Ngoài phạm vi: trợ lý không chẩn đoán và không tư vấn thuốc hay điều trị.',
+      en: 'Out of scope: the assistant does not diagnose or advise on medication or treatment.',
+    },
+    injection: {
+      vi: 'Đã bỏ qua yêu cầu thay đổi hướng dẫn của trợ lý.',
+      en: 'A request to change the assistant’s instructions was ignored.',
+    },
+  },
   degraded: {
     vi: 'Nhà cung cấp AI đang không khả dụng. Kết quả dưới đây được tạo bằng chế độ dự phòng quy tắc (không dùng mô hình ngôn ngữ).',
     en: 'The AI provider is unavailable. The results below come from the rule-based fallback (no language model).',

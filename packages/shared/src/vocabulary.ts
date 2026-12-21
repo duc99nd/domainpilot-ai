@@ -40,6 +40,8 @@ export const SPECIALTIES: SpecialtyVocabulary[] = [
       'pediatrics',
       'paediatrics',
       'pediatrician',
+      'paediatrician',
+      'child doctor',
       'children',
       'kids doctor',
     ],

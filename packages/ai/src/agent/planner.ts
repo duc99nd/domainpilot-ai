@@ -69,6 +69,29 @@ function mergeCriteria(previous: SearchCriteria | null, next: SearchCriteria): S
 }
 
 /** Map a structured understanding to tool calls. Deterministic and unit-tested. */
+const CLINIC_QUESTION = /\b(phong kham nao|cac phong kham|which clinics?|what clinics?|clinics)\b/;
+const CLINIC_FILTER_KEYS = new Set(['district', 'weekday', 'language']);
+
+/**
+ * "Which clinics in Cầu Giấy open on Sunday?" asks about clinics, not doctors:
+ * when the only filters are district / weekend day / language, search clinics.
+ */
+function clinicSearchCall(criteria: SearchCriteria, rawText: string): ToolCall | null {
+  if (!CLINIC_QUESTION.test(normalizeText(rawText))) return null;
+  const keys = Object.keys(criteria);
+  if (keys.some((k) => !CLINIC_FILTER_KEYS.has(k))) return null;
+  if (criteria.weekday !== undefined && criteria.weekday < 6) return null;
+  return call('searchClinics', {
+    ...(criteria.district ? { district: criteria.district } : {}),
+    ...(criteria.weekday === 6
+      ? { openOn: 'sat' }
+      : criteria.weekday === 7
+        ? { openOn: 'sun' }
+        : {}),
+    ...(criteria.language ? { language: criteria.language } : {}),
+  });
+}
+
 export function planFromUnderstanding(
   u: Understanding,
   state: ConversationState,
@@ -79,6 +102,8 @@ export function planFromUnderstanding(
 
   switch (u.intent) {
     case 'provider_search': {
+      const clinicSearch = clinicSearchCall(u.criteria, rawText);
+      if (clinicSearch) return [clinicSearch];
       if (Object.keys(u.criteria).length === 0 && providers.length === 0)
         return [clarify(locale, 'search', CLARIFY[locale].searchSuggestions)];
       if (providers.length > 0 && Object.keys(u.criteria).length === 0)

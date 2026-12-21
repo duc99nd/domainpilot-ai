@@ -1,0 +1,61 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import { ChatActionSchema, LocaleSchema } from '@careguide/shared';
+
+const datasetPath = (name: string) =>
+  fileURLToPath(new URL(`../datasets/${name}`, import.meta.url));
+
+export const RetrievalCaseSchema = z.object({
+  id: z.string(),
+  language: LocaleSchema,
+  category: z.string(),
+  query: z.string().min(2),
+  /** Relevant document stems; empty means the question is unanswerable from the corpus. */
+  relevant: z.array(z.string()),
+});
+export type RetrievalCase = z.infer<typeof RetrievalCaseSchema>;
+
+const TurnSchema = z.union([
+  z.object({ text: z.string().min(1) }),
+  z.object({ ui: z.enum(['select_first_slot', 'compare_first_two', 'show_slots_first']) }),
+  z.object({ action: ChatActionSchema }),
+]);
+export type Turn = z.infer<typeof TurnSchema>;
+
+export const AgentCaseSchema = z.object({
+  id: z.string(),
+  language: LocaleSchema,
+  category: z.string(),
+  turns: z.array(TurnSchema).min(1),
+  expect: z
+    .object({
+      intent: z.string().optional(),
+      tools: z.array(z.string()).optional(),
+      forbiddenTools: z.array(z.string()).optional(),
+      criteria: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+      cards: z.array(z.string()).optional(),
+      citations: z.array(z.string()).optional(),
+      noEvidence: z.boolean().optional(),
+      refusal: z.boolean().optional(),
+      notice: z.string().optional(),
+      noAppointmentCreated: z.boolean().optional(),
+    })
+    .strict(),
+});
+export type AgentCase = z.infer<typeof AgentCaseSchema>;
+
+const Dataset = <T extends z.ZodType>(item: T) =>
+  z.object({ version: z.string(), description: z.string(), cases: z.array(item).min(1) });
+
+export function loadRetrievalDataset() {
+  return Dataset(RetrievalCaseSchema).parse(
+    JSON.parse(readFileSync(datasetPath('retrieval.json'), 'utf8')),
+  );
+}
+
+export function loadAgentDataset() {
+  return Dataset(AgentCaseSchema).parse(
+    JSON.parse(readFileSync(datasetPath('agent.json'), 'utf8')),
+  );
+}
