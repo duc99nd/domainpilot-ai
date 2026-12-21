@@ -62,4 +62,10 @@ Status legend: `[x]` done and verified · `[~]` partial · `[ ]` not started
 
 ## Phase 9 — Public-release audit
 
-- [ ] Secret scan, data provenance, fresh-clone install/build/test
+- [x] Secret and personal-data scan of tracked files and full git history (only commit author metadata matched)
+- [x] Data provenance: all clinics, doctors, slots and knowledge-base documents are generated from the fictional catalog
+- [x] Fresh clone from GitHub: install, `pnpm validate` and 27 integration tests pass
+- [x] GitHub Actions CI green (validate, integration, evaluation gate, Playwright E2E)
+- [x] Mermaid diagrams render (Mermaid 11)
+- [ ] Owner decision: commit author email (keep or rewrite to noreply)
+- [ ] Owner confirmation, then make the repository public

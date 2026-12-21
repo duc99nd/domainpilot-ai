@@ -98,7 +98,7 @@ Then set `RETRIEVAL_MODE=hybrid` and `EMBEDDING_PROVIDER=local`.
 
 ## Evaluation
 
-`pnpm ai:evaluate` runs 36 retrieval cases and 38 multi-turn agent conversations, half Vietnamese and half English. Results on a laptop CPU with the local `multilingual-e5-small` embeddings:
+`pnpm ai:evaluate` runs 36 retrieval cases and 38 multi-turn agent conversations (36 Vietnamese and 38 English cases in total). Results on a laptop CPU with the local `multilingual-e5-small` embeddings:
 
 | Retrieval mode         | Recall@5 | MRR   | Unanswerable rejected |
 | ---------------------- | -------- | ----- | --------------------- |

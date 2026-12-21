@@ -80,7 +80,7 @@ What the numbers say:
 | TTFT p50 / p95                        | 15 / 38 ms   |
 | Tokens                                | n/a (mock)   |
 
-**This 100% is not a generalization estimate.** The first run of this suite passed **24 of 38** cases (63.2%). The failures exposed real bugs, which were fixed with regression tests in `packages/ai/src/agent/nlu.test.ts`:
+**This 100% is not a generalization estimate.** The first complete run of this suite (stored in `evaluation_runs`) passed **24 of 38** cases (63.2%). The failures exposed real bugs, which were fixed with regression tests in `packages/ai/src/agent/nlu.test.ts`:
 
 - an empty appointment list crashed the reply template;
 - guard refusals reported no intent;
