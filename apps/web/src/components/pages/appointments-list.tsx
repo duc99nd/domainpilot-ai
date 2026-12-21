@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import type { AppointmentView } from '@careguide/shared';
+import type { AppointmentView, ConfirmActionResult } from '@careguide/shared';
 import { AppointmentItem } from '@/components/cards/appointment-item';
+import { ConfirmationResult } from '@/components/cards/confirmation-card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -17,6 +18,9 @@ export function AppointmentsList() {
   const [scope, setScope] = useState<Scope>('upcoming');
   const [items, setItems] = useState<AppointmentView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Kept here, not in the item: a cancelled appointment leaves the
+  // "upcoming" list on reload, and its outcome must stay visible.
+  const [lastResult, setLastResult] = useState<ConfirmActionResult | null>(null);
 
   const load = useCallback(
     async (target: Scope) => {
@@ -50,6 +54,11 @@ export function AppointmentsList() {
           <TabsTrigger value="all">{t.appointments.all}</TabsTrigger>
         </TabsList>
       </Tabs>
+      {lastResult && (
+        <div data-testid="appointments-result">
+          <ConfirmationResult result={lastResult} showLink={false} />
+        </div>
+      )}
       <div data-testid="appointments-list" aria-live="polite" aria-busy={items === null}>
         {items === null ? (
           <div className="grid gap-3">
@@ -80,7 +89,13 @@ export function AppointmentsList() {
           <ul className="grid gap-3">
             {items.map((a) => (
               <li key={a.id}>
-                <AppointmentItem appointment={a} onChanged={() => void load(scope)} />
+                <AppointmentItem
+                  appointment={a}
+                  onChanged={(result) => {
+                    setLastResult(result);
+                    void load(scope);
+                  }}
+                />
               </li>
             ))}
           </ul>

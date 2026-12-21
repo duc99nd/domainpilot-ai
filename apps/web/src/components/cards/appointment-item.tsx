@@ -3,7 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { CalendarX2, Repeat2 } from 'lucide-react';
-import type { AppointmentView, ConfirmationSummary, SlotView } from '@careguide/shared';
+import type {
+  AppointmentView,
+  ConfirmActionResult,
+  ConfirmationSummary,
+  SlotView,
+} from '@careguide/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
@@ -15,7 +20,8 @@ import { SlotPicker } from './slot-picker';
 interface Props {
   appointment: AppointmentView;
   conversationId?: string;
-  onChanged?: () => void;
+  /** Called after a confirmed cancel or reschedule, with its outcome. */
+  onChanged?: (result: ConfirmActionResult) => void;
 }
 
 /** One appointment with cancel / reschedule flows. Both end in a ConfirmationCard. */
@@ -152,7 +158,7 @@ export function AppointmentItem({ appointment, conversationId, onChanged }: Prop
       )}
       {summary && (
         <div className="mt-3">
-          <ConfirmationCard summary={summary} onDone={() => onChanged?.()} />
+          <ConfirmationCard summary={summary} onDone={(result) => onChanged?.(result)} />
         </div>
       )}
     </article>

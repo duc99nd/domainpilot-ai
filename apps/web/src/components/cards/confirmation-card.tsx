@@ -164,7 +164,13 @@ export function ConfirmationCard({ summary, onDone }: Props) {
 }
 
 /** Outcome of a confirmed action, shown live and when the conversation is reloaded. */
-export function ConfirmationResult({ result }: { result: ConfirmActionResult }) {
+export function ConfirmationResult({
+  result,
+  showLink = true,
+}: {
+  result: ConfirmActionResult;
+  showLink?: boolean;
+}) {
   const { t, locale } = useI18n();
   return (
     <section
@@ -183,9 +189,11 @@ export function ConfirmationResult({ result }: { result: ConfirmActionResult }) 
       {result.replayed && (
         <p className="mt-1 text-xs text-muted-foreground">{t.confirm.replayed}</p>
       )}
-      <Button asChild size="sm" variant="outline" className="mt-3">
-        <Link href="/appointments">{t.nav.appointments}</Link>
-      </Button>
+      {showLink && (
+        <Button asChild size="sm" variant="outline" className="mt-3">
+          <Link href="/appointments">{t.nav.appointments}</Link>
+        </Button>
+      )}
     </section>
   );
 }

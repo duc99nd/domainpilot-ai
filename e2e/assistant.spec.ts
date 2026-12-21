@@ -29,7 +29,9 @@ test.describe('assistant', () => {
     await expect(item).toBeVisible();
     await item.getByRole('button', { name: /Huỷ lịch|Cancel/ }).click();
     await item.getByTestId('confirm-button').click();
-    await expect(item.getByTestId('confirmation-result')).toContainText(reference!);
+    // The outcome stays visible after the list reloads without the cancelled item.
+    await expect(page.getByTestId('appointments-result')).toContainText(reference!);
+    await expect(item).toHaveCount(0);
   });
 
   test('answers a knowledge question with citations', async ({ page }) => {
