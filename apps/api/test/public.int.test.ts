@@ -122,6 +122,9 @@ describe('public mode', () => {
   });
 
   it('limits messages per session and address before a stream starts', async () => {
+    // The limits count per calendar minute; this test must not cross the end of one.
+    const elapsed = (Date.now() / 1000) % 60;
+    if (elapsed > 35) await new Promise((resolve) => setTimeout(resolve, (60 - elapsed) * 1000));
     const cookie = await cookieOf();
     const statuses = [];
     for (let i = 0; i < 6; i++) statuses.push((await chat(cookie)).status);
@@ -140,7 +143,7 @@ describe('public mode', () => {
     expect(forged.status).toBe(429);
     const elsewhere = await cookieOf('198.51.100.9');
     expect((await chat(elsewhere, { 'x-forwarded-for': '198.51.100.9' })).status).toBe(200);
-  });
+  }, 60_000);
 
   it('limits new sessions, but creates none for public data', async () => {
     const users = await db.demoUser.count();

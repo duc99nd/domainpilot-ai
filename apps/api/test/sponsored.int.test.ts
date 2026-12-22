@@ -46,7 +46,7 @@ beforeAll(async () => {
     SPONSORED_MONTHLY_BUDGET_USD: '1',
     TURNSTILE_SITE_KEY: 'fake-site',
     TURNSTILE_SECRET_KEY: 'fake-secret',
-    AI_CALL_TIMEOUT_MS: '1500',
+    AI_CALL_TIMEOUT_MS: '4000',
   });
 }, 60_000);
 afterAll(async () => {
@@ -374,7 +374,7 @@ describe('sponsored turns', () => {
     ],
     ['429', { status: 429, headers: { 'retry-after': '7' } }, 'rate_limit', false],
     ['500', { status: 500 }, 'server', false],
-    ['a timeout', { delayMs: 2500 }, 'timeout', false],
+    ['a timeout', { delayMs: 6000 }, 'timeout', false],
     ['a reply without usage', { usage: null }, 'missing_usage', true],
     ['another model', { model: 'openai/gpt-6-astra' }, 'model_mismatch', true],
     ['a redirect', { redirect: 'http://127.0.0.1:1/elsewhere' }, 'network', false],

@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { createPrismaClient, maintainDemo } from '@careguide/database';
 import type { AiStatus, AiTurnMeta, ChatAction, ChatAi, DomainId, Locale } from '@careguide/shared';
 
 const MAIN = fileURLToPath(new URL('../dist/main.js', import.meta.url));
@@ -147,6 +148,9 @@ export async function startApi(
   const base = `http://127.0.0.1:${port}/api`;
   const database = process.env['TEST_DATABASE_URL'];
   if (!database?.includes('_test')) throw new Error('Integration tests need TEST_DATABASE_URL');
+  // Otherwise the API does it after the start, and its locks meet a TRUNCATE of the tests.
+  const db = createPrismaClient(database);
+  await maintainDemo(db).finally(() => db.$disconnect());
   let output = '';
   const child: ChildProcess = spawn(process.execPath, [MAIN], {
     env: {
