@@ -12,7 +12,7 @@ import type { AgentObservation } from './agent-suite.js';
 import type { StopReason } from './quota.js';
 
 /** Raise when recorded observations change shape or meaning, so that old ones are not reused. */
-const OBSERVATION_FORMAT = 1;
+const OBSERVATION_FORMAT = 2;
 
 /** One process that worked on a run. */
 export interface RunSession {

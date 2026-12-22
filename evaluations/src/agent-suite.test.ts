@@ -176,6 +176,13 @@ describe('requests and sample sizes', () => {
     inputTokens: outcome === 'ok' ? 50 : null,
     outputTokens: outcome === 'ok' ? 5 : null,
     finishReason: outcome === 'ok' ? 'STOP' : null,
+    ttftMs: null,
+    toolCalls: [],
+    requestedModel: 'm',
+    returnedModel: null,
+    cachedInputTokens: null,
+    reasoningTokens: null,
+    reportedCost: null,
   });
 
   it('separates provider failures, rate limits and replies without tools', () => {

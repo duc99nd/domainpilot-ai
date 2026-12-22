@@ -47,6 +47,9 @@ export interface AgentObservation {
   error?: string;
 }
 
+/** How providers name a reply that ended by itself or with a tool call. */
+const NORMAL_END = new Set(['STOP', 'stop', 'tool_calls', 'completed']);
+
 /** Reports the API requests of the evaluated provider, if it is a live one. */
 export interface Telemetry {
   take(): { requests: ApiRequest[]; waitedMs: number };
@@ -517,7 +520,7 @@ export function measureAgent(results: AgentCaseResult[], cases: AgentCase[]) {
       : null,
     /** Replies that did not end normally: cut off, blocked or malformed. */
     abnormalStopRequests: live
-      ? requests.filter((q) => q.finishReason !== null && q.finishReason !== 'STOP').length
+      ? requests.filter((q) => q.finishReason !== null && !NORMAL_END.has(q.finishReason)).length
       : null,
     rateLimitedRequests: live ? requests.filter((q) => q.outcome === 'rate_limit').length : null,
     timedOutRequests: live ? requests.filter((q) => q.outcome === 'timeout').length : null,

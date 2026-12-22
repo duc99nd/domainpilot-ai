@@ -1,4 +1,11 @@
-import type { EmbeddingProviderName } from '@careguide/ai';
+import {
+  GATEWAY_PROTOCOLS,
+  REASONING_EFFORTS,
+  parseGatewayUrl,
+  type EmbeddingProviderName,
+  type GatewayProtocol,
+  type ReasoningEffort,
+} from '@careguide/ai';
 import { RetrievalModeSchema, type RetrievalMode } from '@careguide/shared';
 import {
   DATASET_SPLITS,
@@ -22,12 +29,29 @@ export type Suite = 'retrieval' | 'agent';
  */
 export const FREE_TIER_MODELS = ['gemini-3.5-flash-lite'] as const;
 
+/** What a paid run may use before its owner has approved more with `--full-run-approved`. */
+export const UNAPPROVED_LIMITS = { maxRequests: 15, maxOutputTokens: 512 } as const;
+
+export interface GatewayOptions {
+  /** Named on the command line and equal to the host of `baseUrl`. */
+  host: string;
+  baseUrl: string;
+  protocol: GatewayProtocol;
+  reasoningEffort: ReasoningEffort | null;
+}
+
 export interface LiveOptions {
-  provider: 'gemini';
+  provider: 'gemini' | 'openai-compatible';
   model: string;
   requestsPerMinute: number;
-  /** For the whole invocation: all dataset splits and all retries together. */
+  /**
+   * All dataset splits and retries together. Free tier: for this invocation.
+   * Gateway: for all invocations ever, because every request is paid.
+   */
   maxRequests: number;
+  maxRetries: number;
+  /** Set for a paid OpenAI-compatible gateway, null for the free tier. */
+  gateway: GatewayOptions | null;
   restart: boolean;
 }
 
@@ -74,6 +98,8 @@ const EVALUATION_FLAGS: FlagKinds = {
   restart: 'switch',
   'no-save': 'switch',
   'billing-confirmed': 'switch',
+  'paid-gateway': 'value',
+  'full-run-approved': 'switch',
 };
 
 const INGEST_FLAGS: FlagKinds = {
@@ -129,19 +155,25 @@ export function parseEvaluationOptions(argv: readonly string[], env: Env): Evalu
   const setting = (name: string, fallback: string) => env[name] || fallback;
 
   const provider = flags.get('provider') ?? 'mock';
-  if (provider !== 'mock' && provider !== 'gemini')
+  if (provider !== 'mock' && provider !== 'gemini' && provider !== 'openai-compatible')
     throw new Error(
-      `--provider "${provider}" is not allowed: evaluations run in free-tier mode, with mock or gemini`,
+      `--provider "${provider}" is not allowed: evaluations run in free-tier mode, with mock or ` +
+        'gemini, or against a named gateway (openai-compatible)',
     );
-  const isLive = provider === 'gemini';
+  const isGateway = provider === 'openai-compatible';
+  const isLive = provider !== 'mock';
+  if (!isGateway)
+    for (const name of ['paid-gateway', 'full-run-approved'])
+      if (flags.has(name)) throw new Error(`--${name} needs --provider openai-compatible`);
   // Checked before the key: having a key says nothing about what it may cost.
-  if (isLive && !flags.has('billing-confirmed'))
+  if (provider === 'gemini' && !flags.has('billing-confirmed'))
     throw new Error(
       'Not run: a live evaluation sends real API requests. Check in Google AI Studio that the ' +
         'project that owns the key is on the free tier without billing, then add --billing-confirmed.',
     );
-  if (isLive && !env['GOOGLE_API_KEY'])
+  if (provider === 'gemini' && !env['GOOGLE_API_KEY'])
     throw new Error('Not run: GOOGLE_API_KEY is not set. No results are reported.');
+  const gateway = isGateway ? parseGateway(flags, env) : null;
 
   // Live runs have fixed defaults, so that .env cannot change what is being measured.
   const embeddings =
@@ -185,6 +217,32 @@ export function parseEvaluationOptions(argv: readonly string[], env: Env): Evalu
   if (minPass !== null && !(minPass >= 0 && minPass <= 1))
     throw new Error('--min-pass must be a fraction between 0 and 1');
 
+  const maxRequests = positive(
+    '--max-requests',
+    flags.get('max-requests') ?? String(isGateway ? UNAPPROVED_LIMITS.maxRequests : 60),
+  );
+  // The gateway default ignores .env, whose value is chosen for the app.
+  const maxOutputTokens = positive(
+    '--max-output-tokens',
+    flags.get('max-output-tokens') ??
+      (isGateway
+        ? String(UNAPPROVED_LIMITS.maxOutputTokens)
+        : setting('LLM_MAX_OUTPUT_TOKENS', '800')),
+  );
+  if (isGateway && !flags.has('full-run-approved')) {
+    if (
+      !flags.has('smoke') ||
+      maxRequests > UNAPPROVED_LIMITS.maxRequests ||
+      maxOutputTokens > UNAPPROVED_LIMITS.maxOutputTokens
+    )
+      throw new Error(
+        `Not run: without --full-run-approved a gateway run is limited to --smoke, ` +
+          `${UNAPPROVED_LIMITS.maxRequests} requests and ${UNAPPROVED_LIMITS.maxOutputTokens} output tokens`,
+      );
+  } else if (isGateway && !flags.has('max-requests')) {
+    throw new Error('--full-run-approved needs an explicit --max-requests');
+  }
+
   return {
     suites,
     splits,
@@ -200,21 +258,54 @@ export function parseEvaluationOptions(argv: readonly string[], env: Env): Evalu
     minPass,
     caseIds,
     limit: flags.has('limit') ? positive('--limit', flags.get('limit')!) : Infinity,
-    requestTimeoutMs: positive('LLM_TIMEOUT_MS', setting('LLM_TIMEOUT_MS', '30000')),
-    maxOutputTokens: positive(
-      '--max-output-tokens',
-      flags.get('max-output-tokens') ?? setting('LLM_MAX_OUTPUT_TOKENS', '800'),
+    requestTimeoutMs: positive(
+      'LLM_TIMEOUT_MS',
+      setting('LLM_TIMEOUT_MS', isGateway ? '60000' : '30000'),
     ),
+    maxOutputTokens,
     live: isLive
       ? {
-          provider: 'gemini',
-          model: oneOf('--model', flags.get('model') ?? FREE_TIER_MODELS[0], FREE_TIER_MODELS),
+          provider: isGateway ? 'openai-compatible' : 'gemini',
+          model: gateway
+            ? gateway.model
+            : oneOf('--model', flags.get('model') ?? FREE_TIER_MODELS[0], FREE_TIER_MODELS),
           requestsPerMinute: positive('--rpm', flags.get('rpm') ?? '5', false),
-          maxRequests: positive('--max-requests', flags.get('max-requests') ?? '60'),
+          maxRequests,
+          // Every attempt at a gateway is paid, so none is made without a decision.
+          maxRetries: isGateway ? 0 : 2,
           restart: flags.has('restart'),
+          gateway: gateway?.options ?? null,
         }
       : null,
   };
+}
+
+/** A paid run must name the host it may spend money at, whatever .env contains. */
+function parseGateway(flags: Map<string, string>, env: Env) {
+  if (flags.has('billing-confirmed'))
+    throw new Error('--billing-confirmed is about the free tier; a gateway needs --paid-gateway');
+  const url = parseGatewayUrl(env['LLM_BASE_URL']);
+  if (flags.get('paid-gateway') !== url.host)
+    throw new Error(
+      `Not run: a gateway charges for every request. To allow it, add --paid-gateway ${url.host}`,
+    );
+  if (!env['LLM_API_KEY'])
+    throw new Error('Not run: LLM_API_KEY is not set. No results are reported.');
+  const model = flags.get('model') ?? env['LLM_MODEL'];
+  if (!model) throw new Error('Not run: name the model with --model or LLM_MODEL');
+  const options: GatewayOptions = {
+    host: url.host,
+    baseUrl: url.href,
+    protocol: oneOf(
+      'LLM_API_PROTOCOL',
+      env['LLM_API_PROTOCOL'] || GATEWAY_PROTOCOLS[0],
+      GATEWAY_PROTOCOLS,
+    ),
+    reasoningEffort: env['LLM_REASONING_EFFORT']
+      ? oneOf('LLM_REASONING_EFFORT', env['LLM_REASONING_EFFORT'], REASONING_EFFORTS)
+      : null,
+  };
+  return { model, options };
 }
 
 /** Agent datasets to run, each with the selected cases; splits without a selected case are left out. */
