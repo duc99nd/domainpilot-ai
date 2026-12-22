@@ -135,7 +135,7 @@ The web app uses `@ai-sdk/react` `useChat` with a custom `DefaultChatTransport`:
 
 ## 12. Data retention and logging
 
-- Conversations and demo users inactive for 30 days (`RETENTION_DAYS`) are deleted by `pnpm --filter @careguide/database db:purge`.
+- Once a day the API deletes conversations and visitors without activity for 30 days (`RETENTION_DAYS`), and adds free slots. A free host has no scheduled jobs, so the first request of a day starts it; a database lock and a marker keep it to one run.
 - The tool audit table stores tool names, status, durations and **redacted** inputs (no free-text queries).
 - Error logs record error types only, never message content.
 - Confirmation tokens are stripped from stored message parts.
@@ -149,3 +149,31 @@ The web app uses `@ai-sdk/react` `useChat` with a custom `DefaultChatTransport`:
 - **Tools are sent as non-strict.** Without that, the Responses API may turn optional search filters into required ones.
 
 **Trade-off.** A gateway sees every message and decides which model answers. The application can check the model name in the reply, but not whether it is true.
+
+## 14. The database decides whether a paid request may be sent
+
+**Decision.** The transport below the model SDK reserves the highest possible cost in PostgreSQL before each request, and settles it afterwards.
+
+**Why.** One message can cause three requests, and the SDK can retry or follow redirects. A limit on chat messages does not see that. A counter in memory forgets everything when a free host sleeps, which it does after 15 minutes.
+
+- **An unknown result stays spent.** After a timeout nobody knows whether the provider charged. Counting too much is the harmless mistake.
+- **Models and addresses come from the code.** A visitor cannot enter an address, so the server cannot be used to reach other systems.
+- **Prices expire.** After 90 days without a review the models switch themselves off.
+
+**Trade-off.** Each paid request waits for two short transactions, and a failed request can use up part of the budget.
+
+## 15. Visitors sign in at OpenRouter instead of pasting a key
+
+**Decision.** A public site offers OAuth only. The credential stays in the memory of one process.
+
+**Why.** The key is made for this app, with a limit and a lifetime that the visitor controls, and never passes through a form. Storing it, even encrypted, would keep it longer than the visit and need another key to protect it.
+
+**Trade-off.** A restart ends the connection, and the app cannot simply be scaled to several instances.
+
+## 16. One container with two processes
+
+**Decision.** A small supervisor starts the API on loopback and Next.js on the public port, and ends the container when one of them ends.
+
+**Why.** Two free services would share one allowance of hours, wake up one after the other, and put the API on a public address. One origin also keeps the cookie and the stream simple.
+
+**Trade-off.** Both share 512 MB, so the local embedding model is left out of the image and search uses keywords.

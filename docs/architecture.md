@@ -2,7 +2,7 @@
 
 DomainPilot AI runs two bilingual (English / Vietnamese) assistants on one pipeline: **CareGuide AI** for clinic appointments and **Cobalt Lane** store support. All clinics, providers, products, orders and documents are **fictional**. The healthcare assistant is administrative only and never diagnoses or gives treatment advice. No payment, refund or shipment exists in the store. By default it runs in **mock mode** (a deterministic rule-based provider, no API keys, no network calls).
 
-Related documents: [how to add a domain](adding-a-domain.md), [notes on the multi-domain change](multi-domain-notes.md), [RAG pipeline](rag-pipeline.md) and [agent workflow](agent-workflow.md). Evaluation results live in `ai-evaluation.md`.
+Related documents: [how to add a domain](adding-a-domain.md), [notes on the multi-domain change](multi-domain-notes.md), [RAG pipeline](rag-pipeline.md), [agent workflow](agent-workflow.md), [AI modes and costs](ai-modes.md) and [deployment](deployment.md). Evaluation results live in `ai-evaluation.md`.
 
 ## System overview
 
@@ -35,7 +35,7 @@ flowchart LR
   Shared -.-> Next
 ```
 
-Public, session-independent pages (directory, knowledge sources, evaluations) are rendered on the Next.js server, which calls the API directly through `serverApi` in `apps/web/src/lib/api.ts`. Interactive calls from the browser use `api()` against the same-origin `/api` proxy.
+Public, session-independent pages (directory, knowledge sources, evaluations) are rendered on the Next.js server, which calls the API directly through `serverApi` in `apps/web/src/lib/server-api.ts`. Interactive calls from the browser use `api()` against the same-origin `/api` proxy.
 
 ## Domains
 
@@ -61,10 +61,10 @@ Dependencies point one way: apps depend on packages; `ai` depends on `domain`; `
 | Workspace           | Responsibility                                                                                                                                                                                                                                                                                |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/shared`   | Zod schemas and types for every boundary (`schemas.ts`), booking policy constants (`policy.ts`), accent folding and tokenizing (`text.ts`), Asia/Ho_Chi_Minh time helpers (`time.ts`).                                                                                                        |
-| `packages/database` | Prisma schema, the migrations with hand-written SQL, deterministic seed (`seed.ts`, `catalog/`), retention purge (`purge.ts`), Prisma client factory.                                                                                                                                         |
+| `packages/database` | Prisma schema, the migrations with hand-written SQL, deterministic seed (`seed.ts`, `catalog/`), daily upkeep and retention (`maintenance.ts`), readiness check (`readiness.ts`), Prisma client factory.                                                                                      |
 | `packages/domain`   | Deterministic business logic with no model involved: provider search (`search.ts`), directory (`directory.ts`), booking workflow (`booking.ts`), products, orders and returns (`store.ts`), single-use confirmations shared by both (`confirmations.ts`), typed `DomainError`s (`errors.ts`). |
 | `packages/ai`       | RAG (`rag/`: documents, embeddings, ingest, retrieval), LangGraph agent (`agent/`), one module per domain (`domains/`), LLM provider abstraction (`llm/provider.ts`), and `ChatService` that persists a turn.                                                                                 |
-| `apps/api`          | NestJS HTTP layer: session middleware, throttling, Zod validation pipes, chat streaming controller, appointments and confirmations, directory, knowledge, evaluations, OpenAPI at `/api/docs`.                                                                                                |
+| `apps/api`          | NestJS HTTP layer: the AI modes with their ledger (`access/`), session middleware, throttling, Zod validation pipes, chat streaming controller, appointments and confirmations, directory, knowledge, evaluations, OpenAPI at `/api/docs`.                                                    |
 | `apps/web`          | Next.js App Router UI: landing, assistant, directory, provider details, appointments, sources, evaluations, settings. English by default, Vietnamese available.                                                                                                                               |
 | `evaluations`       | CLIs for ingestion and evaluation, datasets in `datasets/*.json`, metric functions, saved results in `results/`.                                                                                                                                                                              |
 | `packages/config`   | Shared `tsconfig` bases and ESLint flat config.                                                                                                                                                                                                                                               |
@@ -82,7 +82,7 @@ Rules that keep the layering honest:
 
 1. **Browser.** `chat-thread.tsx` builds a `DefaultChatTransport` whose `prepareSendMessagesRequest` rewrites the body to `{ conversationId, locale, text | action, simulateOutage? }`. A button click (select slot, compare, show slots) is sent as a structured `action` instead of text.
 2. **Proxy.** Next.js rewrites `/api/chat` to the API. The session cookie travels with it.
-3. **API.** `SessionMiddleware` verifies or issues the signed cookie and upserts the `DemoUser`. The global `ThrottlerGuard` applies; `POST /chat` has its own limit (`CHAT_RATE_LIMIT_PER_MINUTE`, default 20). `ZodPipe` validates the body against `ChatRequestSchema` (exactly one of `text` or `action`).
+3. **API.** `OriginMiddleware` refuses writes from other sites. `SessionMiddleware` verifies or issues the signed cookie. Limits per session and address are counted in PostgreSQL (`CHAT_RATE_LIMIT_PER_MINUTE`, default 20). `AccessService` decides who pays for the turn; see [AI modes](ai-modes.md). `ZodPipe` validates the body against `ChatRequestSchema` (exactly one of `text` or `action`).
 4. **ChatService.runTurn** (in `packages/ai`) checks conversation ownership, loads the conversation state and the last 6 turns (each truncated to 500 characters), stores the user message, then runs the LangGraph agent (see [agent workflow](agent-workflow.md)).
 5. **Streaming.** The controller maps agent events to UI message stream parts:
 
@@ -155,13 +155,14 @@ There are no accounts. `SessionMiddleware` (`apps/api/src/common/session.ts`) gi
 - value: `<userId>.<base64url HMAC>`, verified with `timingSafeEqual`
 - attributes: `httpOnly`, `SameSite=Lax`, `Secure` when `NODE_ENV=production`, `Max-Age` 30 days, path `/`
 - the user id is never taken from the request body; every query is scoped to it
-- `health` and `ready` routes skip the middleware
+- `health` and `ready` skip the middleware, and reading public pages creates no session
+- in public mode the cookie is called `__Host-cg_session`, which a browser accepts only over HTTPS and from this host
 
 Because the cookie is the only credential, clearing it abandons the identity (the knowledge base says so in `privacy-and-data-retention`).
 
 ## Data model summary
 
-The Prisma schema is in `packages/database/prisma/schema.prisma`; there is one migration, `20261221165521_init`.
+The Prisma schema is in `packages/database/prisma/schema.prisma`; migrations are in `packages/database/prisma/migrations`.
 
 | Area          | Tables                                                                               | Notes                                                                                                         |
 | ------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
@@ -170,6 +171,7 @@ The Prisma schema is in `packages/database/prisma/schema.prisma`; there is one m
 | Booking       | `demo_users`, `appointments`, `pending_actions`                                      | Appointment statuses CONFIRMED / CANCELLED / RESCHEDULED; unique `(user_id, idempotency_key)`.                |
 | Conversations | `conversations`, `messages`, `tool_executions`                                       | `state` is Zod-validated JSON; `messages.parts` stores UI parts; `tool_executions` is the redacted audit log. |
 | Knowledge     | `knowledge_documents`, `document_chunks`, `chunk_embeddings`                         | One embedding row per `(chunk, model)` with `model`, `dimensions`, `content_hash`.                            |
+| AI modes      | `ai_invitations`, `ai_turns`, `ai_dispatches`, `ai_switches`, `rate_windows`         | One row per paid request with reservation and cost; no text and no credential.                                |
 | Evaluation    | `evaluation_runs`                                                                    | Suite, mode, dataset version, metrics and per-case JSON.                                                      |
 
 Hand-written SQL at the end of the migration (Prisma cannot express these):
@@ -188,21 +190,19 @@ Hand-written SQL at the end of the migration (Prisma cannot express these):
 
 - **Keys stay server-side.** `OPENAI_API_KEY`, `GOOGLE_API_KEY` and `LLM_API_KEY` are read only by the API process. The web app proxies `/api/*`; the browser never sees provider endpoints. `GET /api/assistant/info` returns provider, model and mode only, never secrets. `loadConfig` refuses to start in production with a `SESSION_SECRET` that begins with `change-me`.
 - **Validation at every boundary.** Zod schemas validate HTTP bodies and queries (`ZodPipe`), tool arguments (`ToolInputSchemas`), front matter and conversation state.
-- **Rate limiting.** `@nestjs/throttler` with an in-memory store: 300 requests per minute globally and `CHAT_RATE_LIMIT_PER_MINUTE` (default 20) for `POST /chat`. The UI shows a dedicated message on HTTP 429.
+- **Rate limiting.** Counters in `rate_windows` survive a restart. A coarse limit of 300 requests per minute in the memory of the process comes first. The UI shows a dedicated message on HTTP 429.
 - **Input limits.** `CHAT_MAX_INPUT_CHARS` (default 1000) is enforced by the guard; `AGENT_MAX_TOOL_CALLS` (default 6) bounds tool use per turn; LLM calls have `LLM_TIMEOUT_MS`.
 - **Redacted tool audit.** Each tool call is stored in `tool_executions` with free text reduced to its length (`[redacted:N chars]`) by `redactToolInput` in `chat-service.ts`.
 - **No tokens at rest.** Only the SHA-256 hash of a confirmation token is stored, and `stripSecrets` sets the token to `null` before a confirmation card is persisted. Reloaded cards render as historical and inactive.
 - **Prompt-injection handling.** A deterministic guard flags override phrases and shows a notice; retrieved text is quoted in `<document>` tags with instruction-like lines removed (`sanitizeRetrievedText`); prompts tell the model that passages are data; and the model cannot call confirm tools. Details in [agent workflow](agent-workflow.md).
 - **Ownership checks.** Appointments, conversations and pending actions are always filtered by the session user id; foreign ids look like missing ones.
 - **Error hygiene.** `ErrorsFilter` maps `DomainError` to stable JSON codes and hides internals; logs contain error type and message only, never request bodies.
-- **Retention.** `pnpm --filter @careguide/database db:purge` runs `packages/database/src/purge.ts`, which deletes conversations, pending actions and tool logs older than `RETENTION_DAYS` (default 30) and removes demo users inactive for that long, releasing any slots they held. It is a manual script, not a scheduled job.
-- **Browser headers.** `apps/web/next.config.ts` sets `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, and a `Permissions-Policy` that disables camera, microphone and geolocation. `poweredByHeader` is off. There is no `Content-Security-Policy` header.
+- **Retention.** Once a day the API adds free slots and deletes what is older than `RETENTION_DAYS` (default 30), releasing any slots that inactive visitors held (`packages/database/src/maintenance.ts`). `db:purge` runs the same task by hand.
+- **Browser headers.** `apps/web/src/proxy.ts` sets a Content Security Policy with a nonce for each page. `apps/web/next.config.ts` adds `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` and a `Permissions-Policy`.
 - **Network exposure.** The API listens on `127.0.0.1` and Postgres is published on `127.0.0.1` only. CORS allows only `WEB_ORIGIN` with credentials.
 
 See [SECURITY.md](../SECURITY.md) for scope and known limitations.
 
 ## Deployment notes
 
-This repository is a local demo. The only infrastructure is `docker-compose.yml`, which runs a single `pgvector/pgvector:pg17` container (`127.0.0.1:${POSTGRES_PORT:-54329}`, named volume `careguide-pg`, `scripts/db-init.sql` creates the `careguide_test` database). The API and web app run as Node processes (`pnpm dev`, or `pnpm demo` for the one-command setup). No cloud resources are provisioned and no deployment manifests are provided.
-
-If someone deploys it anyway, the code expects: a real `SESSION_SECRET`, `NODE_ENV=production` (so the cookie is `Secure`), a shared store for rate limiting if more than one API instance runs (the throttler comment in `app.module.ts` suggests Redis), and a production-grade Postgres with pgvector. `ALLOW_FAILURE_SIMULATION` (default on) lets the settings page simulate an LLM outage and should be disabled outside demos.
+Locally, `docker-compose.yml` runs PostgreSQL and both apps run as Node processes. For a public demo, one container holds the two processes; see the [deployment guide](deployment.md). Nothing is deployed, and the app is meant to run as a single instance.

@@ -4,7 +4,7 @@ DomainPilot AI is a bilingual assistant for healthcare booking and e-commerce su
 
 ![Booking an appointment, switching to the store, comparing headphones, opening the return policy and preparing a return.](docs/screenshots/domainpilot-highlights.gif)
 
-[Quick start](#quick-start) · [Try it in a minute](#try-it-in-a-minute) · [Results](#evaluation) · [Add a domain](docs/adding-a-domain.md) · [Still image](docs/screenshots/assistant-store.png)
+[Quick start](#quick-start) · [Try it in a minute](#try-it-in-a-minute) · [Results](#evaluation) · [AI modes](docs/ai-modes.md) · [Deployment](docs/deployment.md) · [Add a domain](docs/adding-a-domain.md) · [Still image](docs/screenshots/assistant-store.png)
 
 > **Demo only.** Every clinic, doctor, product, order and document is fictional. Nothing is sold, shipped or refunded. The healthcare assistant does not diagnose or give medical advice. In an emergency in Vietnam, call **115**.
 
@@ -138,6 +138,18 @@ The model must support function calling. Embeddings are configured separately an
 
 Keys stay on the server; the browser only talks to the same-origin `/api` proxy. Calls to a provider count against your own account and may cost money, depending on its billing status. A gateway operator can read what you send, so use fictional data only.
 
+### Who pays for the model
+
+The settings page offers three modes. A site starts with the first one only; the owner switches on the others.
+
+| Mode             | Who pays                               | Limits                                               |
+| ---------------- | -------------------------------------- | ---------------------------------------------------- |
+| **Demo**         | Nobody: rules answer                   | 5 to 20 messages per minute                          |
+| **Live AI**      | The owner, for people with a code      | 5 turns in 15 minutes, a monthly budget              |
+| **Your own key** | The visitor, through their own account | 20 requests per connection, a limit the visitor sets |
+
+Before each request the server reserves its highest possible cost in the database. If a limit is reached, the request is not sent, and no mode falls back to another payer. Keys of visitors stay in the memory of the server for 30 minutes at most. These modes were tested with stand-ins for the providers, not with real accounts. [How it works, costs and commands](docs/ai-modes.md)
+
 ### Semantic search (optional)
 
 ```bash
@@ -157,7 +169,7 @@ flowchart LR
   G --> S["Store module"]
   H --> P[(PostgreSQL + pgvector)]
   S --> P
-  G -.->|optional| L["OpenAI, Gemini or a compatible gateway"]
+  G -.->|"optional, metered in the AI modes"| L["Model provider"]
 ```
 
 - **A conversation belongs to one domain.** The server fixes it at creation and rejects any other value later. Search, citations, history and confirmations are filtered by it.
@@ -173,6 +185,8 @@ flowchart LR
 | `packages/database` | Prisma schema, migrations, fictional seed data                                      |
 | `packages/shared`   | Zod schemas, policies, Vietnamese text and time helpers                             |
 | `evaluations`       | Datasets, scoring and results                                                       |
+
+The repository contains a Dockerfile and a plan for hosting without monthly costs. Nothing is deployed yet. [Deployment guide](docs/deployment.md)
 
 More: [architecture](docs/architecture.md), [agent workflow](docs/agent-workflow.md), [RAG pipeline](docs/rag-pipeline.md), [decisions](docs/engineering-decisions.md), [multi-domain migration and rollback](docs/multi-domain-notes.md).
 
@@ -215,27 +229,30 @@ Measured at `160a91e`, before the second domain, through a gateway that reported
 - The domain selector separates two public demos. It is not an access control, and there are no accounts.
 - Conversations and orders belong to a browser cookie. Clearing it loses them.
 - The gateway decides which model answers. Its label cannot be checked from here.
+- Live AI and own keys have never met a real provider. [What to check first](docs/ai-modes.md#before-you-switch-a-mode-on)
 
 ## Commands
 
-| Command                                 | What it does                                                                         |
-| --------------------------------------- | ------------------------------------------------------------------------------------ |
-| `pnpm dev`                              | API and web app in watch mode                                                        |
-| `pnpm validate`                         | Format check, lint, typecheck, unit tests and build                                  |
-| `pnpm test:integration`                 | API and database tests on `TEST_DATABASE_URL`                                        |
-| `pnpm test:e2e`                         | Browser tests on their own database and ports (`PW_CHANNEL=chrome` uses your Chrome) |
-| `pnpm db:up` / `db:migrate` / `db:seed` | Start Postgres, apply migrations, load fictional data                                |
-| `pnpm ai:ingest`                        | Index the documents (incremental)                                                    |
-| `pnpm ai:evaluate --domain all`         | Run the evaluations; results are kept per domain                                     |
-| `pnpm demo:record --gifs`               | Record the demo videos offline (needs `ffmpeg`)                                      |
-| `pnpm screenshots`                      | Take the still images again                                                          |
+| Command                                 | What it does                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------------- |
+| `pnpm dev`                              | API and web app in watch mode                                                         |
+| `pnpm validate`                         | Format check, lint, typecheck, unit tests and build                                   |
+| `pnpm test:integration`                 | API and database tests on `TEST_DATABASE_URL`                                         |
+| `pnpm test:e2e`                         | Browser tests on their own database and ports (`PW_CHANNEL=chrome` uses your Chrome)  |
+| `pnpm db:up` / `db:migrate` / `db:seed` | Start Postgres, apply migrations, load fictional data                                 |
+| `pnpm ai:ingest`                        | Index the documents (incremental)                                                     |
+| `pnpm ai:evaluate --domain all`         | Run the evaluations; results are kept per domain                                      |
+| `pnpm ai:access <command>`              | Invitations, emergency stop and usage of the [AI modes](docs/ai-modes.md#invitations) |
+| `pnpm db:release --confirm <host>`      | Prepare the database of a deployed demo                                               |
+| `pnpm demo:record --gifs`               | Record the demo videos offline (needs `ffmpeg`)                                       |
+| `pnpm screenshots`                      | Take the still images again                                                           |
 
 Tests and CI use mock mode and need no secrets. A live recording is a separate opt-in with a request budget; see [`scripts/record-demo.mjs`](scripts/record-demo.mjs).
 
 ## Privacy and security
 
 - An anonymous, HMAC-signed `httpOnly` cookie identifies each browser; there are no accounts and no real personal data.
-- `pnpm --filter @careguide/database db:purge` deletes demo users and conversations inactive for 30 days (run it on a schedule if you deploy this). The tool audit log stores redacted inputs. Confirmation tokens are stored only as hashes and stripped from saved messages.
+- The API deletes conversations and visitors without activity for 30 days, once a day. The tool audit log stores redacted inputs. Confirmation tokens are stored only as hashes and stripped from saved messages.
 - Message content is not written to logs.
 - See [SECURITY.md](SECURITY.md) for reporting a vulnerability.
 
