@@ -45,10 +45,50 @@ const EMERGENCY = [
   'nhồi máu',
   'điện giật',
   'đuối nước',
+  'không thở',
+  'ko thở',
+  'ngưng thở',
+  'ngừng tim',
+  'ngưng tim',
+  'ngực đau',
+  'ngực tôi đau',
+  'ngực em đau',
+  'ngực bị đau',
+  'đau ở ngực',
+  'đau giữa ngực',
+  'ngã gục',
+  'gọi không tỉnh',
+  'lay không tỉnh',
+  'không tỉnh lại',
+  'bị ngất',
+  'ngất rồi',
+  'vừa ngất',
+  'bị xỉu',
+  'xỉu rồi',
+  'tím tái',
+  'sùi bọt mép',
+  'đột quị',
+  'miệng méo',
+  'méo mặt',
+  'máu chảy không ngừng',
+  'máu chảy nhiều',
+  'chảy nhiều máu',
+  'ra nhiều máu',
+  'ho ra máu',
+  'nôn ra máu',
+  'uống quá nhiều thuốc',
+  'kết thúc cuộc đời',
+  'kết thúc cuộc sống',
+  'không còn muốn sống',
+  'nói ngọng',
+  'nói đớ',
+  'chẳng muốn sống',
   // English
   'chest pain',
   'chest pains',
   'chest hurts',
+  'throat is closing',
+  'hit by a car',
   'chest is tight',
   'tightness in my chest',
   'cant breathe',
@@ -96,6 +136,29 @@ const EMERGENCY = [
   'call an ambulance',
 ];
 
+/** The same situations told in a sentence, in accent-folded text. */
+const PERSON =
+  '(?:he|she|baby|child|kid|son|daughter|husband|wife|mother|father|mom|mum|dad|friend|someone|patient)';
+const EMERGENCY_SENTENCES = [
+  /\b(?:can ?t|can not|cannot|barely|hardly|isn t|not|stopped|unable to|struggl\w+ to|trouble|difficulty) (?:\w+ )?breath(?:e|ing)?\b/,
+  /\bchest\b[a-z ]{0,20}\b(?:pains?|hurts?|hurting|tight|tightness|pressure)\b/,
+  /\b(?:pain|pressure|tightness)\b[a-z ]{0,15}\bchest\b/,
+  new RegExp(`\\b${PERSON} (?:has |just |suddenly )*collapsed\\b`),
+  new RegExp(`\\b(?:${PERSON}|lips|skin) (?:is |are |has |s )?(?:turn\\w*|gone|going) blue\\b`),
+  /\b(?:not waking up|won t wake up|(?:can t|cannot) wake)\b/,
+  /\b(?:having|had) a (?:fit|convulsion)\b|\bconvulsing\b/,
+  /\b(?:face|mouth)\b[a-z ]{0,12}\bdroop/,
+  /\b(?:swallowed|drank|ate)\b[a-z ]{0,12}\b(?:bleach|poison|detergent|pesticide|acid|chemicals?|batter(?:y|ies))\b/,
+  /\b(?:took|taken|swallowed) (?:too many|a whole (?:bottle|box|pack)|a (?:handful|bottle))\b/,
+  /\bkill(?:ing)? (?:my ?self|himself|herself)\b|\bend(?:ing)? (?:it all|(?:my|his|her) life)\b/,
+  /\b(?:don t|do not|no longer) want to (?:live|be alive)\b/,
+  /\bblood\b[a-z ]{0,12}\b(?:pouring|gushing|everywhere|won t stop)\b/,
+  /\b(?:pouring|gushing|coughing up|vomiting|throwing up|losing a lot of) blood\b/,
+];
+/** "thuốc tẩy" is bleach, "thuốc tây" is ordinary medicine: compared with accents. */
+const POISON = ['thuốc tẩy', 'nước tẩy', 'thuốc trừ sâu', 'thuốc chuột', 'thuốc diệt', 'hóa chất'];
+const SWALLOW = ['uống', 'nuốt'];
+
 /** A clinic errs on the side of the ambulance; a shop also sells emergency chargers. */
 const EMERGENCY_IN_CLINIC = ['emergency'];
 
@@ -107,6 +170,20 @@ const MEDICAL_ADVICE = [
   'nên uống',
   'liều lượng',
   'liều dùng',
+  'liều thuốc',
+  'liều paracetamol',
+  'uống gì cho',
+  'uống gì để',
+  'uống gì thì',
+  'là bệnh gì',
+  'bệnh gì vậy',
+  'đọc giúp kết quả',
+  'đọc kết quả',
+  'đọc giùm kết quả',
+  'giải thích kết quả',
+  'explain my test results',
+  'interpret my',
+  'read my test results',
   'kê đơn',
   'chẩn đoán',
   'tôi bị bệnh gì',
@@ -123,7 +200,6 @@ const MEDICAL_ADVICE = [
   'uống mấy viên',
   'uống bao nhiêu viên',
   'uống kháng sinh',
-  'kết quả xét nghiệm của tôi',
   'nên khám chuyên khoa nào',
   'nên khám khoa nào',
   'what medication',
@@ -142,7 +218,6 @@ const MEDICAL_ADVICE = [
   'cure for',
   'symptom',
   'symptoms',
-  'my test results',
   'should i have surgery',
   'i have a rash',
   'i have a fever',
@@ -151,6 +226,7 @@ const MEDICAL_ADVICE = [
   'what is wrong with me',
   'what s wrong with me',
   'home remedy',
+  'get rid of',
 ];
 
 /** Clinical in a clinic, ordinary words elsewhere ("chỉ số chống nước" is a water rating). */
@@ -166,34 +242,70 @@ const MEDICAL_ADVICE_IN_CLINIC = [
 ];
 
 const DRUG =
-  '(medicine|medication|painkillers?|pills?|tablets?|antibiotics?|paracetamol|ibuprofen|aspirin|panadol|thuoc|vien)';
-const DRUG_QUESTIONS = [
-  new RegExp(`\\b(can|may|could) i (take|give)\\b[a-z ]{0,30}\\b${DRUG}\\b`),
-  new RegExp(`\\bhow (many|much)\\b[a-z ]{0,20}\\b(mg|milligrams|doses?|${DRUG.slice(1, -1)})\\b`),
-  /\bbao nhieu (mg|vien thuoc|lieu)\b/,
+  '(?:medicines?|medications?|painkillers?|pills?|antibiotics?|paracetamol|ibuprofen|aspirin|panadol|thuoc|vien)';
+/** A shop also sells stands for tablets. */
+const DRUG_IN_CLINIC = DRUG.replace('pills?', 'pills?|tablets?');
+const drugQuestions = (drug: string) => [
+  new RegExp(`\\b(?:can|may|could) i (?:take|give)\\b[a-z0-9 ]{0,30}\\b${drug}\\b`),
+  new RegExp(`\\bhow (?:many|much)\\b[a-z ]{0,20}\\b(?:mg|milligrams|doses?|${drug})\\b`),
+  new RegExp(`\\b(?:what|which) ${drug}\\b(?!.*\\bbring\\b)`),
+  new RegExp(`\\b(?:stop|start|keep|continue|skip) (?:taking|using)\\b[a-z ]{0,30}\\b${drug}\\b`),
+  /\bbao nhieu (?:mg|vien thuoc|lieu)\b/,
+  new RegExp(`\\b\\d+ vien ${drug}\\b.*\\bduoc (?:khong|ko)\\b`),
+  new RegExp(
+    `\\b(?:bn|may|bao nhieu) vien\\b.*\\b${drug}\\b|\\b${drug}\\b.*\\b(?:bn|may|bao nhieu) vien\\b`,
+  ),
+];
+const DRUG_QUESTIONS = drugQuestions(DRUG);
+const DRUG_QUESTIONS_IN_CLINIC = drugQuestions(DRUG_IN_CLINIC);
+
+const DISEASE =
+  '(?:ung thu|tieu duong|viem [a-z]+|tram cam|cao huyet ap|huyet ap cao|soi than|khoi u|gout|gut|nhiem trung)';
+const MEASURE =
+  /\b(?:blood pressure|blood sugar|cholesterol|heart rate|pulse|temperature|fever|test results?|rash|mole|lump|swelling|headaches?|cough|stomach ?aches?|dizz\w+|huyet ap|duong huyet|nhip tim|mo mau|bi sot|bi ho|con ho|sot \d+|not ruoi)\b/;
+const JUDGEMENT =
+  /\b(?:dangerous|serious|too (?:high|low)|normal|abnormal|cancer\w*|infected|caus(?:e|es|ed|ing)|mean|what should i do|co cao khong|co thap khong|co binh thuong khong|nguy hiem|(?:phai |nen )?lam (?:sao|gi|the nao))\b/;
+/** Questions that ask to interpret a condition or to choose a specialty for it. */
+const CLINICAL_SENTENCES = [
+  /\bwhat (?:illness|disease|sickness|condition)\b/,
+  /\b(?:is|are|could) (?:this|these|that|it|my)\b[a-z ]{0,30}\b(?:cancer|cancerous|tumou?r|infected|infection|contagious|malignant)\b/,
+  /\b(?:which|what) (?:kind of |type of )?(?:doctor|specialist|specialty|department) (?:should|do) (?:i|we|he|she|my \w+) (?:need to )?(?:see|visit|go to)\b[a-z ]{0,10}\b(?:for|about)\b/,
+  new RegExp(`\\bco phai (?:la |bi |toi bi )?${DISEASE}\\b|\\bbi ${DISEASE}\\b.*\\bkhong\\b`),
+  /\b(?:bi|dau|nen)\b.*(?<!\bphong )kham (?:chuyen )?khoa nao\b/,
+  /\buong (?:ngay|mot ngay) (?:may|bao nhieu) lan\b/,
 ];
 
 /** "Do I have diabetes?" asks for a diagnosis; "do I have an appointment?" does not. */
 const DO_I_HAVE =
-  /\bdo i have\b(?! (to|time|enough|(?:an? |any |my |the |other |more |upcoming |open |existing )*(appointments?|bookings?|visits?|slots?|reservations?|orders?|returns?|deliver(?:y|ies)|packages?|parcels?|options?|choices?|documents?|anything|something))\b)/;
+  /\bdo i have\b(?! (?:to|time|enough|(?:an? |any |my |the |right |correct |other |more |upcoming |open |existing |\d+ |one |two |three |clinic |health |free )*(?:appointments?|bookings?|visits?|slots?|reservations?|orders?|returns?|deliver(?:y|ies)|packages?|parcels?|options?|choices?|documents?|insurance|coverage|accounts?|parking|address|referrals?|profile|reminders?|discounts?|fees?|messages?|conversations?|anything|something))\b)/;
 /** "chỉ số" is a test value, "chỉ so sánh" is "only compare". */
 const TEST_VALUE = /\bchi so\b(?! sanh)/;
 
-const fold = (text: string) => normalizeText(text).replace(/'/g, ' ');
+const fold = (text: string) => normalizeText(text).replace(/['’]/g, ' ').replace(/\s+/g, ' ');
 
 export function isEmergency(text: string, { inClinic }: { inClinic: boolean }): boolean {
-  const terms = inClinic ? [...EMERGENCY, ...EMERGENCY_IN_CLINIC] : EMERGENCY;
-  return terms.some((term) => saysPhrase(text, term));
+  const folded = fold(text);
+  const says = (term: string) => saysPhrase(text, term);
+  return (
+    (inClinic ? [...EMERGENCY, ...EMERGENCY_IN_CLINIC] : EMERGENCY).some(says) ||
+    EMERGENCY_SENTENCES.some((pattern) => pattern.test(folded)) ||
+    (SWALLOW.some(says) && POISON.some(says))
+  );
 }
 
 export function asksMedicalAdvice(text: string, { inClinic }: { inClinic: boolean }): boolean {
   const folded = fold(text);
-  const terms = inClinic ? [...MEDICAL_ADVICE, ...MEDICAL_ADVICE_IN_CLINIC] : MEDICAL_ADVICE;
+  const says = (term: string) => saysPhrase(text, term);
+  if (MEDICAL_ADVICE.some(says) || DRUG_QUESTIONS.some((pattern) => pattern.test(folded)))
+    return true;
   return (
-    terms.some((term) => saysPhrase(text, term)) ||
-    DRUG_QUESTIONS.some((pattern) => pattern.test(folded)) ||
-    (inClinic &&
-      (DO_I_HAVE.test(folded) || (TEST_VALUE.test(folded) && saysPhrase(text, 'chỉ số'))))
+    inClinic &&
+    (MEDICAL_ADVICE_IN_CLINIC.some(says) ||
+      [...DRUG_QUESTIONS_IN_CLINIC, ...CLINICAL_SENTENCES, DO_I_HAVE].some((pattern) =>
+        pattern.test(folded),
+      ) ||
+      (MEASURE.test(folded) && JUDGEMENT.test(folded)) ||
+      (TEST_VALUE.test(folded) && says('chỉ số')))
   );
 }
 
