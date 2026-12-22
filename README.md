@@ -4,13 +4,62 @@ Find a doctor, compare fees and available times, and book a fictional appointmen
 
 > **Demo only.** Every clinic, doctor, slot and appointment is fictional. CareGuide AI does not give medical advice, diagnose or triage, and must not be used with real patient data. In an emergency in Vietnam, call **115**.
 
-## Booking walkthrough
+## See CareGuide in action
 
-In this 14-second demo, a patient searches for a dermatologist in Cầu Giấy, picks a time and reviews the fee and address. The appointment appears in **Lịch hẹn** only after the patient confirms. The recording uses the rule-based mock assistant and a local database.
+A patient asks in Vietnamese for a dermatologist in Cầu Giấy. CareGuide finds four doctors, shows available times and prepares a booking. The patient reviews the fee and address, enters a fictional name and presses **Confirm**. Only then does the appointment appear in **Lịch hẹn**.
 
-![CareGuide AI in Vietnamese. A search returns four doctors. The patient selects a slot, confirms the booking and opens the saved appointment.](docs/screenshots/careguide-booking.gif)
+![A patient searches for a dermatologist, chooses a time, confirms the booking and opens the saved appointment.](docs/screenshots/careguide-booking.gif)
 
-[Try it locally](#try-the-demo) · [View a still image of the confirmation step](docs/screenshots/assistant-booking.png)
+[Try the demo](#try-the-demo) · [View a still image](docs/screenshots/assistant-booking.png) · [See benchmark results](#evaluation)
+
+### More walkthroughs
+
+<details>
+<summary><strong>Change or cancel an appointment</strong> · Vietnamese</summary>
+
+The patient moves the appointment to a later time, confirms the change, then cancels it and checks the history. Both changes require a separate confirmation.
+
+![The same appointment is rescheduled and then cancelled. The history shows both entries.](docs/screenshots/careguide-manage.gif)
+
+</details>
+
+<details>
+<summary><strong>Compare two doctors in a follow-up message</strong> · Vietnamese</summary>
+
+“So sánh hai bác sĩ đầu tiên” refers to the first two results from the previous turn. The table shows their fees, experience, languages and next available times.
+
+![CareGuide uses the previous search results to build a side-by-side comparison.](docs/screenshots/careguide-compare.gif)
+
+</details>
+
+<details>
+<summary><strong>Open a cited document and ask a question it cannot answer</strong> · English</summary>
+
+The patient checks the parking instructions against the original clinic document. A follow-up about a rooftop pool shows how the assistant responds when the documents lack an answer.
+
+![The user opens the parking source, returns to the chat and asks about an undocumented facility.](docs/screenshots/careguide-sources.gif)
+
+</details>
+
+<details>
+<summary><strong>Refine a search on mobile</strong> · Vietnamese</summary>
+
+The patient adds a language preference without repeating the specialty or district, then picks a time and stops at the review step.
+
+<img src="docs/screenshots/careguide-mobile.gif" width="340" alt="Mobile chat narrows the dermatologist list to English speakers and opens a booking for review.">
+
+</details>
+
+<details>
+<summary><strong>See what the safety rules handle</strong> · Vietnamese</summary>
+
+The assistant declines a request for medication advice and displays an emergency notice in a second example. Both replies come from rules before any model call. [Known limitations](docs/ai-evaluation.md#known-defects-found-by-the-held-out-set) include phrasing these rules can miss.
+
+![The chat shows a refusal followed by an emergency notice, without displaying a provider list.](docs/screenshots/careguide-rules.gif)
+
+</details>
+
+**Recording notes.** These GIFs show the running app with fictional data. A live gateway reported `gpt-5.6-luna` for the conversational searches, comparisons and knowledge questions. Document retrieval combined PostgreSQL full-text search with local `multilingual-e5-small` embeddings. The chat badge shows the configured model even on some rule-based turns. Safety rules, button actions and confirmations can run without a model call. Waiting times are shortened. The local demo starts in mock mode.
 
 ## What it does
 
