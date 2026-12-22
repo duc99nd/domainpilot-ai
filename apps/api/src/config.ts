@@ -146,6 +146,9 @@ function checkAccess(config: AppConfig): void {
   // Otherwise the mode that promises "no request leaves the server" could make paid requests.
   if ((paid || config.PUBLIC_MODE) && config.LLM_PROVIDER !== 'mock')
     fail('LLM_PROVIDER must be mock when PUBLIC_MODE or an AI_*_ENABLED mode is on');
+  // A form for keys must not share its page with a script of somebody else.
+  if (config.AI_BYOK_MANUAL_KEYS && config.TURNSTILE_SITE_KEY)
+    fail('AI_BYOK_MANUAL_KEYS cannot be combined with TURNSTILE_SITE_KEY');
   if (config.AI_SPONSORED_ENABLED) {
     if (!config.SPONSORED_PROVIDER) fail('AI_SPONSORED_ENABLED needs SPONSORED_PROVIDER');
     if (!config.SPONSORED_API_KEY) fail('AI_SPONSORED_ENABLED needs SPONSORED_API_KEY');

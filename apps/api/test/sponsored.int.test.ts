@@ -188,8 +188,15 @@ describe('invitation', () => {
       4181,
     );
     try {
-      const status = await new Browser({ base: other.base }).ai();
-      expect(status.sponsored.reason).toBe('AI_MODE_DISABLED');
+      const browser = new Browser({ base: other.base });
+      await browser.ai();
+      // Opening a page asks nobody. The first use does, before the code is used up.
+      expect(fake.others).toHaveLength(0);
+      const { code, id } = await owner.issue({ validForMs: 60_000 });
+      expect((await browser.aiPost('invitation', { code })).body.code).toBe('AI_MODE_DISABLED');
+      expect((await browser.ai()).sponsored.reason).toBe('AI_MODE_DISABLED');
+      const { redeemedAt } = await db.aiInvitation.findUniqueOrThrow({ where: { id } });
+      expect(redeemedAt).toBeNull();
     } finally {
       await other.stop();
     }

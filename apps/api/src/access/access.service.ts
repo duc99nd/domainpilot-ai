@@ -148,7 +148,7 @@ export class AiAccess {
         .catch((error: unknown) => ({ grant: null, reason: unavailable(error) }));
       sponsored = {
         enabled: true,
-        reason: ((await this.sponsorProblem()) ?? reason) as AiErrorCode | null,
+        reason: (this.knownSponsorProblem() ?? reason) as AiErrorCode | null,
         model: this.route.label,
         grant: grant && {
           state: grant.state,
@@ -169,6 +169,7 @@ export class AiAccess {
     }
     return {
       csrfToken: csrfToken(userId, config.SESSION_SECRET),
+      now: this.now().toISOString(),
       demo: { provider: rules.name, model: rules.model, mock: true },
       sponsored,
       byok: {
@@ -185,6 +186,7 @@ export class AiAccess {
       turnstileSiteKey: config.TURNSTILE_SITE_KEY ?? null,
       limits: {
         turnMinutes: config.AI_SPONSORED_MINUTES,
+        turnsPerInvitation: config.AI_SPONSORED_TURNS,
         callsPerTurn: DEFAULT_CALL_LIMITS.maxCallsPerTurn,
       },
     };
@@ -535,9 +537,19 @@ export class AiAccess {
 
   /** Why the owner's route must not be used, apart from the limits in the ledger. */
   private async sponsorProblem(): Promise<AiErrorCode | null> {
-    if (!this.route) return 'AI_MODE_DISABLED';
-    if (!isPriceCurrent(this.route, this.now())) return 'AI_MODE_DISABLED';
+    if (!this.route || !isPriceCurrent(this.route, this.now())) return 'AI_MODE_DISABLED';
     return (await this.hasHardCap()) ? null : 'AI_MODE_DISABLED';
+  }
+
+  /** The same for the interface, from what is known: looking at a page contacts nobody. */
+  private knownSponsorProblem(): AiErrorCode | null {
+    const usable =
+      this.route !== null &&
+      isPriceCurrent(this.route, this.now()) &&
+      (this.config.SPONSORED_PROVIDER === 'gateway'
+        ? this.config.SPONSORED_HARD_CAP_CONFIRMED
+        : this.hardCap?.ok !== false);
+    return usable ? null : 'AI_MODE_DISABLED';
   }
 
   /**

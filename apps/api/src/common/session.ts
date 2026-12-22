@@ -38,6 +38,14 @@ export function verifySession(value: string | undefined, secret: string): string
   return userId;
 }
 
+/** Reads of public data, the same for everyone. They neither need nor create a session. */
+const PUBLIC_READ =
+  /^\/(providers|clinics|meta|store\/products|knowledge|evaluations|assistant\/info|docs)(\/|-|$)/;
+
+/** Path below /api, without the query. */
+export const routePath = (req: Request) =>
+  req.originalUrl.replace(/\?.*$/, '').replace(/^\/api/, '');
+
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
@@ -79,6 +87,7 @@ export class SessionMiddleware implements NestMiddleware {
       const cookies = (req as Request & { cookies?: Record<string, string> }).cookies ?? {};
       const cookie = sessionCookieName(this.config);
       let userId = verifySession(cookies[cookie], this.config.SESSION_SECRET);
+      if (!userId && req.method === 'GET' && PUBLIC_READ.test(routePath(req))) return next();
       if (!userId) {
         await this.admitNewSession(req);
         userId = randomUUID();

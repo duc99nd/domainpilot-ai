@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Database, Prisma } from '@careguide/database';
 import { DomainError } from '@careguide/domain';
 import {
+  type AiMode,
   type AiTurnMeta,
   type ChatRequest,
   type DomainId,
@@ -90,7 +91,7 @@ export class ChatService {
       domain: conversation.domain as DomainId,
       title: conversation.title,
       /** Who paid for its turns: such a conversation can only continue in the same way. */
-      aiRoute: conversation.aiRoute,
+      aiMode: (conversation.aiRoute?.split(':')[0] ?? 'demo') as AiMode,
       messages: conversation.messages.map((m) => ({
         id: m.id,
         role: m.role,

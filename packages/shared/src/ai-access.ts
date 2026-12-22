@@ -117,6 +117,8 @@ export interface AiConnectionInfo {
 /** Everything the interface shows about the modes. No secrets and no totals of other visitors. */
 export interface AiStatus {
   csrfToken: string;
+  /** Clock of the server, for countdowns in browsers whose clock is wrong. */
+  now: string;
   demo: { provider: string; model: string; mock: boolean };
   sponsored: {
     enabled: boolean;
@@ -138,7 +140,7 @@ export interface AiStatus {
     limits: { callsPerConnection: number; callsPerDay: number; maxCostCeilingUsd: number };
   };
   turnstileSiteKey: string | null;
-  limits: { turnMinutes: number; callsPerTurn: number };
+  limits: { turnMinutes: number; turnsPerInvitation: number; callsPerTurn: number };
 }
 
 export const RedeemInvitationSchema = z.strictObject({

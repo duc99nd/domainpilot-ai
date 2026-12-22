@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { clientId } from '../access/client.js';
 import type { RateLimit, RateLimiter } from '../access/rate-limiter.js';
 import type { AppConfig } from '../config.js';
+import { routePath } from './session.js';
 import { CONFIG, RATE_LIMITER } from './tokens.js';
 
 const MINUTE = 60_000;
@@ -47,17 +48,17 @@ export class RouteLimitMiddleware implements NestMiddleware {
   ) {}
 
   async use(req: Request, _res: Response, next: NextFunction): Promise<void> {
-    const path = req.originalUrl.replace(/\?.*$/, '').replace(/^\/api/, '');
     const { CHAT_RATE_LIMIT_PER_MINUTE, TRUSTED_PROXY_HOPS, SESSION_SECRET } = this.config;
-    const limit = routeLimit(req.method, path, CHAT_RATE_LIMIT_PER_MINUTE);
+    const limit = routeLimit(req.method, routePath(req), CHAT_RATE_LIMIT_PER_MINUTE);
     if (!limit) return next();
     const { name, perSession, perClient } = limit;
     const client = clientId(req, TRUSTED_PROXY_HOPS, SESSION_SECRET);
-    const limits: RateLimit[] = [
-      { bucket: `${name}:s:${req.userId}`, limit: perSession, windowMs: MINUTE },
-    ];
-    // An address that is not known must not let one visitor use up the demo of all others.
-    if (client.verified)
+    const limits: RateLimit[] = [];
+    if (req.userId)
+      limits.push({ bucket: `${name}:s:${req.userId}`, limit: perSession, windowMs: MINUTE });
+    // An address that is not known must not let one visitor use up the demo of all others,
+    // but a request without a session has nothing else to be counted by.
+    if (client.verified || !req.userId)
       limits.push({ bucket: `${name}:c:${client.ipId}`, limit: perClient, windowMs: MINUTE });
     try {
       await this.limiter.hit('RATE_LIMITED', limits);
