@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   attribute,
   expectedChecks,
+  measureAgent,
   summarizeAgent,
   type AgentCaseResult,
   type Attribution,
@@ -26,6 +27,7 @@ function result(
     tools: [],
     criteria: null,
     citations: [],
+    citedSources: [],
     notices: [],
     answer: '',
     behavior: ok ? 'answered' : null,
@@ -36,6 +38,7 @@ function result(
             planner: attribution === 'no_llm' ? 'guard' : attribution === 'llm' ? 'llm' : 'rules',
             answer: 'template',
             fallback: attribution === 'fallback' ? 'planner_error' : null,
+            errorKind: null,
             evidence: null,
           },
         ]
@@ -46,6 +49,7 @@ function result(
     timeToFirstTokenMs: ok ? 10 : null,
     inputTokens: null,
     outputTokens: null,
+    requests: [],
     ...overrides,
   };
   return {
@@ -61,7 +65,13 @@ function result(
 const search = (id: string) => agentCase(id, { intent: 'provider_search', tools: [] });
 
 describe('attribution', () => {
-  const turn = { planner: 'llm', answer: 'llm', fallback: null, evidence: null } as const;
+  const turn = {
+    planner: 'llm',
+    answer: 'llm',
+    fallback: null,
+    errorKind: null,
+    evidence: null,
+  } as const;
   const fallback = { ...turn, planner: 'rules', fallback: 'planner_error' } as const;
   const guard = { ...turn, planner: 'guard', answer: 'template' } as const;
 
@@ -82,7 +92,8 @@ describe('fallback turns do not inflate model metrics', () => {
       cases,
     );
     expect(metrics.taskCompletionRate).toBe(0.25);
-    expect(metrics.intentAccuracy).toBe(0.25);
+    // A live model never states an intent, so there is no such measurement.
+    expect(metrics.intentAccuracy).toBeNull();
     expect(metrics.toolSelectionAccuracy).toBe(0.25);
     expect(metrics.endToEndCompletionRate).toBe(1);
     expect(metrics).toMatchObject({ llmCases: 1, fallbackCases: 3, fallbackTurns: 3 });
@@ -154,6 +165,55 @@ describe('failed cases stay in the denominators', () => {
       cases,
     );
     expect(metrics.structuredOutputValidity).toBe(0.5);
+  });
+});
+
+describe('requests and sample sizes', () => {
+  const request = (outcome: 'ok' | 'rate_limit' | 'timeout') => ({
+    purpose: 'plan' as const,
+    outcome,
+    latencyMs: 1,
+    inputTokens: outcome === 'ok' ? 50 : null,
+    outputTokens: outcome === 'ok' ? 5 : null,
+  });
+
+  it('separates provider failures, rate limits and replies without tools', () => {
+    const cases = ['a', 'b', 'c'].map(search);
+    const turn = result(cases[2]!, 'fallback').details.turns[0]!;
+    const { metrics, samples } = measureAgent(
+      [
+        result(cases[0]!, 'llm', { requests: [request('rate_limit'), request('ok')] }),
+        result(cases[1]!, 'fallback', { requests: [request('timeout')] }),
+        result(cases[2]!, 'fallback', {
+          requests: [request('ok')],
+          turns: [{ ...turn, fallback: 'ungrounded_plan' }],
+        }),
+      ],
+      cases,
+    );
+    expect(metrics).toMatchObject({
+      apiRequests: 4,
+      apiCases: 3,
+      apiErrorRate: 0.5,
+      rateLimitedRequests: 1,
+      timedOutRequests: 1,
+      providerFallbackRate: 0.3333,
+      ungroundedPlanRate: 0.3333,
+      inputTokens: 100,
+      outputTokens: 10,
+    });
+    expect(samples['taskCompletionRate']).toEqual({ passed: 1, total: 3 });
+    expect(samples['apiErrorRate']).toEqual({ passed: 2, total: 4 });
+  });
+
+  it('reports a sample size for every rate', () => {
+    const cases = [search('a')];
+    const { metrics, samples } = measureAgent([result(cases[0]!, 'llm')], cases);
+    const rates = Object.entries(metrics).filter(
+      ([key, value]) => value !== null && /(Rate|Accuracy|Correctness|Validity)/.test(key),
+    );
+    expect(rates.length).toBeGreaterThan(5);
+    for (const [key] of rates) expect(samples).toHaveProperty(key);
   });
 });
 

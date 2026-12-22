@@ -14,9 +14,23 @@
  * --no-save    print results only (no JSON files, no database rows), e.g. in CI
  * --min-pass   exit non-zero if a regression run's pass rate is below this
  *              fraction; held-out runs are reported but never gate
+ * --retrieval  retrieval mode of the agent suite (default: RETRIEVAL_MODE)
+ *
+ * Options for a live provider (agent suite only):
+ * --billing-confirmed   required: you checked what this API key can be charged
+ * --model               model id (default: LLM_MODEL, then the provider default)
+ * --rpm 5               requests per minute, evenly spaced
+ * --max-requests 60     hard cap on API requests of this process, retries included
+ * --max-output-tokens   per request (default: LLM_MAX_OUTPUT_TOKENS, then 800)
+ * --cases a,b           only these case ids
+ * --limit n             stop after n newly completed cases
+ * --restart             archive the checkpoint and start over
+ *
+ * Every finished case is saved to evaluations/.checkpoints/. Running the same
+ * command again continues with the missing cases.
  */
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   ChatService,
@@ -27,16 +41,27 @@ import {
 import type { Database, Prisma } from '@careguide/database';
 import { BookingService, DirectoryService, ProviderSearchService } from '@careguide/domain';
 import { RetrievalModeSchema, type RetrievalMode } from '@careguide/shared';
-import { runAgentCase, summarizeAgent, type AgentCaseResult } from './agent-suite.js';
+import { execFileSync } from 'node:child_process';
+import {
+  measureAgent,
+  observeAgentCase,
+  scoreAgentCase,
+  type AgentObservation,
+} from './agent-suite.js';
+import { archiveCheckpoint, hashFiles, loadCheckpoint, saveCheckpoint } from './checkpoint.js';
 import {
   DATASET_SPLITS,
   loadAgentDataset,
   loadRetrievalDataset,
+  type AgentCase,
   type DatasetSplit,
 } from './datasets.js';
+import { QuotaGuard, installNetworkGuard } from './quota.js';
 import { runRetrievalSuite } from './retrieval-suite.js';
 import { db as createDb, embeddingProvider, env, flag } from './runtime.js';
 
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const CHECKPOINT_DIR = fileURLToPath(new URL('../.checkpoints/', import.meta.url));
 const RESULTS_DIR = fileURLToPath(new URL('../results/', import.meta.url));
 
 interface RunRecord {
@@ -50,6 +75,12 @@ interface RunRecord {
   cases: unknown[];
   startedAt: Date;
   finishedAt: Date;
+  /** Cases, calls or requests behind each rate. */
+  samples?: Record<string, { passed: number; total: number }>;
+  /** Settings needed to repeat the run. */
+  config?: Record<string, unknown>;
+  /** Number of cases in the dataset, when the run did not cover all of them. */
+  incompleteOf?: number;
 }
 
 const passRates: { name: string; rate: number }[] = [];
@@ -60,7 +91,9 @@ async function save(db: Database, run: RunRecord, persist: boolean) {
   if (typeof rate === 'number' && run.split === 'regression')
     passRates.push({ name: `${run.suite}:${run.mode}`, rate });
   const split = run.split === 'heldout' ? '-heldout' : '';
-  const file = `${RESULTS_DIR}${run.suite}${split}-${run.mode.replace(/[^\w.-]+/g, '_')}.json`;
+  const base = `${RESULTS_DIR}${run.suite}${split}-${run.mode.replace(/[^\w.-]+/g, '_')}`;
+  const partial = run.incompleteOf !== undefined;
+  const file = `${base}${partial ? '-partial' : ''}.json`;
   if (!persist) return `${file} (not written: --no-save)`;
   mkdirSync(RESULTS_DIR, { recursive: true });
   const payload = {
@@ -70,12 +103,18 @@ async function save(db: Database, run: RunRecord, persist: boolean) {
     datasetVersion: run.datasetVersion,
     description: run.description,
     caseCount: run.cases.length,
+    ...(partial ? { incompleteOf: run.incompleteOf } : {}),
+    ...(run.config ? { config: run.config } : {}),
     startedAt: run.startedAt.toISOString(),
     finishedAt: run.finishedAt.toISOString(),
     metrics: run.metrics,
+    ...(run.samples ? { samples: run.samples } : {}),
     cases: run.cases,
   };
   writeFileSync(file, `${JSON.stringify(payload, null, 2)}\n`);
+  // The dashboard shows only complete runs.
+  if (partial) return file;
+  rmSync(`${base}-partial.json`, { force: true });
   await db.evaluationRun.create({
     data: {
       id: randomUUID(),
@@ -93,16 +132,49 @@ async function save(db: Database, run: RunRecord, persist: boolean) {
   return file;
 }
 
-function printMetrics(title: string, metrics: Record<string, number | null>) {
+function printMetrics(
+  title: string,
+  metrics: Record<string, number | null>,
+  samples: RunRecord['samples'] = {},
+) {
   console.info(`\n${title}`);
   for (const [key, value] of Object.entries(metrics)) {
+    const sample = samples[key];
     const shown =
       value === null
         ? 'n/a'
-        : /(Ms|Tokens|Cases|Turns)$|^k$/.test(key)
+        : /(Ms|Tokens|Cases|Turns|Requests)$|^k$/.test(key)
           ? String(value)
-          : `${(value * 100).toFixed(1)}%`;
-    console.info(`  ${key.padEnd(28)} ${shown}`);
+          : `${(value * 100).toFixed(1)}%${sample ? ` (${sample.passed}/${sample.total})` : ''}`;
+    console.info(`  ${key.padEnd(30)} ${shown}`);
+  }
+}
+
+function numberFlag(name: string, fallback: number): number {
+  const value = Number(flag(name) ?? fallback);
+  if (!Number.isFinite(value) || value <= 0) throw new Error(`--${name} must be a positive number`);
+  return value;
+}
+
+/** Everything that decides what the model sees and what the tools return. */
+const SYSTEM_SOURCES = [
+  'packages/ai/src',
+  'packages/domain/src',
+  'packages/shared/src',
+  'packages/database/src',
+  'packages/database/prisma',
+  'data/knowledge-base',
+  'pnpm-lock.yaml',
+];
+
+function sourceCommit(): string {
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
+  try {
+    const dirty = git('status', '--porcelain', '--', ...SYSTEM_SOURCES) !== '';
+    return `${git('rev-parse', '--short', 'HEAD')}${dirty ? '-dirty' : ''}`;
+  } catch {
+    return 'unknown';
   }
 }
 
@@ -147,35 +219,62 @@ async function evaluateRetrieval(db: Database, split: DatasetSplit, persist: boo
   }
 }
 
+const API_HOSTS: Record<string, string> = {
+  gemini: 'generativelanguage.googleapis.com',
+  openai: 'api.openai.com',
+};
+
 async function evaluateAgent(db: Database, split: DatasetSplit, persist: boolean) {
   const dataset = loadAgentDataset(split);
   const providerName = (flag('provider') ?? 'mock') as LlmProviderName;
-  const key =
-    providerName === 'openai'
-      ? env('OPENAI_API_KEY')
-      : providerName === 'gemini'
-        ? env('GOOGLE_API_KEY')
-        : 'mock';
-  if (!key) {
+  const live = providerName !== 'mock';
+  const key = providerName === 'openai' ? env('OPENAI_API_KEY') : env('GOOGLE_API_KEY');
+  if (live && !key) {
     console.info(
       `\nagent:${providerName} — not run (no API key configured; no results are reported)`,
     );
     return;
   }
-  const provider = await createLlmProvider({
+  if (live && flag('billing-confirmed') === undefined) {
+    console.info(
+      `\nagent:${providerName} — not run. A live run sends real API requests. Check the billing ` +
+        'status of the project that owns the key, then add --billing-confirmed.',
+    );
+    return;
+  }
+
+  const timeoutMs = Number(env('LLM_TIMEOUT_MS', '30000'));
+  const maxOutputTokens = numberFlag(
+    'max-output-tokens',
+    Number(env('LLM_MAX_OUTPUT_TOKENS', '800')),
+  );
+  const inner = await createLlmProvider({
     provider: providerName,
-    model: env('LLM_MODEL'),
-    timeoutMs: Number(env('LLM_TIMEOUT_MS', '30000')),
-    maxRetries: Number(env('LLM_MAX_RETRIES', '2')),
-    maxOutputTokens: Number(env('LLM_MAX_OUTPUT_TOKENS', '800')),
+    model: flag('model') ?? env('LLM_MODEL'),
+    timeoutMs,
+    // The quota guard owns retries, so that every request is counted and spaced.
+    maxRetries: 0,
+    maxOutputTokens,
     openaiApiKey: env('OPENAI_API_KEY'),
     googleApiKey: env('GOOGLE_API_KEY'),
   });
+  const guard = live
+    ? new QuotaGuard(inner, {
+        requestsPerMinute: numberFlag('rpm', 5),
+        maxRequests: numberFlag('max-requests', 60),
+        requestTimeoutMs: timeoutMs,
+        maxRetries: 2,
+      })
+    : null;
+  const provider = guard ?? inner;
   const embeddings = await embeddingProvider(flag('embeddings'));
   const retriever = new KnowledgeRetriever(db, embeddings, { topK: 5, minVectorSimilarity: 0 });
-  const retrievalMode = retriever.effectiveMode(
-    RetrievalModeSchema.parse(env('RETRIEVAL_MODE', 'lexical')),
-  );
+  // Load the local model now: its library checks for updates online, which a live run blocks.
+  if (live) await embeddings?.embedQuery('warm up');
+  const wanted = RetrievalModeSchema.parse(flag('retrieval') ?? env('RETRIEVAL_MODE', 'lexical'));
+  const retrievalMode = retriever.effectiveMode(wanted);
+  if (retrievalMode !== wanted)
+    throw new Error(`Retrieval mode "${wanted}" needs embeddings; pass --embeddings local`);
   const chat = new ChatService(
     db,
     {
@@ -188,26 +287,43 @@ async function evaluateAgent(db: Database, split: DatasetSplit, persist: boolean
     {
       maxToolCalls: 6,
       maxInputChars: 1000,
-      llmTimeoutMs: Number(env('LLM_TIMEOUT_MS', '30000')),
+      // With a guard, the timeout applies per request; waiting for the rate limit is not a failure.
+      llmTimeoutMs: guard ? 3_600_000 : timeoutMs,
       retrievalMode,
       topK: 5,
     },
   );
 
+  const config = {
+    provider: provider.name,
+    model: provider.model,
+    retrievalMode,
+    embeddings: embeddings ? (flag('embeddings') ?? env('EMBEDDING_PROVIDER', 'none')!) : 'none',
+    maxOutputTokens,
+    datasetVersion: dataset.version,
+  };
   const startedAt = new Date();
-  const now = new Date();
-  const results: AgentCaseResult[] = [];
-  const userIds: string[] = [];
-  for (const c of dataset.cases) {
-    const userId = randomUUID();
-    userIds.push(userId);
-    const result = await runAgentCase(db, chat, c, now, userId);
-    results.push(result);
+  const run = guard
+    ? await observeLive(db, chat, guard, dataset.cases, split, config)
+    : await observeAll(db, chat, dataset.cases);
+  const observed = new Map(run.observations.map((o) => [o.id, o]));
+  const cases = dataset.cases.filter((c) => observed.has(c.id));
+  const results = cases.map((c) => scoreAgentCase(c, observed.get(c.id)!));
+  for (const result of results)
     if (!result.passed)
-      console.info(`  ✗ ${c.id}: ${JSON.stringify(result.details.error ?? result.details.checks)}`);
+      console.info(
+        `  ✗ ${result.id}: ${JSON.stringify(result.details.error ?? result.details.checks)}`,
+      );
+  if (cases.length === 0) {
+    console.info(`\nagent:${provider.name} — no case was completed; nothing to report`);
+    return;
   }
-  const metrics = summarizeAgent(results, dataset.cases);
-  const mode = provider.isMock ? 'mock' : `${provider.name}:${provider.model}`;
+
+  const { metrics, samples } = measureAgent(results, cases);
+  const baseMode = provider.isMock ? 'mock' : `${provider.name}:${provider.model}`;
+  // The mock result in lexical mode is the offline baseline that CI checks.
+  const mode = provider.isMock && retrievalMode !== 'lexical' ? `mock-${retrievalMode}` : baseMode;
+  const incomplete = cases.length < dataset.cases.length;
   const file = await save(
     db,
     {
@@ -218,21 +334,163 @@ async function evaluateAgent(db: Database, split: DatasetSplit, persist: boolean
       datasetVersion: dataset.version,
       description: `${provider.name} (${provider.model}), retrieval ${retrievalMode}`,
       metrics,
+      samples,
       cases: results,
-      startedAt,
-      finishedAt: new Date(),
+      config: { ...config, ...run.provenance },
+      startedAt: run.startedAt ?? startedAt,
+      finishedAt: run.finishedAt ?? new Date(),
+      ...(incomplete ? { incompleteOf: dataset.cases.length } : {}),
     },
     persist,
   );
   const label = provider.isMock
     ? ' — deterministic mock pipeline, NOT language-model performance'
-    : '';
+    : incomplete
+      ? ' — PARTIAL RUN, not a result for the whole dataset'
+      : '';
   printMetrics(
-    `agent:${mode} [${dataset.version}]${label} — ${dataset.cases.length} cases → ${file}`,
+    `agent:${mode} [${dataset.version}]${label} — ${cases.length} of ${dataset.cases.length} cases → ${file}`,
     metrics,
+    samples,
+  );
+}
+
+interface ObservedRun {
+  observations: AgentObservation[];
+  provenance: Record<string, unknown>;
+  startedAt?: Date;
+  finishedAt?: Date;
+}
+
+async function observeAll(
+  db: Database,
+  chat: ChatService,
+  cases: AgentCase[],
+): Promise<ObservedRun> {
+  const now = new Date();
+  const observations: AgentObservation[] = [];
+  for (const c of cases) {
+    const userId = randomUUID();
+    try {
+      observations.push(await observeAgentCase(db, chat, c, now, userId));
+    } finally {
+      await removeEvaluationUsers(db, [userId]);
+    }
+  }
+  return { observations, provenance: { sourceCommit: sourceCommit() } };
+}
+
+/** Requests one text turn can take: two planning rounds and one answer. */
+const REQUESTS_PER_TURN = 3;
+
+/**
+ * Run the missing cases one after another and save each one. A case that is cut
+ * off by the quota is not saved, because the model did not get to finish it.
+ */
+async function observeLive(
+  db: Database,
+  chat: ChatService,
+  guard: QuotaGuard,
+  cases: AgentCase[],
+  split: DatasetSplit,
+  config: Record<string, string | number | null>,
+): Promise<ObservedRun> {
+  const systemHash = hashFiles(ROOT, SYSTEM_SOURCES);
+  const casesHash = createHash('sha256').update(JSON.stringify(cases)).digest('hex').slice(0, 16);
+  const fingerprint = createHash('sha256')
+    .update(JSON.stringify({ systemHash, casesHash, config }))
+    .digest('hex')
+    .slice(0, 16);
+  const file = `${CHECKPOINT_DIR}agent-${split}-${`${guard.name}-${guard.model}`.replace(/[^\w.-]+/g, '_')}.json`;
+  if (flag('restart') !== undefined) {
+    const archived = archiveCheckpoint(file);
+    if (archived) console.info(`Archived the previous checkpoint as ${archived}`);
+  }
+  const commit = sourceCommit();
+  const checkpoint = loadCheckpoint(file, fingerprint, {
+    ...config,
+    sourceCommit: commit,
+    systemHash,
+  });
+
+  const only = flag('cases')?.split(',');
+  const unknown = only?.filter((id) => !cases.some((c) => c.id === id)) ?? [];
+  if (unknown.length > 0) throw new Error(`Unknown case ids: ${unknown.join(', ')}`);
+  const limit = flag('limit') === undefined ? Infinity : numberFlag('limit', 1);
+  const done = new Set(checkpoint.observations.map((o) => o.id));
+  const pending = cases.filter((c) => !done.has(c.id) && (!only || only.includes(c.id)));
+  console.info(
+    `\n${guard.name}:${guard.model} — ${done.size} cases saved, ${Math.min(pending.length, limit)} to run, ` +
+      `at most ${guard.remainingRequests} requests`,
   );
 
-  await removeEvaluationUsers(db, userIds);
+  const network = installNetworkGuard([API_HOSTS[guard.name] ?? '']);
+  const session = {
+    startedAt: new Date().toISOString(),
+    finishedAt: new Date().toISOString(),
+    completedCases: 0,
+    apiRequests: 0,
+    stopped: null as QuotaGuard['stopped'],
+  };
+  checkpoint.sessions.push(session);
+  const update = () => {
+    session.finishedAt = new Date().toISOString();
+    session.apiRequests = guard.totalRequests;
+    session.stopped = guard.stopped;
+    saveCheckpoint(file, checkpoint);
+  };
+  try {
+    for (const c of pending) {
+      if (session.completedCases >= limit) break;
+      const needed = c.turns.filter((t) => 'text' in t).length * REQUESTS_PER_TURN;
+      if (guard.remainingRequests < needed) {
+        guard.stopped ??= 'request_budget';
+        break;
+      }
+      const userId = randomUUID();
+      let observation: AgentObservation;
+      try {
+        observation = await observeAgentCase(db, chat, c, new Date(), userId, guard);
+      } finally {
+        await removeEvaluationUsers(db, [userId]);
+      }
+      if (guard.stopped) break;
+      checkpoint.observations.push(observation);
+      session.completedCases += 1;
+      update();
+      const result = scoreAgentCase(c, observation);
+      console.info(
+        `  ${result.passed ? '✓' : '✗'} ${c.id} [${result.details.attribution}] ` +
+          `${observation.requests.length} requests, ${guard.totalRequests} in this session`,
+      );
+    }
+  } finally {
+    network.restore();
+    update();
+  }
+
+  const remaining = cases.length - checkpoint.observations.length;
+  const fetched = Object.entries(network.counts).map(([host, n]) => `${host}: ${n}`);
+  console.info(
+    `Requests: ${guard.totalRequests} counted by the quota guard; seen on the network: ${fetched.join(', ') || 'none'}`,
+  );
+  const blocked = Object.entries(network.blocked).map(([host, n]) => `${host}: ${n}`);
+  if (blocked.length > 0) console.info(`Blocked requests to other hosts: ${blocked.join(', ')}`);
+  if (guard.stopped) console.info(`Stopped early: ${guard.stopped}`);
+  if (remaining > 0)
+    console.info(`${remaining} cases remain. Run the same command again to continue.`);
+
+  return {
+    observations: checkpoint.observations,
+    provenance: {
+      sourceCommit: checkpoint.config['sourceCommit'],
+      systemHash,
+      fingerprint,
+      sessions: checkpoint.sessions,
+    },
+    startedAt: new Date(checkpoint.sessions[0]!.startedAt),
+    finishedAt: new Date(checkpoint.sessions.at(-1)!.finishedAt),
+  };
 }
 
 /** Evaluation users are synthetic; delete everything they created so the demo database stays clean. */

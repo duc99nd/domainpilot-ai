@@ -18,6 +18,7 @@ apps/web/playwright-report/
 .cache/
 # Evaluation run artifacts that are not curated
 evaluations/results/tmp/
+evaluations/.checkpoints/
 # Personal, non-public notes
 .private/
 # Tooling files written by `prisma init` and AI editors; not part of the project

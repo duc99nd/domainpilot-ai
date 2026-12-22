@@ -5,6 +5,7 @@ import {
   HeldOutBadge,
   MetricBars,
   MockBadge,
+  isMockRun,
   isHeldOut,
   type EvalRun,
 } from '@/components/pages/eval-bits';
@@ -77,7 +78,7 @@ export default async function EvaluationsPage() {
                     {run.datasetVersion} · {run.caseCount} {t.evaluations.cases.toLowerCase()} ·{' '}
                     {formatDateTime(run.startedAt, locale)}
                   </p>
-                  {run.mode === 'mock' && (
+                  {isMockRun(run.mode) && (
                     <p className="mb-3 text-xs text-muted-foreground">
                       {t.evaluations.mockWarning}
                     </p>
@@ -129,7 +130,7 @@ export default async function EvaluationsPage() {
                       <td className="py-2 pr-3">
                         <span className="inline-flex items-center gap-1.5">
                           {run.mode}
-                          {run.mode === 'mock' && (
+                          {isMockRun(run.mode) && (
                             <Badge variant="outline">{t.demo.mockBadge}</Badge>
                           )}
                         </span>

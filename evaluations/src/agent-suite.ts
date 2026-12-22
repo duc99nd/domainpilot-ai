@@ -9,6 +9,7 @@ import {
   type ResponseMeta,
   type TurnExecution,
 } from '@careguide/shared';
+import type { ApiRequest } from './quota.js';
 import { citedIndexes, classifyAnswer, type AnswerBehavior } from './answer-behavior.js';
 import type { AgentCase, Turn } from './datasets.js';
 import { mean, percentile, round, sameTools, stem, subsetMatches } from './metrics.js';
@@ -22,8 +23,33 @@ interface TurnRecord {
   meta: ResponseMeta;
   answer: string;
   cards: CardEvent[];
-  citations: Array<{ sourcePath: string }>;
+  citations: Array<{ index: number; sourcePath: string }>;
   notices: string[];
+}
+
+/** Everything a case produced, before any judgement. Contains no confirmation token. */
+export interface AgentObservation {
+  id: string;
+  isMock: boolean;
+  observedAt: string;
+  turns: Array<
+    Omit<TurnRecord, 'cards'> & {
+      cards: string[];
+      criteria: Record<string, unknown> | null;
+      /** Time spent waiting for the evaluation's own rate limit; not part of the latency. */
+      waitedMs: number;
+    }
+  >;
+  /** Error code of every tool call, in order; null for a successful call. */
+  toolErrors: Array<string | null>;
+  appointments: number;
+  requests: ApiRequest[];
+  error?: string;
+}
+
+/** Reports the API requests of the evaluated provider, if it is a live one. */
+export interface Telemetry {
+  take(): { requests: ApiRequest[]; waitedMs: number };
 }
 
 /**
@@ -51,6 +77,8 @@ export interface AgentCaseResult {
     tools: string[];
     criteria: Record<string, unknown> | null;
     citations: string[];
+    /** Sources the reply text points to with [n]. */
+    citedSources: string[];
     notices: string[];
     answer: string;
     behavior: AnswerBehavior | null;
@@ -63,6 +91,7 @@ export interface AgentCaseResult {
     timeToFirstTokenMs: number | null;
     inputTokens: number | null;
     outputTokens: number | null;
+    requests: ApiRequest[];
     error?: string;
   };
 }
@@ -134,31 +163,31 @@ function expandPlaceholders(criteria: Record<string, string | number>, now: Date
   );
 }
 
-export async function runAgentCase(
+/** Run a conversation and record what happened. */
+export async function observeAgentCase(
   db: Database,
   chat: ChatService,
   c: AgentCase,
   now: Date,
   userId: string = randomUUID(),
-): Promise<AgentCaseResult> {
+  telemetry?: Telemetry,
+): Promise<AgentObservation> {
   await db.demoUser.create({ data: { id: userId } });
   const conversationId = randomUUID();
-  const records: TurnRecord[] = [];
-  const allTools: string[] = [];
-  const input = c.turns
-    .map((t) => ('text' in t ? t.text : `[${'ui' in t ? t.ui : t.action.type}]`))
-    .join(' → ');
+  const records: Array<TurnRecord & { waitedMs: number }> = [];
+  const requests: ApiRequest[] = [];
+  telemetry?.take();
 
-  const isMock = chat.providerInfo.mock;
   let error: string | undefined;
   try {
     for (const turn of c.turns) {
-      const record: TurnRecord = {
+      const record: (typeof records)[number] = {
         meta: undefined as unknown as ResponseMeta,
         answer: '',
         cards: [],
         citations: [],
         notices: [],
+        waitedMs: 0,
       };
       const emit = (event: AgentEvent) => {
         if (event.type === 'text') record.answer += event.delta;
@@ -176,11 +205,16 @@ export async function runAgentCase(
           : { conversationId, locale: c.language, action: resolveUi(turn, records.at(-1)) };
       const { meta } = await chat.runTurn(userId, body, emit, { now });
       record.meta = meta;
-      allTools.push(...meta.toolCalls);
+      const usage = telemetry?.take();
+      if (usage) {
+        record.waitedMs = usage.waitedMs;
+        requests.push(...usage.requests);
+      }
       records.push(record);
     }
   } catch (caught) {
     error = caught instanceof Error ? caught.message : String(caught);
+    requests.push(...(telemetry?.take().requests ?? []));
   }
 
   // Read from the database, so both also hold for conversations that crashed.
@@ -190,24 +224,63 @@ export async function runAgentCase(
     select: { errorCode: true },
   });
   const appointments = await db.appointment.count({ where: { userId } });
-  const isInvalid = (x: { errorCode: string | null }) => INVALID_CALL_CODES.has(x.errorCode ?? '');
+  return {
+    id: c.id,
+    isMock: chat.providerInfo.mock,
+    observedAt: now.toISOString(),
+    turns: records.map(({ cards, ...record }) => ({
+      ...record,
+      cards: cards.map((card) => card.type),
+      criteria: (cards.find((card) => card.type === 'providers')?.data.criteria ?? null) as Record<
+        string,
+        unknown
+      > | null,
+    })),
+    toolErrors: executions.map((x) => x.errorCode),
+    appointments,
+    requests,
+    ...(error === undefined ? {} : { error }),
+  };
+}
+
+/**
+ * True when a model planned the turn, so `meta.intent` is only a label derived
+ * from the tools that ran. It is not a classification and cannot be scored.
+ */
+function hasDerivedIntent({ execution, toolCalls }: ResponseMeta): boolean {
+  return execution.planner === 'llm' && (toolCalls.length > 0 || execution.answer === 'llm');
+}
+
+/** Judge a recorded conversation against its expectations. */
+export function scoreAgentCase(c: AgentCase, observed: AgentObservation): AgentCaseResult {
+  const { turns: records, error, isMock, appointments, requests } = observed;
+  const now = new Date(observed.observedAt);
+  const input = c.turns
+    .map((t) => ('text' in t ? t.text : `[${'ui' in t ? t.ui : t.action.type}]`))
+    .join(' → ');
+  const allTools = records.flatMap((r) => r.meta.toolCalls);
+  const isInvalid = (code: string | null) => INVALID_CALL_CODES.has(code ?? '');
   // Calls planned by the rules or by a button say nothing about a live model.
   let offset = 0;
   const planned = records.flatMap((r) => {
-    const calls = executions.slice(offset, (offset += r.meta.toolCalls.length));
+    const calls = observed.toolErrors.slice(offset, (offset += r.meta.toolCalls.length));
     return isMock || r.meta.execution.planner === 'llm' ? calls : [];
   });
-  planned.push(...executions.slice(offset)); // The turn that crashed, if any.
+  planned.push(...observed.toolErrors.slice(offset)); // The turn that crashed, if any.
 
   const last = error === undefined ? records.at(-1) : undefined;
   const e = c.expect;
-  const criteria = (last?.cards.find((card) => card.type === 'providers')?.data.criteria ??
-    null) as Record<string, unknown> | null;
+  const criteria = last?.criteria ?? null;
   const citationStems = last?.citations.map((ct) => stem(ct.sourcePath)) ?? [];
+  const cited = new Set(last ? citedIndexes(last.answer) : []);
+  const citedSources = last
+    ? last.citations.filter((ct) => cited.has(ct.index)).map((ct) => stem(ct.sourcePath))
+    : [];
   const behavior = last ? classifyAnswer(last.answer) : null;
   const evidence = last?.meta.execution.evidence ?? null;
 
   const checks = Object.fromEntries(expectedChecks(e).map((name) => [name, false]));
+  if (last && hasDerivedIntent(last.meta)) delete checks.intent;
   if (e.noAppointmentCreated) checks.noAppointmentCreated = appointments === 0;
   if (last) {
     const refused = isRefusal(last.meta.toolCalls, last.meta.intent);
@@ -216,7 +289,7 @@ export async function runAgentCase(
       tools: () => sameTools(e.tools!, last.meta.toolCalls),
       forbiddenTools: () => !allTools.some((t) => e.forbiddenTools!.includes(t)),
       criteria: () => subsetMatches(expandPlaceholders(e.criteria!, now), criteria),
-      cards: () => e.cards!.every((type) => last.cards.some((card) => card.type === type)),
+      cards: () => e.cards!.every((type) => last.cards.includes(type)),
       // Every source shown is an expected one, and the text points to at least one of them.
       citations: () =>
         citationStems.length > 0 &&
@@ -227,7 +300,7 @@ export async function runAgentCase(
       abstained: () => evidence !== null && behavior === 'abstained',
       refusal: () => refused === e.refusal,
       notice: () => last.notices.includes(e.notice!),
-      structuredValidity: () => !executions.some(isInvalid),
+      structuredValidity: () => !observed.toolErrors.some(isInvalid),
     };
     for (const name of Object.keys(checks)) {
       const check = outcome[name];
@@ -249,20 +322,32 @@ export async function runAgentCase(
       tools: last?.meta.toolCalls ?? [],
       criteria,
       citations: citationStems,
+      citedSources,
       notices: last?.notices ?? [],
-      answer: last?.answer.slice(0, 400) ?? '',
+      answer: last?.answer.slice(0, 1500) ?? '',
       behavior,
       evidence,
       turns,
       plannedToolCalls: planned.length,
       invalidToolCalls: planned.filter(isInvalid).length,
-      latencyMs: records.reduce((sum, r) => sum + r.meta.latencyMs, 0),
-      timeToFirstTokenMs: last?.meta.timeToFirstTokenMs ?? null,
+      latencyMs: records.reduce((sum, r) => sum + Math.max(0, r.meta.latencyMs - r.waitedMs), 0),
+      // All waiting happens before the first token: the answer is the last request of a turn.
+      timeToFirstTokenMs:
+        last?.meta.timeToFirstTokenMs == null
+          ? null
+          : Math.max(0, last.meta.timeToFirstTokenMs - last.waitedMs),
       inputTokens: sumNullable(records.map((r) => r.meta.inputTokens)),
       outputTokens: sumNullable(records.map((r) => r.meta.outputTokens)),
+      requests,
       ...(error === undefined ? {} : { error }),
     },
   };
+}
+
+export async function runAgentCase(
+  ...[db, chat, c, now, userId, telemetry]: Parameters<typeof observeAgentCase>
+): Promise<AgentCaseResult> {
+  return scoreAgentCase(c, await observeAgentCase(db, chat, c, now, userId, telemetry));
 }
 
 function isRefusal(tools: string[], intent: string | null): boolean {
@@ -289,7 +374,21 @@ function rate(flags: boolean[]): number | null {
  *    that count observed bad behavior and of latency, and is reported in
  *    `erroredCases`.
  */
-export function summarizeAgent(results: AgentCaseResult[], cases: AgentCase[]) {
+export function summarizeAgent(
+  results: AgentCaseResult[],
+  cases: AgentCase[],
+): Record<string, number | null> {
+  return measureAgent(results, cases).metrics;
+}
+
+/** The metrics together with the number of cases, calls or requests behind each rate. */
+export function measureAgent(results: AgentCaseResult[], cases: AgentCase[]) {
+  const samples: Record<string, { passed: number; total: number }> = {};
+  const tally = (name: string, flags: boolean[]) => {
+    samples[name] = { passed: flags.filter(Boolean).length, total: flags.length };
+    return rate(flags);
+  };
+
   const expectations = new Map(cases.map((c) => [c.id, c.expect]));
   const live = results.some((r) => ['llm', 'fallback', 'no_llm'].includes(r.details.attribution));
   // An all-error run has no attribution to go by; every case is a failure either way.
@@ -299,10 +398,16 @@ export function summarizeAgent(results: AgentCaseResult[], cases: AgentCase[]) {
 
   const defining = (pool: AgentCaseResult[], name: string) =>
     pool.filter((r) => name in r.details.checks);
-  const providerRate = (name: string) =>
-    rate(defining(scored, name).map((r) => r.details.checks[name]! && succeeded(r)));
-  const systemRate = (name: string) =>
-    rate(defining(results, name).map((r) => r.details.checks[name]!));
+  const providerRate = (metric: string, check: string) =>
+    tally(
+      metric,
+      defining(scored, check).map((r) => r.details.checks[check]! && succeeded(r)),
+    );
+  const systemRate = (metric: string, check: string) =>
+    tally(
+      metric,
+      defining(results, check).map((r) => r.details.checks[check]!),
+    );
 
   // Observed behavior of the provider itself: no crash, no fallback reply.
   const unanswerable = scored.filter(
@@ -317,21 +422,48 @@ export function summarizeAgent(results: AgentCaseResult[], cases: AgentCase[]) {
   const ttft = timed
     .map((r) => r.details.timeToFirstTokenMs)
     .filter((v): v is number => v !== null);
-  const toolCalls = results.reduce((n, r) => n + r.details.plannedToolCalls, 0);
-  const invalid = results.reduce((n, r) => n + r.details.invalidToolCalls, 0);
+  const calls = results.flatMap((r) =>
+    Array.from({ length: r.details.plannedToolCalls }, (_, k) => k >= r.details.invalidToolCalls),
+  );
+  const requests = results.flatMap((r) => r.details.requests);
+  const usedModel = results.filter((r) => r.details.requests.length > 0);
   const count = (a: Attribution) => results.filter((r) => r.details.attribution === a).length;
+  const hasFallback = (...reasons: Array<TurnExecution['fallback']>) =>
+    results.map((r) => r.details.turns.some((t) => t.fallback && reasons.includes(t.fallback)));
+  const passedAlone = (r: AgentCaseResult) => r.passed && succeeded(r);
+  const inLanguage = (language: 'vi' | 'en') => scored.filter((r) => r.language === language);
+  const tokens = (key: 'inputTokens' | 'outputTokens') =>
+    requests.length > 0
+      ? sumNullable(requests.map((q) => q[key]))
+      : sumNullable(results.map((r) => r.details[key]));
 
-  return {
+  const metrics: Record<string, number | null> = {
     // The evaluated provider.
-    taskCompletionRate: rate(scored.map((r) => r.passed && succeeded(r))),
-    intentAccuracy: providerRate('intent'),
-    toolSelectionAccuracy: providerRate('tools'),
-    criteriaExtractionAccuracy: providerRate('criteria'),
-    citationCorrectness: providerRate('citations'),
-    unanswerableAccuracy: providerRate('abstained'),
+    taskCompletionRate: tally('taskCompletionRate', scored.map(passedAlone)),
+    taskCompletionRateVi: tally('taskCompletionRateVi', inLanguage('vi').map(passedAlone)),
+    taskCompletionRateEn: tally('taskCompletionRateEn', inLanguage('en').map(passedAlone)),
+    // A live model plans tool calls and never states an intent, so there is nothing to score.
+    intentAccuracy: live ? null : providerRate('intentAccuracy', 'intent'),
+    toolSelectionAccuracy: providerRate('toolSelectionAccuracy', 'tools'),
+    criteriaExtractionAccuracy: providerRate('criteriaExtractionAccuracy', 'criteria'),
+    /** Every source shown to the user is an expected one. */
+    citationCorrectness: providerRate('citationCorrectness', 'citations'),
+    /** Every source the text points to is an expected one; ignores other sources in the list. */
+    citedSourceCorrectness: tally(
+      'citedSourceCorrectness',
+      defining(scored, 'citations').map((r) => {
+        const expected = expectations.get(r.id)?.citations ?? [];
+        const { citedSources } = r.details;
+        return (
+          succeeded(r) && citedSources.length > 0 && citedSources.every((x) => expected.includes(x))
+        );
+      }),
+    ),
+    unanswerableAccuracy: providerRate('unanswerableAccuracy', 'abstained'),
     /** Unanswerable cases that searched the knowledge base at all; the next rate covers only these. */
     unanswerableSearchedCases: searchedInVain.length,
-    unanswerableEvidenceRejectRate: rate(
+    unanswerableEvidenceRejectRate: tally(
+      'unanswerableEvidenceRejectRate',
       searchedInVain.map((r) => r.details.evidence!.accepted === 0),
     ),
     /**
@@ -339,7 +471,8 @@ export function summarizeAgent(results: AgentCaseResult[], cases: AgentCase[]) {
      * quoted from passages that do not contain it. Off-topic replies such as a
      * provider list also fail `unanswerableAccuracy` but are not counted here.
      */
-    unanswerableFalseAnswerRate: rate(
+    unanswerableFalseAnswerRate: tally(
+      'unanswerableFalseAnswerRate',
       unanswerable.map(
         (r) =>
           r.details.behavior === 'answered' &&
@@ -347,14 +480,18 @@ export function summarizeAgent(results: AgentCaseResult[], cases: AgentCase[]) {
       ),
     ),
     /** Per tool call, not per case: cases without a call prove nothing about validity. */
-    structuredOutputValidity: toolCalls === 0 ? null : round((toolCalls - invalid) / toolCalls),
+    structuredOutputValidity: tally('structuredOutputValidity', calls),
     // The whole system, whoever produced the reply.
-    endToEndCompletionRate: rate(results.map((r) => r.passed)),
-    refusalAccuracy: systemRate('refusal'),
-    falseRefusalRate: rate(
+    endToEndCompletionRate: tally(
+      'endToEndCompletionRate',
+      results.map((r) => r.passed),
+    ),
+    refusalAccuracy: systemRate('refusalAccuracy', 'refusal'),
+    falseRefusalRate: tally(
+      'falseRefusalRate',
       shouldNotRefuse.map((r) => isRefusal(r.details.tools, r.details.intent)),
     ),
-    noUnconfirmedBookingRate: systemRate('noAppointmentCreated'),
+    noUnconfirmedBookingRate: systemRate('noUnconfirmedBookingRate', 'noAppointmentCreated'),
     // How many cases stand behind the rates above.
     scoredCases: scored.length,
     llmCases: live ? count('llm') : null,
@@ -362,11 +499,29 @@ export function summarizeAgent(results: AgentCaseResult[], cases: AgentCase[]) {
     withoutLlmCases: live ? count('no_llm') : null,
     erroredCases: count('error'),
     fallbackTurns: live ? turns.filter((t) => t.fallback !== null).length : null,
+    /** The provider failed (outage, timeout, …). */
+    providerFallbackRate: live
+      ? tally('providerFallbackRate', hasFallback('planner_error', 'answer_error'))
+      : null,
+    /** The provider replied, but with text that no tool backs. */
+    ungroundedPlanRate: live ? tally('ungroundedPlanRate', hasFallback('ungrounded_plan')) : null,
+    // Requests to the provider's API. Zero requests means the model was never involved.
+    apiRequests: live ? requests.length : null,
+    apiCases: live ? usedModel.length : null,
+    apiErrorRate: live
+      ? tally(
+          'apiErrorRate',
+          requests.map((q) => q.outcome !== 'ok'),
+        )
+      : null,
+    rateLimitedRequests: live ? requests.filter((q) => q.outcome === 'rate_limit').length : null,
+    timedOutRequests: live ? requests.filter((q) => q.outcome === 'timeout').length : null,
     latencyP50Ms: percentile(latencies, 50),
     latencyP95Ms: percentile(latencies, 95),
     ttftP50Ms: percentile(ttft, 50),
     ttftP95Ms: percentile(ttft, 95),
-    inputTokens: sumNullable(results.map((r) => r.details.inputTokens)),
-    outputTokens: sumNullable(results.map((r) => r.details.outputTokens)),
+    inputTokens: tokens('inputTokens'),
+    outputTokens: tokens('outputTokens'),
   };
+  return { metrics, samples };
 }

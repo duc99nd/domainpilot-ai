@@ -35,7 +35,7 @@ export function MetricBars({
     <dl className="grid gap-3">
       {entries.map(([key, value]) => {
         const isMs = key.endsWith('Ms');
-        const isCount = key === 'k' || /(Cases|Turns|Tokens)$/.test(key);
+        const isCount = key === 'k' || /(Cases|Turns|Tokens|Requests)$/.test(key);
         const isRatio = !isMs && !isCount && value !== null && value >= 0 && value <= 1;
         const text =
           value === null
@@ -66,8 +66,13 @@ export function MetricBars({
   );
 }
 
+/** `mock`, or `mock-hybrid` for the mock pipeline with another retrieval mode. */
+export function isMockRun(mode: string): boolean {
+  return mode === 'mock' || mode.startsWith('mock-');
+}
+
 export function MockBadge({ mode, t }: { mode: string; t: Dictionary }) {
-  if (mode !== 'mock') return null;
+  if (!isMockRun(mode)) return null;
   return (
     <Badge variant="outline" title={t.evaluations.mockWarning}>
       {t.demo.mockBadge}
