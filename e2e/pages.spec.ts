@@ -72,3 +72,26 @@ test('a first visit gets one session, however many requests the page makes', asy
   await page.waitForLoadState('networkidle');
   expect(cookies.size).toBe(1);
 });
+
+test('pages allow only their own scripts, and nothing breaks that rule', async ({ page }) => {
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (/Content Security Policy/i.test(message.text())) violations.push(message.text());
+  });
+  for (const path of [
+    '/',
+    '/assistant',
+    '/providers',
+    '/sources',
+    '/settings',
+    '/store/products',
+  ]) {
+    const response = await page.goto(path);
+    const policy = response!.headers()['content-security-policy']!;
+    expect(policy).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(response!.headers()['cache-control']).toContain('no-store');
+    await page.waitForLoadState('networkidle');
+  }
+  expect(violations).toEqual([]);
+});
