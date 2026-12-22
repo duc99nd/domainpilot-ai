@@ -70,3 +70,13 @@ Status legend: `[x]` done and verified · `[~]` partial · `[ ]` not started
 - [x] Commit author email rewritten to the GitHub noreply address (dates preserved)
 - [ ] Enable private vulnerability reporting (GitHub allows it only once the repo is public)
 - [ ] Owner confirmation, then make the repository public
+
+## Phase 10 — Second engineering review
+
+- [x] Appointment limit holds under concurrent confirmations of one user
+- [x] One cutoff calculation, matching the Vietnamese and English documents, with boundary tests
+- [x] Planner text without a tool call is never shown as a fact; scripted non-mock provider tests
+- [x] Fallback and crashed cases count as failures in provider metrics
+- [x] Held-out bilingual datasets and documented limitations
+- [ ] Guard misses found by the held-out set (emergency, medical and false-refusal phrasings)
+- [ ] Answerability check for near-miss questions

@@ -78,7 +78,7 @@ Rules that keep the layering honest:
 | `text`      | `text-start`, then `text-delta` chunks          | Yes, as the final `text` part      |
 | end of turn | `text-end`, then `message-metadata`             | Metadata stored in `messages.meta` |
 
-`message-metadata` carries `ResponseMeta` (provider, model, `mock`, retrieval mode, intent, latency, time to first token, token usage, tool names, `degraded`) plus the persisted `messageId`. 6. **Persistence.** After the graph finishes, the assistant message (cards, citations, notices, then text, with the confirmation token stripped) and the updated `ConversationState` are written in one transaction. 7. **Cancellation.** The controller aborts an `AbortController` when the response closes before it finished (the user pressed Stop). The signal flows through the graph to LLM calls. 8. **Errors.** The stream `onError` returns a stable code (`aborted`, a `DomainError` code, or `INTERNAL_ERROR`) and logs only the error type, never conversation content.
+`message-metadata` carries `ResponseMeta` (provider, model, `mock`, retrieval mode, intent, latency, time to first token, token usage, tool names, `degraded`, and `execution`: who planned and wrote the turn) plus the persisted `messageId`. 6. **Persistence.** After the graph finishes, the assistant message (cards, citations, notices, then text, with the confirmation token stripped) and the updated `ConversationState` are written in one transaction. 7. **Cancellation.** The controller aborts an `AbortController` when the response closes before it finished (the user pressed Stop). The signal flows through the graph to LLM calls. 8. **Errors.** The stream `onError` returns a stable code (`aborted`, a `DomainError` code, or `INTERNAL_ERROR`) and logs only the error type, never conversation content.
 
 On the client, `onData` reads `data-status` parts to show the current step, and each `data-*` part is rendered by a card component.
 
@@ -123,12 +123,13 @@ Key properties, all in `packages/domain/src/booking.ts`:
 
 - **Token.** `randomBytes(32)` encoded as base64url, returned once. Only `sha256(token)` is stored (`pending_actions.token_hash`, unique). Lifetime is `BOOKING_POLICY.confirmationTtlMinutes` = 10 minutes.
 - **Ownership.** A token owned by another user is indistinguishable from an unknown one (`CONFIRMATION_INVALID`, HTTP 404).
-- **Claim.** Inside the transaction, `updateMany ... WHERE consumed_at IS NULL` lets exactly one concurrent request win. A loser re-reads the action and replays the stored result.
+- **User lock.** The transaction first locks the user's row (`SELECT … FOR NO KEY UPDATE` on `demo_users`), so confirmations of one user run one after another and each sees the appointments of the previous one. Different users do not block each other.
+- **Claim.** Then `updateMany ... WHERE consumed_at IS NULL` lets exactly one concurrent request win. A loser re-reads the action and replays the stored result.
 - **Conditional slot update.** `updateMany` sets the slot to `BOOKED` only where `status = AVAILABLE` and the start time is at least `bookingLeadMinutes` (60) ahead, and increments `version`. If zero rows change, the error is `SLOT_UNAVAILABLE` or `SLOT_TOO_SOON`.
 - **Idempotency.** The appointment's `idempotency_key` is the pending action id (unique per user). A replay returns the same appointment with `replayed: true`. The API records a conversation message only for the first, non-replayed confirmation (`conversation-log.ts`).
 - **Last line of defence.** Even if application logic regressed, the database refuses bad states (see below).
-- **Cancel and reschedule** use the same prepare/confirm protocol. Both close `changeCutoffMinutes` (120) before the start. Reschedule keeps the same provider, retires the old appointment first, takes the new slot, releases the old slot and links `rescheduled_from_id`, all in one transaction.
-- **Limits.** At most `maxUpcomingAppointments` (3) upcoming confirmed appointments per demo user; slots are published `horizonDays` (14) ahead.
+- **Cancel and reschedule** use the same prepare/confirm protocol. Both are allowed up to and including `changeCutoffMinutes` (120) before the start; `packages/shared/src/policy.ts` holds the only calculation, and a test compares it with the knowledge-base text. Reschedule keeps the same provider, retires the old appointment first, takes the new slot, releases the old slot and links `rescheduled_from_id`, all in one transaction.
+- **Limits.** At most `maxUpcomingAppointments` (3) upcoming confirmed appointments per demo user, counted under the user lock; slots are published `horizonDays` (14) ahead.
 
 ## Identity and session
 

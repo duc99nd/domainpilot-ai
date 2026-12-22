@@ -128,7 +128,11 @@ Only kept chunks become numbered citations (`toCitations`: 1-based, rank order, 
 
 ### "Cannot find" behaviour
 
-If the knowledge base was searched and nothing passes the gate, no citations are emitted and the answer is the template `MESSAGES.noEvidence`: it says the information was not found in the clinic documents, so it cannot answer with certainty, and points to the sources page or the clinic itself. This holds even with a real LLM: when a turn only searched the knowledge base and has no evidence, the graph skips model generation and uses the template, so the model cannot improvise an answer.
+If the knowledge base was searched and nothing passes the gate, no citations are emitted and the answer is the template `MESSAGES.noEvidence`: it says the information was not found in the clinic documents, so it cannot answer with certainty, and points to the sources page or the clinic itself. This holds even with a real LLM: when a turn searched the knowledge base and has no accepted evidence, the graph skips model generation and uses the template, also if another tool succeeded in the same turn.
+
+### What the gate does not do
+
+The gate checks whether a passage is **on topic**, not whether it **contains the answer**. "Does Nhip Xanh have an MRI scanner?" retrieves passages about Nhip Xanh, and they pass. On the 24 held-out near-miss questions it rejected 3 in lexical mode and none in vector or hybrid mode ([results](ai-evaluation.md#results)). In those cases a real LLM receives irrelevant passages, and only the prompt tells it to say that the answer is missing. That behavior has not been tested with a real model. A reranker or an answerability check would be the next step.
 
 ## Citation filter
 

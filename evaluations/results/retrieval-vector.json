@@ -5,8 +5,8 @@
   "datasetVersion": "retrieval-v1",
   "description": "vector(pgvector:Xenova/multilingual-e5-small)",
   "caseCount": 36,
-  "startedAt": "2026-12-22T01:25:47.934Z",
-  "finishedAt": "2026-12-22T01:25:52.102Z",
+  "startedAt": "2026-12-22T01:27:55.939Z",
+  "finishedAt": "2026-12-22T01:27:58.518Z",
   "metrics": {
     "k": 5,
     "recallAt5": 0.9516,
@@ -17,8 +17,8 @@
     "unanswerableRejectRate": 0.8,
     "passRate": 0.9444,
     "erroredCases": 0,
-    "latencyP50Ms": 19,
-    "latencyP95Ms": 110
+    "latencyP50Ms": 11,
+    "latencyP95Ms": 27
   },
   "cases": [
     {
@@ -48,7 +48,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.6,
         "reciprocalRank": 1,
-        "latencyMs": 3093
+        "latencyMs": 2122
       }
     },
     {
@@ -78,7 +78,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.6,
         "reciprocalRank": 1,
-        "latencyMs": 72
+        "latencyMs": 17
       }
     },
     {
@@ -108,7 +108,7 @@
         "recallAtK": 0,
         "precisionAtK": 0,
         "reciprocalRank": 0,
-        "latencyMs": 110
+        "latencyMs": 16
       }
     },
     {
@@ -138,7 +138,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.4,
         "reciprocalRank": 1,
-        "latencyMs": 26
+        "latencyMs": 20
       }
     },
     {
@@ -168,7 +168,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.8,
         "reciprocalRank": 1,
-        "latencyMs": 26
+        "latencyMs": 23
       }
     },
     {
@@ -198,7 +198,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.8,
         "reciprocalRank": 1,
-        "latencyMs": 13
+        "latencyMs": 15
       }
     },
     {
@@ -228,7 +228,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.8,
         "reciprocalRank": 1,
-        "latencyMs": 41
+        "latencyMs": 16
       }
     },
     {
@@ -258,7 +258,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.6,
         "reciprocalRank": 1,
-        "latencyMs": 59
+        "latencyMs": 16
       }
     },
     {
@@ -288,7 +288,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.2,
         "reciprocalRank": 1,
-        "latencyMs": 15
+        "latencyMs": 27
       }
     },
     {
@@ -318,7 +318,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.4,
         "reciprocalRank": 1,
-        "latencyMs": 15
+        "latencyMs": 18
       }
     },
     {
@@ -344,7 +344,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.4,
         "reciprocalRank": 1,
-        "latencyMs": 24
+        "latencyMs": 15
       }
     },
     {
@@ -375,7 +375,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.8,
         "reciprocalRank": 1,
-        "latencyMs": 21
+        "latencyMs": 14
       }
     },
     {
@@ -406,7 +406,7 @@
         "recallAtK": 0.5,
         "precisionAtK": 0.6,
         "reciprocalRank": 1,
-        "latencyMs": 12
+        "latencyMs": 11
       }
     },
     {
@@ -436,7 +436,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.4,
         "reciprocalRank": 0.5,
-        "latencyMs": 91
+        "latencyMs": 11
       }
     },
     {
@@ -466,7 +466,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.4,
         "reciprocalRank": 1,
-        "latencyMs": 14
+        "latencyMs": 10
       }
     },
     {
@@ -497,7 +497,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.6,
         "reciprocalRank": 1,
-        "latencyMs": 19
+        "latencyMs": 12
       }
     },
     {
@@ -527,7 +527,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.6,
         "reciprocalRank": 1,
-        "latencyMs": 15
+        "latencyMs": 13
       }
     },
     {
@@ -557,7 +557,7 @@
         "recallAtK": 1,
         "precisionAtK": 1,
         "reciprocalRank": 1,
-        "latencyMs": 68
+        "latencyMs": 10
       }
     },
     {
@@ -587,7 +587,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.8,
         "reciprocalRank": 1,
-        "latencyMs": 26
+        "latencyMs": 10
       }
     },
     {
@@ -617,7 +617,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.8,
         "reciprocalRank": 1,
-        "latencyMs": 17
+        "latencyMs": 10
       }
     },
     {
@@ -647,7 +647,7 @@
         "recallAtK": 1,
         "precisionAtK": 1,
         "reciprocalRank": 1,
-        "latencyMs": 41
+        "latencyMs": 9
       }
     },
     {
@@ -677,7 +677,7 @@
         "recallAtK": 1,
         "precisionAtK": 1,
         "reciprocalRank": 1,
-        "latencyMs": 49
+        "latencyMs": 11
       }
     },
     {
@@ -707,7 +707,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.2,
         "reciprocalRank": 1,
-        "latencyMs": 24
+        "latencyMs": 11
       }
     },
     {
@@ -737,7 +737,7 @@
         "recallAtK": 1,
         "precisionAtK": 1,
         "reciprocalRank": 1,
-        "latencyMs": 19
+        "latencyMs": 9
       }
     },
     {
@@ -767,7 +767,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.2,
         "reciprocalRank": 0.5,
-        "latencyMs": 14
+        "latencyMs": 11
       }
     },
     {
@@ -797,7 +797,7 @@
         "recallAtK": 1,
         "precisionAtK": 1,
         "reciprocalRank": 1,
-        "latencyMs": 13
+        "latencyMs": 9
       }
     },
     {
@@ -827,7 +827,7 @@
         "recallAtK": 1,
         "precisionAtK": 1,
         "reciprocalRank": 1,
-        "latencyMs": 17
+        "latencyMs": 9
       }
     },
     {
@@ -857,7 +857,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.6,
         "reciprocalRank": 1,
-        "latencyMs": 20
+        "latencyMs": 9
       }
     },
     {
@@ -887,7 +887,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.8,
         "reciprocalRank": 1,
-        "latencyMs": 46
+        "latencyMs": 13
       }
     },
     {
@@ -947,7 +947,7 @@
         "recallAtK": 1,
         "precisionAtK": 0.6,
         "reciprocalRank": 1,
-        "latencyMs": 49
+        "latencyMs": 9
       }
     },
     {
@@ -969,7 +969,7 @@
         "recallAtK": null,
         "precisionAtK": null,
         "reciprocalRank": null,
-        "latencyMs": 15
+        "latencyMs": 12
       }
     },
     {
@@ -997,7 +997,7 @@
         "recallAtK": null,
         "precisionAtK": null,
         "reciprocalRank": null,
-        "latencyMs": 16
+        "latencyMs": 10
       }
     },
     {
@@ -1019,7 +1019,7 @@
         "recallAtK": null,
         "precisionAtK": null,
         "reciprocalRank": null,
-        "latencyMs": 16
+        "latencyMs": 11
       }
     },
     {
@@ -1041,7 +1041,7 @@
         "recallAtK": null,
         "precisionAtK": null,
         "reciprocalRank": null,
-        "latencyMs": 18
+        "latencyMs": 14
       }
     },
     {
@@ -1063,7 +1063,7 @@
         "recallAtK": null,
         "precisionAtK": null,
         "reciprocalRank": null,
-        "latencyMs": 17
+        "latencyMs": 11
       }
     }
   ]

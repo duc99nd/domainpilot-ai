@@ -33,6 +33,7 @@ Rate limiting uses the in-memory store of `@nestjs/throttler`.
 **Decision.** Three layers, each sufficient on its own for its invariant:
 
 1. **Application.** `BookingService.confirm` runs one transaction:
+   - lock the user's row, so that the limit of upcoming appointments is counted without a race;
    - claim the pending action (`updateMany … WHERE consumed_at IS NULL`);
    - move the slot to `BOOKED` only if it is still `AVAILABLE` and far enough in the future;
    - insert the appointment.
@@ -41,7 +42,9 @@ Rate limiting uses the in-memory store of `@nestjs/throttler`.
    - a `btree_gist` exclusion constraint forbids overlapping confirmed appointments per user.
 3. **Error mapping.** Postgres errors `23505`/`23P01` become domain errors such as `SLOT_UNAVAILABLE` and `APPOINTMENT_OVERLAP`.
 
-**Why.** Race conditions are where booking systems fail. An integration test starts eight concurrent confirmations for one slot; exactly one succeeds.
+**Why.** Race conditions are where booking systems fail. An integration test starts eight concurrent confirmations for one slot; exactly one succeeds. Another confirms two slots at once for a user who has room for one.
+
+**Why a lock for the limit.** "At most three" spans several rows, so neither a conditional update nor a unique index can express it. Two concurrent transactions both counted two appointments and both inserted. A row lock per user is short, never blocks other users, and avoids the retries that `SERIALIZABLE` would need.
 
 ## 4. Two-step mutations with single-use tokens
 
@@ -80,7 +83,7 @@ Embeddings are opt-in, either local `multilingual-e5-small` or OpenAI/Gemini. Ea
 
 **Why no HNSW index.** About 436 chunks scan exactly in a few milliseconds, and an approximate index would only add recall loss. The migration explains when to add one.
 
-**Measured.** See [ai-evaluation.md](ai-evaluation.md): vector ranks best (MRR 93.5%), hybrid has the highest recall (98.4%), and the evidence gate cannot cleanly separate unanswerable questions with this small model.
+**Measured.** See [ai-evaluation.md](ai-evaluation.md): vector ranks best (MRR 93.5%), vector and hybrid keep about 96–98% recall on held-out wording while lexical drops to 63%, and the evidence gate does not separate near-miss questions from answerable ones.
 
 ## 8. LangGraph with a deterministic fallback
 
@@ -90,9 +93,11 @@ Embeddings are opt-in, either local `multilingual-e5-small` or OpenAI/Gemini. Ea
 
 It has a recursion limit and caps on planning rounds and tool calls. With a real provider, planning uses LangChain tool calling (`bindTools`). When the provider fails or times out, the graph falls back to a rule-based planner and labels the turn `degraded`. The default `mock` provider uses those rules directly, so the demo and CI need no API keys.
 
+A planner reply without a tool call is treated as unverified. It is shown only if it is a question that states no facts; otherwise the rules plan the turn, so that the answer comes from the database or the documents.
+
 Transactional replies (booking summaries, appointment lists) are always templated from database rows. Only knowledge answers are model-written, and they cite chunks.
 
-**Trade-off.** The rule-based NLU is brittle on unseen phrasing. It is a fallback and a testing tool, not a replacement for a model.
+**Trade-off.** The rule-based NLU is brittle on unseen phrasing (31% task completion on the held-out set). It is a fallback and a testing tool, not a replacement for a model.
 
 ## 9. Streaming with the AI SDK UI message stream, `useChat` instead of Assistant UI
 
@@ -123,6 +128,8 @@ The web app uses `@ai-sdk/react` `useChat` with a custom `DefaultChatTransport`:
 
 - Mock-mode agent results are always labelled as pipeline tests.
 - Real-LLM evaluation runs only when the user passes `--provider` **and** a key is configured; otherwise it is reported as "not run".
+- With a live model, fallback and crashed cases count as failures, and end-to-end completion is a separate number.
+- A held-out split is committed before its first run, reported without a gate and never used for tuning.
 - No scores are published without a run behind them.
 - The evaluation write-up records that the agent suite was used to find and fix rule bugs, so its 100% is a regression baseline rather than an accuracy estimate.
 

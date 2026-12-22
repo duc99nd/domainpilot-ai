@@ -88,7 +88,7 @@ Chỉ một giao dịch thắng. Cập nhật có điều kiện `UPDATE ... WHE
 
 ### Câu 12. Vì sao dùng cập nhật có điều kiện thay vì khóa bi quan hoặc kiểm tra rồi ghi?
 
-"Đọc rồi ghi" có cửa sổ race giữa hai bước. Một câu `UPDATE` có điều kiện biến kiểm tra và ghi thành một thao tác nguyên tử do PostgreSQL bảo đảm, không cần `SELECT ... FOR UPDATE` hay khóa ứng dụng, và dễ kiểm tra bằng số hàng bị ảnh hưởng. Cột `version` trên slot là bộ đếm lạc quan, tăng mỗi lần đổi trạng thái.
+"Đọc rồi ghi" có cửa sổ race giữa hai bước. Một câu `UPDATE` có điều kiện biến kiểm tra và ghi thành một thao tác nguyên tử do PostgreSQL bảo đảm, không cần `SELECT ... FOR UPDATE` hay khóa ứng dụng, và dễ kiểm tra bằng số hàng bị ảnh hưởng. Ngoại lệ là giới hạn 3 lịch hẹn: luật này trải trên nhiều hàng nên không thể viết thành một `UPDATE` có điều kiện. Vì vậy `confirm()` khóa hàng của người dùng (`FOR NO KEY UPDATE`) trước khi đếm; người dùng khác không bị chặn. Cột `version` trên slot là bộ đếm lạc quan, tăng mỗi lần đổi trạng thái.
 
 ### Câu 13. Bấm Confirm hai lần, hoặc hai request song song cùng token, được xử lý ra sao?
 
@@ -120,7 +120,7 @@ Bảng `chunk_embeddings` có một dòng cho mỗi cặp `(chunk_id, model)`, k
 
 ### Câu 19. Cổng bằng chứng (evidence gate) là gì?
 
-Sau khi truy xuất, `selectEvidence` (`packages/ai/src/agent/graph.ts`) chỉ giữ chunk có **độ phủ thuật ngữ** (`termCoverage`) ≥ `EVIDENCE_MIN_COVERAGE = 0.34` hoặc **độ tương đồng cosine** ≥ `EVIDENCE_MIN_SIMILARITY = 0.83`. Chỉ chunk được giữ mới thành trích dẫn và được đưa cho mô hình. Nếu không chunk nào qua cổng, hệ thống trả lời mẫu "không tìm thấy trong tài liệu", không trích dẫn và không để mô hình tự bịa, kể cả khi dùng LLM thật.
+Sau khi truy xuất, `selectEvidence` (`packages/ai/src/agent/graph.ts`) chỉ giữ chunk có **độ phủ thuật ngữ** (`termCoverage`) ≥ `EVIDENCE_MIN_COVERAGE = 0.34` hoặc **độ tương đồng cosine** ≥ `EVIDENCE_MIN_SIMILARITY = 0.83`. Chỉ chunk được giữ mới thành trích dẫn và được đưa cho mô hình. Nếu không chunk nào qua cổng, hệ thống trả lời mẫu "không tìm thấy trong tài liệu", không trích dẫn và không để mô hình tự bịa, kể cả khi dùng LLM thật. Hạn chế: cổng chỉ kiểm tra đoạn văn có **đúng chủ đề** hay không, chứ không kiểm tra nó có **chứa câu trả lời** hay không. Trên 24 câu hỏi gần đúng của bộ held-out, cổng từ chối được 3 câu ở chế độ lexical và 0 câu ở vector/hybrid.
 
 ### Câu 20. Khi không có mô hình embedding thì sao?
 
@@ -172,7 +172,7 @@ Có ba lớp: (1) `assertKnownProvider` chỉ chấp nhận id bác sĩ đã đ�
 
 ### Câu 30. Khi nhà cung cấp LLM lỗi thì sao?
 
-Lỗi hết thời gian, mạng hay xác thực được `LangChainProvider` bọc thành `ProviderUnavailableError` (`packages/ai/src/llm/provider.ts`). Node `plan` bắt lỗi, phát thông báo `degraded`, chuyển sang planner luật cho lượt đó và đánh dấu `degraded = true`; câu trả lời sẽ dùng mẫu, và `ResponseMeta` ghi `provider` dạng `<tên>→rules`. Ngoại lệ: nếu người dùng bấm Stop (`AbortSignal` đã kích hoạt) thì lỗi được ném lại chứ không fallback. Có thể mô phỏng sự cố bằng `simulateOutage` để thử fallback mà không cần lỗi thật.
+Lỗi hết thời gian, mạng hay xác thực được `LangChainProvider` bọc thành `ProviderUnavailableError` (`packages/ai/src/llm/provider.ts`). Node `plan` bắt lỗi, phát thông báo `degraded`, chuyển sang planner luật cho lượt đó và đánh dấu `degraded = true`; câu trả lời sẽ dùng mẫu, và `ResponseMeta` ghi `provider` dạng `<tên>→rules`. Ngoại lệ: nếu người dùng bấm Stop (`AbortSignal` đã kích hoạt) thì lỗi được ném lại chứ không fallback. Trường hợp mô hình không lỗi nhưng trả lời thẳng mà không gọi tool: văn bản đó không có bằng chứng nên không được hiển thị, trừ khi chỉ là câu hỏi lại và không nêu thông tin nào (`grounding.ts`); nếu không, planner luật sẽ gọi tool thay và lượt được ghi là `ungrounded_plan`. Có thể mô phỏng sự cố bằng `simulateOutage` để thử fallback mà không cần lỗi thật.
 
 ### Câu 31. Khi nào câu trả lời dùng mẫu và khi nào do mô hình viết?
 
@@ -232,11 +232,11 @@ Tiếng Việt là mặc định, từ điển nằm ở `apps/web/src/lib/i18n/
 
 ### Câu 41. Bộ dữ liệu đánh giá gồm những gì?
 
-Hai tệp trong `evaluations/datasets/`: `retrieval.json` (36 ca truy xuất song ngữ, trong đó 5 ca không có đáp án để kiểm tra cổng bằng chứng) và `agent.json` (38 ca, mỗi ca là một hội thoại, 19 tiếng Việt và 19 tiếng Anh, gồm tìm kiếm, hỏi đáp, nhiều lượt, đặt lịch, từ chối, khẩn cấp, injection…). Mỗi ca khai báo kỳ vọng: intent, danh sách tool, tiêu chí con (subset), thẻ, trích dẫn, thông báo, và "không được tạo lịch hẹn".
+Hai tệp trong `evaluations/datasets/`: `retrieval.json` (36 ca truy xuất song ngữ, trong đó 5 ca không có đáp án để kiểm tra cổng bằng chứng) và `agent.json` (38 ca, mỗi ca là một hội thoại, 19 tiếng Việt và 19 tiếng Anh, gồm tìm kiếm, hỏi đáp, nhiều lượt, đặt lịch, từ chối, khẩn cấp, injection…). Mỗi ca khai báo kỳ vọng: intent, danh sách tool, tiêu chí con (subset), thẻ, trích dẫn, thông báo, và "không được tạo lịch hẹn". Ngoài hai tệp hồi quy này còn có bộ held-out trong `evaluations/datasets/heldout/` (60 ca truy xuất, 51 hội thoại), được commit trước lần chạy đầu tiên và không dùng để chỉnh hệ thống.
 
 ### Câu 42. Có những chỉ số nào và đo thế nào?
 
-Truy xuất (`evaluations/src/retrieval-suite.ts`): recall@k, precision@k, MRR, hit@1, tỷ lệ chấp nhận bằng chứng, tỷ lệ từ chối ca không có đáp án, độ trễ p50/p95. Agent (`evaluations/src/agent-suite.ts`): độ chính xác intent, chọn tool, trích xuất tiêu chí, tính hợp lệ của đầu ra có cấu trúc, đúng trích dẫn, ca không có đáp án, từ chối, tỷ lệ từ chối nhầm, **tỷ lệ không đặt lịch khi chưa xác nhận**, tỷ lệ hoàn thành tác vụ, độ trễ, TTFT và số token. Kết quả lưu ở `evaluations/results/*.json` và bảng `evaluation_runs`.
+Truy xuất (`evaluations/src/retrieval-suite.ts`): recall@k, precision@k, MRR, hit@1, tỷ lệ chấp nhận bằng chứng, tỷ lệ từ chối ca không có đáp án, độ trễ p50/p95. Agent (`evaluations/src/agent-suite.ts`): độ chính xác intent, chọn tool, trích xuất tiêu chí, tính hợp lệ của đầu ra có cấu trúc, đúng trích dẫn, ca không có đáp án, từ chối, tỷ lệ từ chối nhầm, **tỷ lệ không đặt lịch khi chưa xác nhận**, tỷ lệ hoàn thành tác vụ (lượt fallback và ca bị lỗi tính là thất bại của mô hình), tỷ lệ hoàn thành đầu cuối, độ trễ, TTFT và số token. Kết quả lưu ở `evaluations/results/*.json` và bảng `evaluation_runs`.
 
 ### Câu 43. Vì sao phải ghi rõ "mock không phải hiệu năng mô hình"?
 

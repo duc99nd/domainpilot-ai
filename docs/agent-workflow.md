@@ -13,7 +13,7 @@ flowchart TD
   S(["START"]) --> guard
   guard -->|"presetAnswer set: emergency, medical advice, too long, empty"| respond
   guard -->|"allowed"| plan
-  plan -->|"no tool calls: greeting, out of scope, or LLM answered directly"| respond
+  plan -->|"no tool calls: greeting, out of scope, or a question back to the user"| respond
   plan -->|"tool calls pending"| execute_tools
   execute_tools -->|"repair: real LLM, invalid args, rounds below 2, budget left"| plan
   execute_tools -->|"otherwise"| check_evidence
@@ -24,7 +24,7 @@ flowchart TD
 | Node             | What it does                                                                                                                                                                                                                            |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `guard`          | Emits the `understanding` status. UI actions skip the text checks. Otherwise runs `guardInput` and detects the language. Emergency, medical-advice, too-long and empty verdicts set a preset answer (and a notice or suggestions card). |
-| `plan`           | Chooses tool calls. Uses the rule-based planner for the mock provider, UI actions, a degraded turn or a simulated outage; otherwise asks the LLM with `bindTools`.                                                                      |
+| `plan`           | Chooses tool calls. Uses the rule-based planner for the mock provider, UI actions, a degraded turn or a simulated outage; otherwise asks the LLM with `bindTools` and checks text that no tool backs.                                   |
 | `execute_tools`  | Runs each pending call through `executeTool` (Zod validation, then the implementation), emits `status` and `card` events, and writes the redacted audit row through `onToolResult`.                                                     |
 | `check_evidence` | Filters knowledge-base chunks with the evidence gate and emits a `citations` event ([RAG pipeline](rag-pipeline.md#evidence-gate)).                                                                                                     |
 | `respond`        | Emits `writing_answer`, then streams either a preset answer, a template, or an LLM-written grounded answer.                                                                                                                             |
@@ -39,7 +39,7 @@ flowchart TD
 | Input length        | `CHAT_MAX_INPUT_CHARS`, default 1000        | `guardInput`                                                                                       |
 | LLM call timeout    | `LLM_TIMEOUT_MS`, default 30000             | Per planning or generation call, combined with the request's abort signal                          |
 
-The repair edge is taken only when all of these hold: the provider is a real LLM, the turn is not degraded, the input was text (not a UI action), at least one tool failed with `INVALID_TOOL_INPUT`, `UNKNOWN_TOOL` or `UNKNOWN_PROVIDER_REFERENCE`, fewer than 2 planning rounds ran, and tool budget remains. The next planning prompt then includes the tool errors so the model can fix its arguments or ask a clarification question. The mock provider and UI actions never loop.
+The repair edge is taken only when all of these hold: the provider is a real LLM, the turn is not degraded and did not fall back to the rules, the input was text (not a UI action), at least one tool failed with `INVALID_TOOL_INPUT`, `UNKNOWN_TOOL` or `UNKNOWN_PROVIDER_REFERENCE`, fewer than 2 planning rounds ran, and tool budget remains. The next planning prompt then includes the tool errors so the model can fix its arguments or ask a clarification question. The mock provider and UI actions never loop.
 
 ## Two ways to plan
 
@@ -58,9 +58,22 @@ The mock provider is **not a language model**. `MockProvider.plan` and `stream` 
 
 ### Real LLM planning and fallback
 
-For a real provider, `plan` calls `provider.plan` with the planner system prompt (today's date in Asia/Ho_Chi_Minh, interface language, previous search criteria, last result ids, district slugs, and rules), the last turns of history, and the exposed tools. If the model returns no tool calls, its text becomes the preset answer.
+For a real provider, `plan` calls `provider.plan` with the planner system prompt (today's date in Asia/Ho_Chi_Minh, interface language, previous search criteria, last result ids, district slugs, and rules), the last turns of history, and the exposed tools.
+
+**Text without a tool call has no evidence behind it**, so it is never shown as an answer (`grounding.ts`). In order:
+
+1. A greeting gets the fixed greeting message.
+2. A clarification is shown if it is safe: short, only questions, and without numbers, clinic or provider names, or claim words ("free", "open", "booked", …) that the user did not use first.
+3. Otherwise the rule-based planner runs. If it finds a tool to call, the answer comes from that tool's data and the turn is recorded as `ungrounded_plan`.
+4. Otherwise the fixed scope message is shown.
+
+The question of an `askClarification` call is free model text too and passes the same check. The check is fail-closed: an unusual but harmless question may be replaced by a standard one.
 
 If planning throws (timeout, network, auth, unsupported tool calling) the graph emits a `degraded` notice, switches to the rule-based planner for this turn and sets `degraded = true`. A degraded turn is always answered with templates, and `ResponseMeta` reports `provider` as `<name>→rules` and `mock: true`. If the abort signal fired (the user pressed Stop), the error is re-thrown instead of falling back. A failure while streaming the answer also falls back: already-streamed text is kept and the template is appended.
+
+**Execution record.** `ResponseMeta.execution` states who planned the turn (`llm`, `rules`, `guard`, `action`), who wrote the answer (`llm`, `template`), why a live model was not used (`simulated_outage`, `planner_error`, `ungrounded_plan`, `answer_error` or `null`), and how many passages were retrieved and accepted. The evaluation uses it to avoid crediting a model for fallback work. An `ungrounded_plan` turn is not `degraded`: the provider works, but its reply was not usable.
+
+`ScriptedProvider` (`packages/ai/src/llm/scripted.ts`) is a test double with `isMock: false`. It drives all of these paths in `graph.test.ts` without a network call and cannot be selected through configuration.
 
 **Simulated outage.** The settings page can set `simulateOutage` (sent in the chat body, honoured only when `ALLOW_FAILURE_SIMULATION` is on, default true). On the first `plan` the graph emits the `degraded` notice and takes the rules path for every provider, including the mock. This exercises and tests the fallback without a real failure.
 
@@ -97,9 +110,9 @@ Tool-level protections:
 
 `respond` picks one of three paths:
 
-1. **Preset answer** (guard refusals, greeting, out of scope, or text the LLM returned instead of tool calls), streamed word by word through the same path as model text.
-2. **Template** (`composeTemplateAnswer`), used when the provider is mock, the turn is degraded, no tools ran, every result is from a transactional tool or failed, or a knowledge-base-only turn found no evidence. Knowledge questions in mock mode use `extractiveAnswer`: the best sentences of the top two passages with `[1]`, `[2]` markers.
-3. **Model-written** (`provider.stream`), only for a real LLM and only for grounded read tools such as search, details, comparison and knowledge questions. The prompt contains the question, a compact JSON of tool outputs (cut at 6000 characters) and the numbered passages. Output is capped at 120 words by the prompt and passes through `CitationFilter`.
+1. **Preset answer** (guard refusals, greeting, out of scope, or a clarification question that passed the grounding check), streamed word by word through the same path as model text.
+2. **Template** (`composeTemplateAnswer`), used when the provider is mock, the turn is degraded, no tools ran, every result is from a transactional tool or failed, or the knowledge base was searched and no passage was accepted. Knowledge questions in mock mode use `extractiveAnswer`: the best sentences of the top two passages with `[1]`, `[2]` markers.
+3. **Model-written** (`provider.stream`), only for a real LLM, and only if a read tool succeeded and any knowledge search has accepted evidence (`hasGroundingForAnswer`). The prompt contains the question, a compact JSON of tool outputs (cut at 6000 characters) and the numbered passages. Output is capped at 120 words by the prompt and passes through `CitationFilter`.
 
 Transactional tools are **always templated**, even with a real LLM: `prepareAppointment`, `prepareCancellation`, `getAppointments`, `getAvailableSlots` and `askClarification` (`TEMPLATED_TOOLS`). This keeps booking wording, expiry statements and "nothing is booked until you confirm" out of the model's hands.
 

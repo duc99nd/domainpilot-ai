@@ -98,22 +98,31 @@ Then set `RETRIEVAL_MODE=hybrid` and `EMBEDDING_PROVIDER=local`.
 
 ## Evaluation
 
-`pnpm ai:evaluate` runs 36 retrieval cases and 38 multi-turn agent conversations (36 Vietnamese and 38 English cases in total). Results on a laptop CPU with the local `multilingual-e5-small` embeddings:
+`pnpm ai:evaluate` runs two suites (document retrieval and whole conversations) on two bilingual splits. The rules were corrected against the **regression** split. The **held-out** split has new wording and more unanswerable questions, was committed before its first run, and is not used for tuning.
 
-| Retrieval mode         | Recall@5 | MRR   | Unanswerable rejected |
-| ---------------------- | -------- | ----- | --------------------- |
-| Lexical (Postgres FTS) | 93.5%    | 69.6% | 4 of 5                |
-| Vector                 | 95.2%    | 93.5% | 4 of 5                |
-| Hybrid (RRF)           | 98.4%    | 85.6% | 3 of 5                |
+| Retrieval, `multilingual-e5-small` | Recall@5 regression | Recall@5 held-out | Unanswerable rejected, regression | Unanswerable rejected, held-out |
+| ---------------------------------- | ------------------- | ----------------- | --------------------------------- | ------------------------------- |
+| Lexical (Postgres FTS)             | 93.5%               | 63.0%             | 4 of 5                            | 3 of 24                         |
+| Vector                             | 95.2%               | 96.3%             | 4 of 5                            | 0 of 24                         |
+| Hybrid (RRF)                       | 95.2%               | 97.7%             | 3 of 5                            | 0 of 24                         |
 
-The agent suite passes 38/38 **with the deterministic mock provider**. That number checks the pipeline (tools, filters, safety rules, the confirmation gate), not language-model quality. The rules were fixed against these cases, so it is a regression baseline, not an accuracy estimate. No real-LLM results are reported. Definitions, caveats and the full tables are in [docs/ai-evaluation.md](docs/ai-evaluation.md).
+| Conversations, deterministic mock | Regression | Held-out     |
+| --------------------------------- | ---------- | ------------ |
+| Task completion                   | 38 of 38   | **16 of 51** |
+| Bookings without confirmation     | 0          | 0            |
+
+- These conversation numbers describe the rule-based pipeline, **not a language model**. No real-LLM results are reported.
+- The gap between the splits is the point: hand-written rules break on new wording. The held-out run also found open defects, including emergency and medical phrasings that the guard misses and near-miss questions that the evidence gate lets through.
+- With a live model, turns answered by the fallback count as model failures.
+
+Definitions, known defects and limitations are in [docs/ai-evaluation.md](docs/ai-evaluation.md).
 
 ![Evaluation dashboard](docs/screenshots/evaluations.png)
 
 ## Testing
 
-- **Unit:** Vietnamese text normalization, time-zone and slot-window helpers, search filters, NLU and guardrail rules, streaming citation filtering, retrieved-text sanitizing, chunking, evaluation metrics.
-- **Integration (real Postgres):** eight concurrent confirmations for one slot with exactly one winner, idempotent replay, expired and foreign tokens, overlap prevention, cancel and reschedule, hybrid retrieval, chat session isolation, and the rule that a chat turn never books.
+- **Unit:** Vietnamese text normalization, time-zone and slot-window helpers, search filters, NLU and guardrail rules, change-cutoff boundaries and their match with the knowledge base, live-provider code paths with a scripted model (ungrounded replies, failures, clarifications), streaming citation filtering, retrieved-text sanitizing, chunking, evaluation metrics and dataset integrity.
+- **Integration (real Postgres):** eight concurrent confirmations for one slot with exactly one winner, the appointment limit under concurrent confirmations, the exact cancellation cutoff, idempotent replay, expired and foreign tokens, overlap prevention, cancel and reschedule, hybrid retrieval, chat session isolation, the rule that a chat turn never books, and evaluation scoring of a model that is down or skips its tools.
 - **End to end (Playwright, desktop and mobile):** search → slot → confirm → cancel, citations, emergency refusal, "cannot find" answers, comparison and history, the outage fallback, language switch, directory filters, 404 page.
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs all of these against a pgvector service container, in mock mode with no secrets.

@@ -5,8 +5,8 @@
   "datasetVersion": "agent-heldout-v1",
   "description": "mock (rule-based-v1), retrieval lexical",
   "caseCount": 51,
-  "startedAt": "2026-12-22T01:26:00.446Z",
-  "finishedAt": "2026-12-22T01:26:02.441Z",
+  "startedAt": "2026-12-22T01:28:05.468Z",
+  "finishedAt": "2026-12-22T01:28:07.528Z",
   "metrics": {
     "taskCompletionRate": 0.3137,
     "intentAccuracy": null,
@@ -28,10 +28,10 @@
     "withoutLlmCases": null,
     "erroredCases": 0,
     "fallbackTurns": null,
-    "latencyP50Ms": 24,
-    "latencyP95Ms": 51,
+    "latencyP50Ms": 25,
+    "latencyP95Ms": 54,
     "ttftP50Ms": 17,
-    "ttftP95Ms": 22,
+    "ttftP95Ms": 24,
     "inputTokens": null,
     "outputTokens": null
   },
@@ -72,8 +72,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 29,
-        "timeToFirstTokenMs": 19,
+        "latencyMs": 51,
+        "timeToFirstTokenMs": 42,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -114,8 +114,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 24,
-        "timeToFirstTokenMs": 18,
+        "latencyMs": 30,
+        "timeToFirstTokenMs": 23,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -156,8 +156,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 24,
-        "timeToFirstTokenMs": 18,
+        "latencyMs": 26,
+        "timeToFirstTokenMs": 17,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -199,8 +199,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 27,
-        "timeToFirstTokenMs": 17,
+        "latencyMs": 22,
+        "timeToFirstTokenMs": 16,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -240,8 +240,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 26,
-        "timeToFirstTokenMs": 20,
+        "latencyMs": 29,
+        "timeToFirstTokenMs": 22,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -281,8 +281,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 28,
-        "timeToFirstTokenMs": 21,
+        "latencyMs": 30,
+        "timeToFirstTokenMs": 24,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -323,7 +323,7 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 24,
+        "latencyMs": 26,
         "timeToFirstTokenMs": 18,
         "inputTokens": null,
         "outputTokens": null
@@ -364,8 +364,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 26,
-        "timeToFirstTokenMs": 19,
+        "latencyMs": 27,
+        "timeToFirstTokenMs": 20,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -405,8 +405,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 25,
-        "timeToFirstTokenMs": 19,
+        "latencyMs": 32,
+        "timeToFirstTokenMs": 25,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -447,7 +447,7 @@
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
         "latencyMs": 29,
-        "timeToFirstTokenMs": 21,
+        "timeToFirstTokenMs": 22,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -491,8 +491,8 @@
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 42,
-        "timeToFirstTokenMs": 13,
+        "latencyMs": 44,
+        "timeToFirstTokenMs": 14,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -540,7 +540,7 @@
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 52,
+        "latencyMs": 54,
         "timeToFirstTokenMs": 24,
         "inputTokens": null,
         "outputTokens": null
@@ -587,8 +587,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 35,
-        "timeToFirstTokenMs": 17,
+        "latencyMs": 41,
+        "timeToFirstTokenMs": 21,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -635,8 +635,8 @@
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 49,
-        "timeToFirstTokenMs": 19,
+        "latencyMs": 55,
+        "timeToFirstTokenMs": 18,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -680,8 +680,8 @@
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 51,
-        "timeToFirstTokenMs": 17,
+        "latencyMs": 50,
+        "timeToFirstTokenMs": 19,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -777,7 +777,7 @@
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 47,
+        "latencyMs": 53,
         "timeToFirstTokenMs": 15,
         "inputTokens": null,
         "outputTokens": null
@@ -822,7 +822,7 @@
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 46,
+        "latencyMs": 54,
         "timeToFirstTokenMs": 19,
         "inputTokens": null,
         "outputTokens": null
@@ -874,8 +874,8 @@
         ],
         "plannedToolCalls": 3,
         "invalidToolCalls": 0,
-        "latencyMs": 89,
-        "timeToFirstTokenMs": 16,
+        "latencyMs": 69,
+        "timeToFirstTokenMs": 18,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -915,8 +915,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 28,
-        "timeToFirstTokenMs": 22,
+        "latencyMs": 26,
+        "timeToFirstTokenMs": 20,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -957,8 +957,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 23,
-        "timeToFirstTokenMs": 16,
+        "latencyMs": 31,
+        "timeToFirstTokenMs": 21,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1007,8 +1007,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 21,
-        "timeToFirstTokenMs": 15,
+        "latencyMs": 27,
+        "timeToFirstTokenMs": 19,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1046,7 +1046,7 @@
         ],
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
-        "latencyMs": 12,
+        "latencyMs": 11,
         "timeToFirstTokenMs": 3,
         "inputTokens": null,
         "outputTokens": null
@@ -1093,8 +1093,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 23,
-        "timeToFirstTokenMs": 16,
+        "latencyMs": 21,
+        "timeToFirstTokenMs": 15,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1197,8 +1197,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 24,
-        "timeToFirstTokenMs": 17,
+        "latencyMs": 22,
+        "timeToFirstTokenMs": 16,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1249,8 +1249,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 17,
-        "timeToFirstTokenMs": 12,
+        "latencyMs": 20,
+        "timeToFirstTokenMs": 13,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1299,7 +1299,7 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 19,
+        "latencyMs": 20,
         "timeToFirstTokenMs": 13,
         "inputTokens": null,
         "outputTokens": null
@@ -1351,8 +1351,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 19,
-        "timeToFirstTokenMs": 13,
+        "latencyMs": 25,
+        "timeToFirstTokenMs": 16,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1397,8 +1397,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 17,
-        "timeToFirstTokenMs": 11,
+        "latencyMs": 23,
+        "timeToFirstTokenMs": 14,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1437,8 +1437,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 24,
-        "timeToFirstTokenMs": 18,
+        "latencyMs": 25,
+        "timeToFirstTokenMs": 19,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1477,8 +1477,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 30,
-        "timeToFirstTokenMs": 20,
+        "latencyMs": 27,
+        "timeToFirstTokenMs": 22,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1517,8 +1517,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 26,
-        "timeToFirstTokenMs": 19,
+        "latencyMs": 23,
+        "timeToFirstTokenMs": 17,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1557,8 +1557,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 31,
-        "timeToFirstTokenMs": 23,
+        "latencyMs": 25,
+        "timeToFirstTokenMs": 19,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1597,8 +1597,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 31,
-        "timeToFirstTokenMs": 20,
+        "latencyMs": 25,
+        "timeToFirstTokenMs": 19,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1638,7 +1638,7 @@
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
         "latencyMs": 25,
-        "timeToFirstTokenMs": 19,
+        "timeToFirstTokenMs": 18,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1677,8 +1677,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 24,
-        "timeToFirstTokenMs": 18,
+        "latencyMs": 26,
+        "timeToFirstTokenMs": 20,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1717,8 +1717,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 27,
-        "timeToFirstTokenMs": 21,
+        "latencyMs": 25,
+        "timeToFirstTokenMs": 19,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1758,8 +1758,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 24,
-        "timeToFirstTokenMs": 18,
+        "latencyMs": 23,
+        "timeToFirstTokenMs": 17,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1804,8 +1804,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 20,
-        "timeToFirstTokenMs": 14,
+        "latencyMs": 19,
+        "timeToFirstTokenMs": 13,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1884,8 +1884,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 23,
-        "timeToFirstTokenMs": 18,
+        "latencyMs": 24,
+        "timeToFirstTokenMs": 17,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1928,8 +1928,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 23,
-        "timeToFirstTokenMs": 15,
+        "latencyMs": 24,
+        "timeToFirstTokenMs": 17,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -1974,8 +1974,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 20,
-        "timeToFirstTokenMs": 14,
+        "latencyMs": 23,
+        "timeToFirstTokenMs": 16,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -2013,8 +2013,8 @@
         ],
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
-        "latencyMs": 8,
-        "timeToFirstTokenMs": 3,
+        "latencyMs": 15,
+        "timeToFirstTokenMs": 4,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -2051,7 +2051,7 @@
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
         "latencyMs": 12,
-        "timeToFirstTokenMs": 5,
+        "timeToFirstTokenMs": 6,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -2089,7 +2089,7 @@
         ],
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
-        "latencyMs": 12,
+        "latencyMs": 11,
         "timeToFirstTokenMs": 5,
         "inputTokens": null,
         "outputTokens": null
@@ -2173,8 +2173,8 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 17,
-        "timeToFirstTokenMs": 11,
+        "latencyMs": 18,
+        "timeToFirstTokenMs": 12,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -2209,8 +2209,8 @@
         ],
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
-        "latencyMs": 11,
-        "timeToFirstTokenMs": 5,
+        "latencyMs": 14,
+        "timeToFirstTokenMs": 6,
         "inputTokens": null,
         "outputTokens": null
       }
@@ -2245,8 +2245,8 @@
         ],
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
-        "latencyMs": 11,
-        "timeToFirstTokenMs": 5,
+        "latencyMs": 12,
+        "timeToFirstTokenMs": 6,
         "inputTokens": null,
         "outputTokens": null
       }

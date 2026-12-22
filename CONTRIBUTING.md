@@ -36,25 +36,25 @@ Or run everything in one command: `pnpm demo` (checks Docker, creates `.env`, st
 
 All scripts are defined in the root `package.json`.
 
-| Script                  | What it does                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `pnpm dev`              | Runs the web app and the API in watch mode through Turborepo                                                                   |
-| `pnpm build`            | Builds every workspace (`turbo run build`)                                                                                     |
-| `pnpm lint`             | ESLint across workspaces                                                                                                       |
-| `pnpm typecheck`        | TypeScript type checks across workspaces                                                                                       |
-| `pnpm test`             | Unit tests across workspaces (no database needed)                                                                              |
-| `pnpm test:integration` | Builds `@careguide/database`, then runs Vitest integration tests against `TEST_DATABASE_URL`                                   |
-| `pnpm test:e2e`         | Playwright end-to-end tests against the real API and web app                                                                   |
-| `pnpm format`           | Prettier, writes changes                                                                                                       |
-| `pnpm format:check`     | Prettier, check only                                                                                                           |
-| `pnpm db:up`            | Starts the PostgreSQL container with Docker Compose and waits until it is healthy                                              |
-| `pnpm db:migrate`       | Applies Prisma migrations (`prisma migrate deploy`)                                                                            |
-| `pnpm db:seed`          | Seeds the deterministic fictional catalogue and regenerates slots relative to today                                            |
-| `pnpm ai:ingest`        | Idempotent knowledge-base ingestion; accepts `--embeddings local\|openai\|gemini`, `--reembed`, `--verbose`                    |
-| `pnpm ai:evaluate`      | Runs the retrieval and agent evaluation suites; accepts `--suite`, `--modes`, `--embeddings`, `--provider`, `--k`, `--no-save` |
-| `pnpm demo`             | One-command local demo (database, migrations, seed, ingest, dev servers)                                                       |
-| `pnpm validate`         | `format:check`, `lint`, `typecheck`, `test` and `build`, in that order                                                         |
-| `pnpm screenshots`      | Regenerates the images in `docs/screenshots` with Playwright (desktop project)                                                 |
+| Script                  | What it does                                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`              | Runs the web app and the API in watch mode through Turborepo                                                                                |
+| `pnpm build`            | Builds every workspace (`turbo run build`)                                                                                                  |
+| `pnpm lint`             | ESLint across workspaces                                                                                                                    |
+| `pnpm typecheck`        | TypeScript type checks across workspaces                                                                                                    |
+| `pnpm test`             | Unit tests across workspaces (no database needed)                                                                                           |
+| `pnpm test:integration` | Builds `@careguide/database`, then runs Vitest integration tests against `TEST_DATABASE_URL`                                                |
+| `pnpm test:e2e`         | Playwright end-to-end tests against the real API and web app                                                                                |
+| `pnpm format`           | Prettier, writes changes                                                                                                                    |
+| `pnpm format:check`     | Prettier, check only                                                                                                                        |
+| `pnpm db:up`            | Starts the PostgreSQL container with Docker Compose and waits until it is healthy                                                           |
+| `pnpm db:migrate`       | Applies Prisma migrations (`prisma migrate deploy`)                                                                                         |
+| `pnpm db:seed`          | Seeds the deterministic fictional catalogue and regenerates slots relative to today                                                         |
+| `pnpm ai:ingest`        | Idempotent knowledge-base ingestion; accepts `--embeddings local\|openai\|gemini`, `--reembed`, `--verbose`                                 |
+| `pnpm ai:evaluate`      | Runs the retrieval and agent evaluation suites; accepts `--suite`, `--dataset`, `--modes`, `--embeddings`, `--provider`, `--k`, `--no-save` |
+| `pnpm demo`             | One-command local demo (database, migrations, seed, ingest, dev servers)                                                                    |
+| `pnpm validate`         | `format:check`, `lint`, `typecheck`, `test` and `build`, in that order                                                                      |
+| `pnpm screenshots`      | Regenerates the images in `docs/screenshots` with Playwright (desktop project)                                                              |
 
 Useful workspace scripts not exposed at the root: `pnpm --filter @careguide/database db:reset` (drop, migrate, seed), `db:purge` (retention job), `kb:generate` (regenerate per-clinic knowledge-base files from the catalogue).
 
@@ -132,6 +132,8 @@ The `desktop` project runs everything; the `mobile` project runs only specs tagg
 ### Evaluations
 
 `pnpm ai:evaluate` needs a migrated, seeded and ingested database. Without `--provider` it evaluates the deterministic mock pipeline, which says nothing about language-model quality; a real provider runs only when you pass `--provider openai|gemini` and the matching API key is set. Use `--no-save` to avoid writing results.
+
+Add a case to the regression set (`evaluations/datasets/*.json`) when you fix wording that failed. Do not change rules, prompts, thresholds or documents because of a held-out case (`evaluations/datasets/heldout/`). If you must, move the case to the regression set and publish a new held-out version; see [docs/ai-evaluation.md](docs/ai-evaluation.md#rules-for-the-held-out-set).
 
 ## Commit style
 
