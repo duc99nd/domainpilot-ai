@@ -19,7 +19,8 @@ import { ProviderAvatar } from '@/components/cards/provider-avatar';
 import { BookingPanel } from '@/components/pages/booking-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ApiError, serverApi } from '@/lib/api';
+import { ApiError } from '@/lib/api';
+import { serverApi } from '@/lib/server-api';
 import { formatVnd } from '@/lib/format';
 import { getDictionary } from '@/lib/i18n/server';
 

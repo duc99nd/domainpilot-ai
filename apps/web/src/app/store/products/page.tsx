@@ -4,7 +4,7 @@ import { PRODUCT_CATEGORIES, type ProductList } from '@careguide/shared';
 import { ProductCard } from '@/components/cards/store-cards';
 import { PageHeader } from '@/components/pages/page-header';
 import { Button } from '@/components/ui/button';
-import { serverApi } from '@/lib/api';
+import { serverApi } from '@/lib/server-api';
 import { getDictionary } from '@/lib/i18n/server';
 
 export async function generateMetadata(): Promise<Metadata> {

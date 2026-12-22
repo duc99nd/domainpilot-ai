@@ -1,14 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { History, MessageSquarePlus, Trash2 } from 'lucide-react';
-import type { DomainId } from '@careguide/shared';
+import type { AiMode, DomainId } from '@careguide/shared';
+import { ModeSwitcher } from '@/components/ai/mode-switcher';
 import { DOMAIN_ICONS } from '@/components/layout/domain-icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAi } from '@/lib/ai-client';
 import { api } from '@/lib/api';
 import type { CareMessage } from '@/lib/chat-types';
 import { assistantHref } from '@/lib/domain';
@@ -45,6 +47,15 @@ function toUiMessages(stored: StoredMessage[]): CareMessage[] {
   })) as CareMessage[];
 }
 
+interface ActiveConversation {
+  id: string;
+  messages: CareMessage[];
+  /** Mode of a stored conversation; null for a new one, which takes the current mode. */
+  aiMode: AiMode | null;
+}
+
+const blank = (): ActiveConversation => ({ id: crypto.randomUUID(), messages: [], aiMode: null });
+
 /** One workspace per domain: nothing in its state survives a switch to the other one. */
 export function AssistantWorkspace() {
   const domain = useDomain();
@@ -59,7 +70,7 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
   const params = useSearchParams();
   const requested = params.get('c');
   const [conversations, setConversations] = useState<ConversationSummary[] | null>(null);
-  const [active, setActive] = useState<{ id: string; messages: CareMessage[] } | null>(null);
+  const [active, setActive] = useState<ActiveConversation | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const refresh = useCallback(() => {
@@ -73,18 +84,20 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
   useEffect(() => {
     let cancelled = false;
     if (!requested) {
-      setActive({ id: crypto.randomUUID(), messages: [] });
+      setActive(blank());
       return;
     }
     if (active?.id === requested) return;
-    api<{ domain: DomainId; messages: StoredMessage[] }>(`/conversations/${requested}`)
+    api<{ domain: DomainId; aiMode: AiMode; messages: StoredMessage[] }>(
+      `/conversations/${requested}`,
+    )
       .then((c) => {
         if (cancelled) return;
         // The stored domain wins: older links name none, and a URL may name the wrong one.
         if (c.domain !== domain) router.replace(assistantHref(c.domain, requested));
-        else setActive({ id: requested, messages: toUiMessages(c.messages) });
+        else setActive({ id: requested, messages: toUiMessages(c.messages), aiMode: c.aiMode });
       })
-      .catch(() => !cancelled && setActive({ id: crypto.randomUUID(), messages: [] }));
+      .catch(() => !cancelled && setActive(blank()));
     return () => {
       cancelled = true;
     };
@@ -95,9 +108,19 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
     setHistoryOpen(false);
     if (id === null) {
       router.push(assistantHref(domain));
-      setActive({ id: crypto.randomUUID(), messages: [] });
+      setActive(blank());
     } else router.push(assistantHref(domain, id));
   };
+
+  // Another payer or model: nothing of the current conversation goes with it.
+  const { context } = useAi();
+  const seen = useRef(context);
+  useEffect(() => {
+    if (seen.current === context) return;
+    seen.current = context;
+    open(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to a change of the mode
+  }, [context]);
 
   const remove = async (id: string) => {
     await api(`/conversations/${id}`, { method: 'DELETE' }).catch(() => undefined);
@@ -168,6 +191,7 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
             {t.domains[domain].name}
           </Badge>
           <span className="flex-1" />
+          <ModeSwitcher />
           <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
             <SheetTrigger asChild>
               <Button size="sm" variant="outline" className="lg:hidden">
@@ -193,6 +217,8 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
             domain={domain}
             conversationId={active.id}
             initialMessages={active.messages}
+            storedMode={active.aiMode}
+            onNewChat={() => open(null)}
             onTurnFinished={refresh}
           />
         ) : (

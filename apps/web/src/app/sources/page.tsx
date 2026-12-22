@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { DocumentsTable, type KnowledgeDocument } from '@/components/pages/documents-table';
 import { PageHeader } from '@/components/pages/page-header';
 import { RetrievalPanel } from '@/components/pages/retrieval-panel';
-import { serverApi } from '@/lib/api';
+import { serverApi } from '@/lib/server-api';
 import { pageDomain } from '@/lib/domain-server';
 import { getDictionary } from '@/lib/i18n/server';
 

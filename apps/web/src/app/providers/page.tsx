@@ -5,7 +5,7 @@ import { ProviderCard } from '@/components/cards/provider-card';
 import { DirectoryFilters, type FilterOptions } from '@/components/pages/directory-filters';
 import { PageHeader } from '@/components/pages/page-header';
 import { Button } from '@/components/ui/button';
-import { serverApi } from '@/lib/api';
+import { serverApi } from '@/lib/server-api';
 import { getDictionary } from '@/lib/i18n/server';
 
 const PAGE_SIZE = 12;

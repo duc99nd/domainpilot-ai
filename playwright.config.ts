@@ -12,6 +12,23 @@ const api = `http://127.0.0.1:${process.env['E2E_API_PORT'] ?? 4100}`;
 const webPort = process.env['E2E_WEB_PORT'] ?? '3100';
 const web = `http://127.0.0.1:${webPort}`;
 
+/** Stand-in for all AI services. Only e2e/ai-modes.spec.ts starts it; see fake-upstream.ts. */
+const upstream = `http://127.0.0.1:${process.env['E2E_UPSTREAM_PORT'] ?? 4998}`;
+const keyApiPort = process.env['E2E_KEY_API_PORT'] ?? '4101';
+/**
+ * Every AI mode is on, like on a hosted site, so the other tests also prove that the demo
+ * sends nothing. Keys and codes are made up, and NODE_ENV=test sends all requests to the
+ * stand-in.
+ */
+const modes = {
+  NODE_ENV: 'test',
+  // Never call a paid model from tests, whatever .env says.
+  LLM_PROVIDER: 'mock',
+  AI_TEST_UPSTREAM: upstream,
+  TRUSTED_PROXY_HOPS: '1',
+  AI_BYOK_ENABLED: 'true',
+};
+
 export default defineConfig({
   testDir: 'e2e',
   globalSetup: './e2e/global-setup.ts',
@@ -36,9 +53,25 @@ export default defineConfig({
   webServer: [
     {
       command: 'pnpm --filter @careguide/api start',
-      // Never call a paid model from tests, whatever .env says.
-      env: { LLM_PROVIDER: 'mock' },
+      env: {
+        ...modes,
+        AI_SPONSORED_ENABLED: 'true',
+        SPONSORED_PROVIDER: 'openrouter',
+        SPONSORED_MODEL: 'openai/gpt-6-luna',
+        SPONSORED_API_KEY: 'sk-fake-owner',
+        SPONSORED_MONTHLY_BUDGET_USD: '1',
+        TURNSTILE_SITE_KEY: 'fake-site-key',
+        TURNSTILE_SECRET_KEY: 'fake-secret-key',
+      },
       url: `${api}/api/health`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      // Like an installation that somebody runs for themselves: keys may be pasted.
+      command: 'pnpm --filter @careguide/api start',
+      env: { ...modes, API_PORT: keyApiPort, AI_BYOK_MANUAL_KEYS: 'true' },
+      url: `http://127.0.0.1:${keyApiPort}/api/health`,
       reuseExistingServer: false,
       timeout: 60_000,
     },

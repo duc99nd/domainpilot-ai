@@ -1,13 +1,18 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
 import { ArrowUp, LoaderCircle, Square } from 'lucide-react';
-import type { ChatAction, DomainId, StatusStep } from '@careguide/shared';
+import type { AiMode, ChatAction, DomainId, StatusStep } from '@careguide/shared';
 import { DOMAIN_ICONS } from '@/components/layout/domain-icons';
+import { useQuota } from '@/components/ai/mode-switcher';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { useAi } from '@/lib/ai-client';
+import { sessionFetch } from '@/lib/api';
+import { aiErrorCode, chatAi, modeProblem } from '@/lib/ai-mode';
 import type { CareMessage, ChatActions } from '@/lib/chat-types';
 import { assistantHref } from '@/lib/domain';
 import { useI18n } from '@/lib/i18n/client';
@@ -18,13 +23,25 @@ interface Props {
   domain: DomainId;
   conversationId: string;
   initialMessages: CareMessage[];
+  storedMode: AiMode | null;
+  onNewChat: () => void;
   onTurnFinished: () => void;
 }
 
 /** Distance from the end, in pixels, within which a reader still counts as following. */
 const FOLLOW_DISTANCE = 80;
 
-export function ChatThread({ domain, conversationId, initialMessages, onTurnFinished }: Props) {
+/** Characters that a model may get in one message. The server has the same limit. */
+const MAX_PAID_INPUT = 1000;
+
+export function ChatThread({
+  domain,
+  conversationId,
+  initialMessages,
+  storedMode,
+  onNewChat,
+  onTurnFinished,
+}: Props) {
   const { t, locale } = useI18n();
   const copy = t.domains[domain].assistant;
   const Icon = DOMAIN_ICONS[domain];
@@ -32,6 +49,12 @@ export function ChatThread({ domain, conversationId, initialMessages, onTurnFini
   const [step, setStep] = useState<StatusStep | null>(null);
   const localeRef = useRef(locale);
   localeRef.current = locale;
+  const ai = useAi();
+  const { mode, status: aiStatus } = ai;
+  /** Read when a request is made, so it always carries the mode on the screen. */
+  const aiRef = useRef({ mode, status: aiStatus });
+  aiRef.current = { mode, status: aiStatus };
+  const quota = useQuota(mode);
   const listRef = useRef<HTMLDivElement>(null);
   /** False while the reader has scrolled up: new content must not pull them down. */
   const following = useRef(true);
@@ -42,6 +65,7 @@ export function ChatThread({ domain, conversationId, initialMessages, onTurnFini
       new DefaultChatTransport<CareMessage>({
         api: '/api/chat',
         credentials: 'same-origin',
+        fetch: sessionFetch,
         prepareSendMessagesRequest: ({ id, messages }) => {
           const last = messages.at(-1);
           const action = last?.metadata?.action;
@@ -54,6 +78,8 @@ export function ChatThread({ domain, conversationId, initialMessages, onTurnFini
               conversationId: id,
               domain,
               locale: localeRef.current,
+              // A new id for each press of a button: a repeated message is another turn.
+              ai: chatAi(aiRef.current.mode, aiRef.current.status, crypto.randomUUID()),
               ...(action ? { action } : { text }),
               ...(readSimulateOutage() ? { simulateOutage: true } : {}),
             },
@@ -74,11 +100,27 @@ export function ChatThread({ domain, conversationId, initialMessages, onTurnFini
       onFinish: () => {
         setStep(null);
         onTurnFinished();
+        void ai.refresh();
       },
-      onError: () => setStep(null),
+      onError: () => {
+        setStep(null);
+        void ai.refresh();
+      },
     });
 
+  const problem = modeProblem(mode, aiStatus);
+  /** A conversation belongs to the mode that it was held in. */
+  const readOnly = storedMode !== null && storedMode !== mode;
+  const blocked = readOnly || problem !== null;
   const busy = status === 'submitted' || status === 'streaming';
+
+  // Another payer takes over: do not keep paying for an answer that nobody will read.
+  const { context } = ai;
+  const started = useRef(context);
+  useEffect(() => {
+    if (started.current !== context) void stop();
+    started.current = context;
+  }, [context, stop]);
 
   // Moves the message list only. `scrollIntoView` would also scroll the document and push
   // the demo notice out of view.
@@ -89,7 +131,7 @@ export function ChatThread({ domain, conversationId, initialMessages, onTurnFini
 
   const sendText = (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || blocked) return;
     clearError();
     following.current = true;
     if (messages.length === 0)
@@ -98,18 +140,27 @@ export function ChatThread({ domain, conversationId, initialMessages, onTurnFini
     setInput('');
   };
   const sendAction = (action: ChatAction, label: string) => {
-    if (busy) return;
+    if (busy || blocked) return;
     clearError();
     following.current = true;
     void sendMessage({ text: label, metadata: { action } });
   };
-  const actions: ChatActions = { domain, conversationId, sendText, sendAction, disabled: busy };
+  const actions: ChatActions = {
+    domain,
+    conversationId,
+    sendText,
+    sendAction,
+    disabled: busy || blocked,
+  };
 
-  const errorText = error
-    ? /429|Too Many|RATE_LIMITED/i.test(error.message)
-      ? t.assistant.rateLimited
-      : t.assistant.error
-    : null;
+  const code = error ? aiErrorCode(error.message) : null;
+  const errorText = code
+    ? t.ai.errors[code]
+    : error
+      ? /429|Too Many|RATE_LIMITED/i.test(error.message)
+        ? t.assistant.rateLimited
+        : t.assistant.error
+      : null;
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
 
   return (
@@ -159,7 +210,8 @@ export function ChatThread({ domain, conversationId, initialMessages, onTurnFini
               actions={actions}
               isLast={m.id === lastAssistant?.id && i === messages.length - 1}
               streaming={busy && i === messages.length - 1}
-              onRetry={busy ? undefined : () => void regenerate()}
+              onRetry={busy || blocked ? undefined : () => void regenerate()}
+              retryLabel={mode === 'demo' ? undefined : t.ai.regenerate[mode]}
             />
           ))}
           {busy && (
@@ -175,18 +227,64 @@ export function ChatThread({ domain, conversationId, initialMessages, onTurnFini
           {errorText && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
               data-testid="chat-error"
             >
               <span>{errorText}</span>
-              <Button size="sm" variant="outline" onClick={() => void regenerate()}>
-                {t.assistant.retry}
-              </Button>
+              {code === 'AI_CONVERSATION_MODE' ? (
+                <Button size="sm" variant="outline" onClick={onNewChat}>
+                  {t.ai.newChat}
+                </Button>
+              ) : (
+                !blocked && (
+                  <Button size="sm" variant="outline" onClick={() => void regenerate()}>
+                    {mode === 'demo' || (code && code !== 'PROVIDER_UNREACHABLE')
+                      ? t.assistant.retry
+                      : t.ai.regenerate[mode]}
+                  </Button>
+                )
+              )}
             </div>
           )}
         </div>
       </div>
       <div className="border-t bg-background/95 px-4 py-3">
+        {blocked && (
+          <div
+            role="status"
+            data-testid="ai-blocked"
+            className="mx-auto mb-3 grid max-w-3xl gap-2 rounded-lg border bg-muted p-3 text-sm"
+          >
+            <p>{readOnly ? t.ai.readOnly(t.ai.modes[storedMode].name) : t.ai.errors[problem!]}</p>
+            <div className="flex flex-wrap gap-2">
+              {readOnly && (
+                <Button size="sm" variant="outline" onClick={onNewChat}>
+                  {t.ai.newChat}
+                </Button>
+              )}
+              {!readOnly && (
+                <>
+                  <Button size="sm" variant="outline" onClick={() => ai.choose('demo')}>
+                    {t.ai.continueDemo}
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <Link
+                      href={
+                        mode === 'sponsored' && aiStatus?.byok.enabled
+                          ? '/settings#ai-byok'
+                          : '/settings#ai'
+                      }
+                    >
+                      {mode === 'sponsored' && aiStatus?.byok.enabled
+                        ? t.ai.useOwnKey
+                        : t.ai.settingsLink}
+                    </Link>
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
         <form
           className="mx-auto flex max-w-3xl items-end gap-2"
           onSubmit={(e) => {
@@ -209,7 +307,8 @@ export function ChatThread({ domain, conversationId, initialMessages, onTurnFini
               }
             }}
             placeholder={copy.placeholder}
-            maxLength={2000}
+            maxLength={mode === 'demo' ? 2000 : MAX_PAID_INPUT}
+            disabled={blocked}
             rows={1}
             className="max-h-40 min-h-11 resize-none"
           />
@@ -229,7 +328,7 @@ export function ChatThread({ domain, conversationId, initialMessages, onTurnFini
             <Button
               type="submit"
               size="icon"
-              disabled={!input.trim()}
+              disabled={blocked || !input.trim()}
               aria-label={t.assistant.send}
               data-testid="send-button"
               className="size-11"
@@ -238,8 +337,11 @@ export function ChatThread({ domain, conversationId, initialMessages, onTurnFini
             </Button>
           )}
         </form>
-        <p className="mx-auto mt-1 hidden max-w-3xl text-xs text-muted-foreground sm:block">
-          {t.assistant.inputHint}
+        <p className="mx-auto mt-1 flex max-w-3xl flex-wrap justify-between gap-x-4 text-xs text-muted-foreground">
+          <span className="hidden sm:inline">{t.assistant.inputHint}</span>
+          <span className="tabular-nums" data-testid="ai-line">
+            {[t.ai.modes[mode].name, t.ai.modes[mode].payer, ...quota].join(' · ')}
+          </span>
         </p>
       </div>
     </div>

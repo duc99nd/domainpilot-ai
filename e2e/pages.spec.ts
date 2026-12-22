@@ -56,3 +56,19 @@ test('evaluation dashboard states that mock runs are not model performance', asy
   await page.goto('/evaluations');
   await expect(page.getByTestId('eval-honesty')).toBeVisible();
 });
+
+test('a first visit gets one session, however many requests the page makes', async ({ page }) => {
+  const cookies = new Set<string>();
+  page.on('response', async (response) => {
+    const cookie = (await response.headersArray()).find(
+      (h) => h.name.toLowerCase() === 'set-cookie',
+    );
+    if (cookie?.value.startsWith('cg_session=')) cookies.add(cookie.value.split(';')[0]!);
+  });
+  await page.goto('/settings');
+  await expect(page.getByTestId('ai-card-demo')).toBeVisible();
+  await page.goto('/assistant');
+  await expect(page.getByTestId('chat-empty')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(cookies.size).toBe(1);
+});

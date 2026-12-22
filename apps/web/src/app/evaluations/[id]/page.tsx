@@ -11,7 +11,8 @@ import {
 } from '@/components/pages/eval-bits';
 import { PageHeader } from '@/components/pages/page-header';
 import { Badge } from '@/components/ui/badge';
-import { ApiError, serverApi } from '@/lib/api';
+import { ApiError } from '@/lib/api';
+import { serverApi } from '@/lib/server-api';
 import { formatDateTime } from '@/lib/format';
 import { getDictionary } from '@/lib/i18n/server';
 

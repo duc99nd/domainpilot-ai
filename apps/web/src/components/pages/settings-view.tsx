@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { DOMAIN_IDS } from '@careguide/shared';
+import { AiPanel } from '@/components/ai/ai-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -102,6 +103,8 @@ export function SettingsView() {
           ))}
         </div>
       </section>
+
+      <AiPanel />
 
       <section aria-labelledby="s-assistant" className={card} data-testid="assistant-info">
         <h2 id="s-assistant" className="text-lg font-semibold">

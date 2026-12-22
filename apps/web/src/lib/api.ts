@@ -9,7 +9,7 @@ export class ApiError extends Error {
   }
 }
 
-async function parse<T>(response: Response): Promise<T> {
+export async function parse<T>(response: Response): Promise<T> {
   if (response.ok) return (await response.json()) as T;
   let code = response.status === 429 ? 'RATE_LIMITED' : 'INTERNAL_ERROR';
   let message = response.statusText;
@@ -23,9 +23,33 @@ async function parse<T>(response: Response): Promise<T> {
   throw new ApiError(response.status, code, message);
 }
 
+let session: Promise<unknown> | null = null;
+
+/**
+ * `fetch` for our own API. The first reply sets the session cookie, so nothing else is sent
+ * before it: two first requests at once would each get a session of their own, and later
+ * messages would land in another one than the first.
+ */
+export async function sessionFetch(input: RequestInfo | URL, init?: RequestInit) {
+  if (session) {
+    await session;
+    return fetch(input, init);
+  }
+  const first = fetch(input, init);
+  session = first.then(
+    (response) => {
+      if (!response.ok) session = null;
+    },
+    () => {
+      session = null;
+    },
+  );
+  return first;
+}
+
 /** Browser-side call through the Next.js /api proxy (first-party session cookie). */
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api${path}`, {
+  const response = await sessionFetch(`/api${path}`, {
     ...init,
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json', ...init?.headers },
@@ -35,20 +59,13 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 /** The user declined a prepared action: its token stops working on the server too. */
 export async function dismissConfirmation(path: string, token: string): Promise<void> {
-  const response = await fetch(`/api${path}`, {
+  const response = await sessionFetch(`/api${path}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ token }),
   });
   if (!response.ok) await parse(response);
-}
-
-/** Server-side call for public, session-independent data (directory, knowledge, evaluations). */
-export async function serverApi<T>(path: string): Promise<T> {
-  const origin = process.env['API_ORIGIN'] ?? 'http://127.0.0.1:4000';
-  const response = await fetch(`${origin}/api${path}`, { cache: 'no-store' });
-  return parse<T>(response);
 }
 
 export function errorMessage(

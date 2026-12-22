@@ -37,9 +37,11 @@ interface Props {
   isLast: boolean;
   streaming: boolean;
   onRetry?: () => void;
+  /** Says what another answer costs, when it costs something. */
+  retryLabel?: string;
 }
 
-export function MessageView({ message, actions, isLast, streaming, onRetry }: Props) {
+export function MessageView({ message, actions, isLast, streaming, onRetry, retryLabel }: Props) {
   const { t } = useI18n();
   const text = message.parts
     .filter((p) => p.type === 'text')
@@ -142,7 +144,13 @@ export function MessageView({ message, actions, isLast, streaming, onRetry }: Pr
           </div>
         )}
         {!streaming && meta?.provider !== 'system' && (meta?.provider || text) && (
-          <MessageFooter text={text} message={message} isLast={isLast} onRetry={onRetry} />
+          <MessageFooter
+            text={text}
+            message={message}
+            isLast={isLast}
+            onRetry={onRetry}
+            retryLabel={retryLabel}
+          />
         )}
       </div>
     </div>
@@ -154,11 +162,13 @@ function MessageFooter({
   message,
   isLast,
   onRetry,
+  retryLabel,
 }: {
   text: string;
   message: CareMessage;
   isLast: boolean;
   onRetry?: () => void;
+  retryLabel?: string;
 }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
@@ -176,6 +186,24 @@ function MessageFooter({
             ` · ${t.assistant.meta.tools}: ${meta.toolCalls.join(', ')}`}
           {(meta.inputTokens != null || meta.outputTokens != null) &&
             ` · ${t.assistant.meta.tokens} ${meta.inputTokens ?? '?'}/${meta.outputTokens ?? '?'}`}
+        </span>
+      )}
+      {meta?.ai && meta.ai.mode !== 'demo' && (
+        <span data-testid="turn-cost">
+          {[
+            t.ai.turn.payer[meta.ai.payer],
+            t.ai.turn.calls(meta.ai.calls),
+            ...(meta.ai.calls > 0
+              ? [
+                  meta.ai.costUsd === null
+                    ? t.ai.turn.unknownCost
+                    : t.ai.turn.cost(meta.ai.costUsd),
+                  ...(meta.inputTokens == null && meta.outputTokens == null
+                    ? [t.ai.turn.unknownTokens]
+                    : []),
+                ]
+              : []),
+          ].join(' · ')}
         </span>
       )}
       <span className={cn('ml-auto flex gap-1')}>
@@ -197,14 +225,15 @@ function MessageFooter({
         )}
         {isLast && onRetry && (
           <Button
-            size="icon"
+            size={retryLabel ? 'sm' : 'icon'}
             variant="ghost"
-            className="size-7"
-            aria-label={t.assistant.retry}
+            className={retryLabel ? 'h-7 text-xs' : 'size-7'}
+            aria-label={retryLabel ?? t.assistant.retry}
             onClick={onRetry}
             data-testid="retry-button"
           >
             <RotateCcw />
+            {retryLabel}
           </Button>
         )}
       </span>

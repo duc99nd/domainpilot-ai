@@ -1,6 +1,8 @@
 import type { Locale } from '@careguide/shared';
+import { aiTexts } from './ai';
 
 const vi = {
+  ai: aiTexts.vi,
   meta: {
     title: 'DomainPilot AI — Trợ lý hỗ trợ theo từng lĩnh vực (demo)',
     description:
@@ -560,6 +562,7 @@ const vi = {
 export type Dictionary = typeof vi;
 
 const en: Dictionary = {
+  ai: aiTexts.en,
   meta: {
     title: 'DomainPilot AI — Support assistants by domain (demo)',
     description:
