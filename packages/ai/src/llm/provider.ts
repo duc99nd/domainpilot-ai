@@ -141,6 +141,9 @@ function usageOf(message: {
   const usage = message.usage_metadata;
   if (!usage) return { inputTokens: null, outputTokens: null };
   const input = usage.input_tokens ?? 0;
+  // The library turns a missing report into zeros.
+  if (input === 0 && !usage.output_tokens && !usage.total_tokens)
+    return { inputTokens: null, outputTokens: null };
   return {
     inputTokens: input,
     outputTokens: Math.max(usage.output_tokens ?? 0, (usage.total_tokens ?? 0) - input),

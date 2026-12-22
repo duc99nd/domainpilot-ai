@@ -225,6 +225,19 @@ describe.each(['responses', 'chat-completions'] as const)('gateway with %s', (pr
     });
   });
 
+  it('does not turn a missing usage report into zero tokens', async () => {
+    const without = async (original: Response) => {
+      const text = await original.text();
+      const usage = /"usage":\{(?:[^{}]|\{[^{}]*\})*\}/g;
+      return new Response(text.replace(usage, '"usage":null'), { headers: original.headers });
+    };
+    respondWith((streaming) => without(streaming ? reply.answer() : reply.plan()));
+    const provider = await gateway(protocol);
+    const missing = { inputTokens: null, outputTokens: null };
+    expect((await provider.plan(PLAN)).usage).toMatchObject(missing);
+    expect((await readAll(provider.stream(ANSWER))).usage).toMatchObject(missing);
+  });
+
   it('streams text and reports usage once', async () => {
     respondWith(reply.answer);
     const { text, usage } = await readAll((await gateway(protocol)).stream(ANSWER));
