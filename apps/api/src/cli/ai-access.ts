@@ -100,5 +100,5 @@ export async function run(argv: string[], print: (line: string) => void): Promis
 
 if (process.argv[1]?.endsWith('ai-access.js')) {
   loadRootEnv();
-  process.exitCode = await run(process.argv.slice(2), console.log);
+  process.exitCode = await run(process.argv.slice(2), console.info);
 }

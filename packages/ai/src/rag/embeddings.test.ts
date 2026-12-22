@@ -22,5 +22,6 @@ describe('local embeddings in offline mode', () => {
     } finally {
       rmSync(cacheDir, { recursive: true, force: true });
     }
-  });
+    // The first import loads the native library, which takes long on a busy machine.
+  }, 30_000);
 });

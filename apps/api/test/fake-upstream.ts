@@ -232,5 +232,5 @@ export async function startFakeUpstream(port = 0): Promise<FakeUpstream> {
 // `node --import tsx apps/api/test/fake-upstream.ts 4998` runs it on its own.
 if (process.argv[1]?.endsWith('fake-upstream.ts')) {
   const { url } = await startFakeUpstream(Number(process.argv[2] ?? 4998));
-  console.log(`Stand-in for the AI services: ${url}`);
+  console.info(`Stand-in for the AI services: ${url}`);
 }
