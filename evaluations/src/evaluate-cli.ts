@@ -1,68 +1,74 @@
 /**
  * pnpm ai:evaluate [--suite retrieval|agent|all] [--modes lexical,vector,hybrid]
- *                  [--embeddings local|openai|gemini] [--provider mock|openai|gemini]
+ *                  [--embeddings local|none] [--provider mock|gemini] [--retrieval hybrid]
  *                  [--dataset regression|heldout|all] [--k 5] [--no-save] [--min-pass 0.9]
  *
  * Runs the evaluation datasets against the local database and writes results
- * to evaluations/results/*.json and the evaluation_runs table. Real LLM runs
- * only happen when --provider names one AND its API key is set; otherwise the
- * suite is reported as "not run". Mock results describe the deterministic
- * pipeline, never language-model quality.
+ * to evaluations/results/*.json and the evaluation_runs table. Mock results
+ * describe the deterministic pipeline, never language-model quality.
  *
  * --dataset    regression (default), heldout, or both. Held-out cases must never be
  *              used to change the system; see docs/ai-evaluation.md
  * --no-save    print results only (no JSON files, no database rows), e.g. in CI
  * --min-pass   exit non-zero if a regression run's pass rate is below this
  *              fraction; held-out runs are reported but never gate
- * --retrieval  retrieval mode of the agent suite (default: RETRIEVAL_MODE)
+ * --retrieval  retrieval mode of the agent suite (default: RETRIEVAL_MODE; hybrid if live)
+ * --cases a,b  only these agent cases
+ * --smoke      only the five cases in SMOKE_CASES, one per behavior
  *
- * Options for a live provider (agent suite only):
- * --billing-confirmed   required: you checked what this API key can be charged
- * --model               model id (default: LLM_MODEL, then the provider default)
+ * Evaluations run in free-tier mode: OpenAI, remote embeddings and models that
+ * are not free of charge on Google's free tier are rejected. A live run
+ * (--provider gemini) sends real requests and takes these options:
+ * --billing-confirmed   required: you checked that the key's project has no billing
+ * --model               one of FREE_TIER_MODELS
  * --rpm 5               requests per minute, evenly spaced
- * --max-requests 60     hard cap on API requests of this process, retries included
+ * --max-requests 60     hard cap for the whole invocation: all datasets and retries
  * --max-output-tokens   per request (default: LLM_MAX_OUTPUT_TOKENS, then 800)
- * --cases a,b           only these case ids
  * --limit n             stop after n newly completed cases
  * --restart             archive the checkpoint and start over
  *
- * Every finished case is saved to evaluations/.checkpoints/. Running the same
- * command again continues with the missing cases.
+ * Every finished live case is saved to evaluations/.checkpoints/. Running the
+ * same command again continues with the missing cases.
  */
+import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ChatService,
   KnowledgeRetriever,
   createLlmProvider,
-  type LlmProviderName,
+  type EmbeddingProvider,
+  type LlmProvider,
 } from '@careguide/ai';
 import type { Database, Prisma } from '@careguide/database';
 import { BookingService, DirectoryService, ProviderSearchService } from '@careguide/domain';
-import { RetrievalModeSchema, type RetrievalMode } from '@careguide/shared';
-import { execFileSync } from 'node:child_process';
+import type { RetrievalMode } from '@careguide/shared';
 import {
   measureAgent,
   observeAgentCase,
   scoreAgentCase,
   type AgentObservation,
 } from './agent-suite.js';
-import { archiveCheckpoint, hashFiles, loadCheckpoint, saveCheckpoint } from './checkpoint.js';
+import { RESULTS_DIR, mockBaseline, mockMode } from './baseline.js';
 import {
-  DATASET_SPLITS,
-  loadAgentDataset,
-  loadRetrievalDataset,
-  type AgentCase,
-  type DatasetSplit,
-} from './datasets.js';
+  archiveCheckpoint,
+  hashFiles,
+  loadCheckpoint,
+  saveCheckpoint,
+  type RunConfig,
+} from './checkpoint.js';
+import { loadRetrievalDataset, type AgentCase, type DatasetSplit } from './datasets.js';
 import { QuotaGuard, installNetworkGuard } from './quota.js';
 import { runRetrievalSuite } from './retrieval-suite.js';
-import { db as createDb, embeddingProvider, env, flag } from './runtime.js';
+import { parseEvaluationOptions, selectAgentCases, type EvaluationOptions } from './run-options.js';
+import { db as createDb, embeddingProvider, env } from './runtime.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const CHECKPOINT_DIR = fileURLToPath(new URL('../.checkpoints/', import.meta.url));
-const RESULTS_DIR = fileURLToPath(new URL('../results/', import.meta.url));
+/** Tests point this elsewhere, so that a rehearsal never mixes with a real run. */
+const CHECKPOINT_DIR =
+  env('EVALUATION_CHECKPOINT_DIR') ?? fileURLToPath(new URL('../.checkpoints/', import.meta.url));
 
 interface RunRecord {
   suite: 'retrieval' | 'agent';
@@ -150,12 +156,6 @@ function printMetrics(
   }
 }
 
-function numberFlag(name: string, fallback: number): number {
-  const value = Number(flag(name) ?? fallback);
-  if (!Number.isFinite(value) || value <= 0) throw new Error(`--${name} must be a positive number`);
-  return value;
-}
-
 /** Everything that decides what the model sees and what the tools return. */
 const SYSTEM_SOURCES = [
   'packages/ai/src',
@@ -178,14 +178,22 @@ function sourceCommit(): string {
   }
 }
 
-async function evaluateRetrieval(db: Database, split: DatasetSplit, persist: boolean) {
+/** What all datasets of one invocation share: one request budget, one rate limit, one model. */
+interface Run {
+  options: EvaluationOptions;
+  db: Database;
+  embeddings: EmbeddingProvider | null;
+  provider: LlmProvider;
+  /** Set only for a live run; the same object as `provider`. */
+  guard: QuotaGuard | null;
+}
+
+async function evaluateRetrieval({ db, embeddings, options }: Run, split: DatasetSplit) {
   const dataset = loadRetrievalDataset(split);
-  const k = Number(flag('k') ?? env('RETRIEVAL_TOP_K', '5'));
-  const embeddings = await embeddingProvider(flag('embeddings'));
+  const { k, persist } = options;
   const retriever = new KnowledgeRetriever(db, embeddings, { topK: k, minVectorSimilarity: 0 });
-  const requested = (flag('modes') ?? (embeddings ? 'lexical,vector,hybrid' : 'lexical'))
-    .split(',')
-    .map((m) => RetrievalModeSchema.parse(m.trim())) as RetrievalMode[];
+  const requested: RetrievalMode[] =
+    options.modes ?? (embeddings ? ['lexical', 'vector', 'hybrid'] : ['lexical']);
 
   for (const mode of requested) {
     if (retriever.effectiveMode(mode) !== mode) {
@@ -219,62 +227,18 @@ async function evaluateRetrieval(db: Database, split: DatasetSplit, persist: boo
   }
 }
 
-const API_HOSTS: Record<string, string> = {
-  gemini: 'generativelanguage.googleapis.com',
-  openai: 'api.openai.com',
-};
+type AgentSelection = ReturnType<typeof selectAgentCases>[number];
 
-async function evaluateAgent(db: Database, split: DatasetSplit, persist: boolean) {
-  const dataset = loadAgentDataset(split);
-  const providerName = (flag('provider') ?? 'mock') as LlmProviderName;
-  const live = providerName !== 'mock';
-  const key = providerName === 'openai' ? env('OPENAI_API_KEY') : env('GOOGLE_API_KEY');
-  if (live && !key) {
-    console.info(
-      `\nagent:${providerName} — not run (no API key configured; no results are reported)`,
-    );
-    return;
-  }
-  if (live && flag('billing-confirmed') === undefined) {
-    console.info(
-      `\nagent:${providerName} — not run. A live run sends real API requests. Check the billing ` +
-        'status of the project that owns the key, then add --billing-confirmed.',
-    );
-    return;
-  }
+/** Settings that are the same for every agent evaluation. */
+const TOP_K = 5;
+const MAX_TOOL_CALLS = 6;
+const MAX_INPUT_CHARS = 1000;
+const MAX_RETRIES = 2;
 
-  const timeoutMs = Number(env('LLM_TIMEOUT_MS', '30000'));
-  const maxOutputTokens = numberFlag(
-    'max-output-tokens',
-    Number(env('LLM_MAX_OUTPUT_TOKENS', '800')),
-  );
-  const inner = await createLlmProvider({
-    provider: providerName,
-    model: flag('model') ?? env('LLM_MODEL'),
-    timeoutMs,
-    // The quota guard owns retries, so that every request is counted and spaced.
-    maxRetries: 0,
-    maxOutputTokens,
-    openaiApiKey: env('OPENAI_API_KEY'),
-    googleApiKey: env('GOOGLE_API_KEY'),
-  });
-  const guard = live
-    ? new QuotaGuard(inner, {
-        requestsPerMinute: numberFlag('rpm', 5),
-        maxRequests: numberFlag('max-requests', 60),
-        requestTimeoutMs: timeoutMs,
-        maxRetries: 2,
-      })
-    : null;
-  const provider = guard ?? inner;
-  const embeddings = await embeddingProvider(flag('embeddings'));
-  const retriever = new KnowledgeRetriever(db, embeddings, { topK: 5, minVectorSimilarity: 0 });
-  // Load the local model now: its library checks for updates online, which a live run blocks.
-  if (live) await embeddings?.embedQuery('warm up');
-  const wanted = RetrievalModeSchema.parse(flag('retrieval') ?? env('RETRIEVAL_MODE', 'lexical'));
-  const retrievalMode = retriever.effectiveMode(wanted);
-  if (retrievalMode !== wanted)
-    throw new Error(`Retrieval mode "${wanted}" needs embeddings; pass --embeddings local`);
+async function evaluateAgent(run: Run, { split, dataset, selected }: AgentSelection) {
+  const { db, embeddings, guard, options, provider } = run;
+  const { retrievalMode } = options;
+  const retriever = new KnowledgeRetriever(db, embeddings, { topK: TOP_K, minVectorSimilarity: 0 });
   const chat = new ChatService(
     db,
     {
@@ -285,28 +249,36 @@ async function evaluateAgent(db: Database, split: DatasetSplit, persist: boolean
     },
     provider,
     {
-      maxToolCalls: 6,
-      maxInputChars: 1000,
+      maxToolCalls: MAX_TOOL_CALLS,
+      maxInputChars: MAX_INPUT_CHARS,
       // With a guard, the timeout applies per request; waiting for the rate limit is not a failure.
-      llmTimeoutMs: guard ? 3_600_000 : timeoutMs,
+      llmTimeoutMs: guard ? 3_600_000 : options.requestTimeoutMs,
       retrievalMode,
-      topK: 5,
+      topK: TOP_K,
     },
   );
 
-  const config = {
+  const config: RunConfig = {
     provider: provider.name,
     model: provider.model,
+    // Not set by this project, so the provider decides.
+    thinkingLevel: guard ? 'provider default' : null,
     retrievalMode,
-    embeddings: embeddings ? (flag('embeddings') ?? env('EMBEDDING_PROVIDER', 'none')!) : 'none',
-    maxOutputTokens,
+    embeddings: options.embeddings,
+    embeddingModel: embeddings?.model ?? null,
+    topK: TOP_K,
+    maxToolCalls: MAX_TOOL_CALLS,
+    maxInputChars: MAX_INPUT_CHARS,
+    maxOutputTokens: options.maxOutputTokens,
+    requestTimeoutMs: options.requestTimeoutMs,
+    maxRetries: guard ? MAX_RETRIES : null,
     datasetVersion: dataset.version,
   };
   const startedAt = new Date();
-  const run = guard
-    ? await observeLive(db, chat, guard, dataset.cases, split, config)
-    : await observeAll(db, chat, dataset.cases);
-  const observed = new Map(run.observations.map((o) => [o.id, o]));
+  const observedRun = guard
+    ? await observeLive(run, guard, chat, { split, dataset, selected }, config)
+    : await observeAll(db, chat, selected);
+  const observed = new Map(observedRun.observations.map((o) => [o.id, o]));
   const cases = dataset.cases.filter((c) => observed.has(c.id));
   const results = cases.map((c) => scoreAgentCase(c, observed.get(c.id)!));
   for (const result of results)
@@ -320,9 +292,17 @@ async function evaluateAgent(db: Database, split: DatasetSplit, persist: boolean
   }
 
   const { metrics, samples } = measureAgent(results, cases);
-  const baseMode = provider.isMock ? 'mock' : `${provider.name}:${provider.model}`;
-  // The mock result in lexical mode is the offline baseline that CI checks.
-  const mode = provider.isMock && retrievalMode !== 'lexical' ? `mock-${retrievalMode}` : baseMode;
+  const mode = guard
+    ? `${provider.name}:${provider.model}:${retrievalMode}`
+    : mockMode(retrievalMode);
+  const baseline = guard
+    ? mockBaseline(
+        split,
+        retrievalMode,
+        dataset.version,
+        cases.map((c) => c.id),
+      )
+    : null;
   const incomplete = cases.length < dataset.cases.length;
   const file = await save(
     db,
@@ -336,23 +316,29 @@ async function evaluateAgent(db: Database, split: DatasetSplit, persist: boolean
       metrics,
       samples,
       cases: results,
-      config: { ...config, ...run.provenance },
-      startedAt: run.startedAt ?? startedAt,
-      finishedAt: run.finishedAt ?? new Date(),
+      config: { ...config, ...observedRun.provenance, ...(guard ? { baseline } : {}) },
+      startedAt: observedRun.startedAt ?? startedAt,
+      finishedAt: observedRun.finishedAt ?? new Date(),
       ...(incomplete ? { incompleteOf: dataset.cases.length } : {}),
     },
-    persist,
+    options.persist,
   );
-  const label = provider.isMock
-    ? ' — deterministic mock pipeline, NOT language-model performance'
-    : incomplete
-      ? ' — PARTIAL RUN, not a result for the whole dataset'
-      : '';
+  const label =
+    (provider.isMock ? ' — deterministic mock pipeline, NOT language-model performance' : '') +
+    (incomplete ? ' — PARTIAL RUN, not a result for the whole dataset' : '');
   printMetrics(
     `agent:${mode} [${dataset.version}]${label} — ${cases.length} of ${dataset.cases.length} cases → ${file}`,
     metrics,
     samples,
   );
+  if (guard)
+    console.info(
+      baseline
+        ? `Mock pipeline on the same ${baseline.total} cases (${baseline.mode}): ` +
+            `${baseline.passed} of ${baseline.total} passed`
+        : `No saved mock result to compare with. Create one with: pnpm ai:evaluate --suite agent ` +
+            `--dataset ${split} --retrieval ${retrievalMode} --embeddings ${options.embeddings}`,
+    );
 }
 
 interface ObservedRun {
@@ -388,46 +374,37 @@ const REQUESTS_PER_TURN = 3;
  * off by the quota is not saved, because the model did not get to finish it.
  */
 async function observeLive(
-  db: Database,
-  chat: ChatService,
+  { db, options, embeddings }: Run,
   guard: QuotaGuard,
-  cases: AgentCase[],
-  split: DatasetSplit,
-  config: Record<string, string | number | null>,
+  chat: ChatService,
+  { split, dataset, selected }: AgentSelection,
+  settings: RunConfig,
 ): Promise<ObservedRun> {
-  const systemHash = hashFiles(ROOT, SYSTEM_SOURCES);
-  const casesHash = createHash('sha256').update(JSON.stringify(cases)).digest('hex').slice(0, 16);
-  const fingerprint = createHash('sha256')
-    .update(JSON.stringify({ systemHash, casesHash, config }))
-    .digest('hex')
-    .slice(0, 16);
-  const file = `${CHECKPOINT_DIR}agent-${split}-${`${guard.name}-${guard.model}`.replace(/[^\w.-]+/g, '_')}.json`;
-  if (flag('restart') !== undefined) {
+  const cases = dataset.cases;
+  const config: RunConfig = {
+    ...settings,
+    systemHash: hashFiles(ROOT, SYSTEM_SOURCES),
+    datasetHash: shortHash(cases),
+    knowledgeIndexHash: await knowledgeIndexHash(db, embeddings?.model ?? null),
+  };
+  const name = `agent-${split}-${guard.name}-${guard.model}-${options.retrievalMode}`;
+  const file = join(CHECKPOINT_DIR, `${name.replace(/[^\w.-]+/g, '_')}.json`);
+  if (options.live?.restart) {
     const archived = archiveCheckpoint(file);
     if (archived) console.info(`Archived the previous checkpoint as ${archived}`);
   }
-  const commit = sourceCommit();
-  const checkpoint = loadCheckpoint(file, fingerprint, {
-    ...config,
-    sourceCommit: commit,
-    systemHash,
-  });
-
+  const checkpoint = loadCheckpoint(file, config, sourceCommit());
   if (checkpoint.observations.some((o) => o.requests.some((q) => q.outcome === 'ok')))
     guard.markSetupVerified();
 
-  const only = flag('cases')?.split(',');
-  const unknown = only?.filter((id) => !cases.some((c) => c.id === id)) ?? [];
-  if (unknown.length > 0) throw new Error(`Unknown case ids: ${unknown.join(', ')}`);
-  const limit = flag('limit') === undefined ? Infinity : numberFlag('limit', 1);
   const done = new Set(checkpoint.observations.map((o) => o.id));
-  const pending = cases.filter((c) => !done.has(c.id) && (!only || only.includes(c.id)));
+  const pending = selected.filter((c) => !done.has(c.id));
   console.info(
-    `\n${guard.name}:${guard.model} — ${done.size} cases saved, ${Math.min(pending.length, limit)} to run, ` +
-      `at most ${guard.remainingRequests} requests`,
+    `\n${guard.name}:${guard.model} [${dataset.version}] — ${done.size} cases saved, ${Math.min(pending.length, options.limit)} to run, ` +
+      `at most ${guard.remainingRequests} more requests in this invocation`,
   );
 
-  const network = installNetworkGuard([API_HOSTS[guard.name] ?? '']);
+  const sentBefore = guard.totalRequests;
   const session = {
     startedAt: new Date().toISOString(),
     finishedAt: new Date().toISOString(),
@@ -438,13 +415,13 @@ async function observeLive(
   checkpoint.sessions.push(session);
   const update = () => {
     session.finishedAt = new Date().toISOString();
-    session.apiRequests = guard.totalRequests;
+    session.apiRequests = guard.totalRequests - sentBefore;
     session.stopped = guard.stopped;
     saveCheckpoint(file, checkpoint);
   };
   try {
     for (const c of pending) {
-      if (session.completedCases >= limit) break;
+      if (session.completedCases >= options.limit) break;
       const needed = c.turns.filter((t) => 'text' in t).length * REQUESTS_PER_TURN;
       if (guard.remainingRequests < needed) {
         guard.stopped ??= 'request_budget';
@@ -464,39 +441,29 @@ async function observeLive(
       const result = scoreAgentCase(c, observation);
       console.info(
         `  ${result.passed ? '✓' : '✗'} ${c.id} [${result.details.attribution}] ` +
-          `${observation.requests.length} requests, ${guard.totalRequests} in this session`,
+          `${observation.requests.length} requests, ${guard.totalRequests} in this invocation`,
       );
     }
   } finally {
-    network.restore();
     update();
   }
 
   const remaining = cases.length - checkpoint.observations.length;
-  const fetched = Object.entries(network.counts).map(([host, n]) => `${host}: ${n}`);
-  console.info(
-    `Requests: ${guard.totalRequests} counted by the quota guard; seen on the network: ${fetched.join(', ') || 'none'}`,
-  );
-  const blocked = Object.entries(network.blocked).map(([host, n]) => `${host}: ${n}`);
-  if (blocked.length > 0) console.info(`Blocked requests to other hosts: ${blocked.join(', ')}`);
-  if (guard.stopped)
-    console.info(
-      `Stopped early: ${guard.stopped}${guard.stopDetail ? ` — ${guard.stopDetail}` : ''}`,
-    );
   const total = checkpoint.sessions.reduce((sum, x) => sum + x.apiRequests, 0);
-  console.info(`Requests in all sessions of this run: ${total}`);
+  console.info(`Requests for this dataset in all sessions: ${total}`);
   if (remaining > 0)
-    console.info(`${remaining} cases remain. Run the same command again to continue.`);
+    console.info(
+      `${remaining} of ${cases.length} cases remain. Run the command again to continue.`,
+    );
 
   return {
     observations: checkpoint.observations,
     provenance: {
-      sourceCommit: checkpoint.config['sourceCommit'],
-      systemHash,
-      fingerprint,
+      ...config,
+      sourceCommit: checkpoint.sourceCommit,
+      fingerprint: checkpoint.fingerprint,
       sessions: checkpoint.sessions,
       totalApiRequests: total,
-      thinkingLevel: 'provider default',
     },
     startedAt: new Date(checkpoint.sessions[0]!.startedAt),
     finishedAt: new Date(checkpoint.sessions.at(-1)!.finishedAt),
@@ -515,33 +482,114 @@ async function removeEvaluationUsers(db: Database, userIds: string[]) {
   ]);
 }
 
-async function main() {
-  const suite = flag('suite') ?? 'all';
-  const dataset = flag('dataset') ?? 'regression';
-  if (dataset !== 'all' && !(DATASET_SPLITS as readonly string[]).includes(dataset))
-    throw new Error(`Unknown --dataset "${dataset}"; use regression, heldout or all`);
-  const persist = !process.argv.includes('--no-save');
+const shortHash = (value: unknown) =>
+  createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
+
+/** The indexed text and vectors: another chunk size or model gives other search results. */
+async function knowledgeIndexHash(db: Database, embeddingModel: string | null) {
+  const chunks = await db.documentChunk.findMany({
+    select: { id: true, contentHash: true },
+    orderBy: { id: 'asc' },
+  });
+  const vectors = embeddingModel
+    ? await db.chunkEmbedding.findMany({
+        where: { model: embeddingModel },
+        select: { chunkId: true, contentHash: true },
+        orderBy: { chunkId: 'asc' },
+      })
+    : [];
+  return shortHash({ chunks, vectors });
+}
+
+const LIVE_HOST = 'generativelanguage.googleapis.com';
+const MODEL_HUB_HOST = 'huggingface.co';
+
+const listCounts = (counts: Record<string, number>) =>
+  Object.entries(counts)
+    .map(([host, n]) => `${host}: ${n}`)
+    .join(', ') || 'none';
+
+/** Create the model behind one quota guard, which every dataset of this invocation shares. */
+async function createProvider({ live, ...options }: EvaluationOptions) {
+  const inner = await createLlmProvider({
+    provider: live?.provider ?? 'mock',
+    model: live?.model,
+    timeoutMs: options.requestTimeoutMs,
+    // The quota guard owns retries, so that every request is counted and spaced.
+    maxRetries: 0,
+    maxOutputTokens: options.maxOutputTokens,
+    googleApiKey: live ? env('GOOGLE_API_KEY') : undefined,
+  });
+  const guard = live
+    ? new QuotaGuard(inner, {
+        requestsPerMinute: live.requestsPerMinute,
+        maxRequests: live.maxRequests,
+        requestTimeoutMs: options.requestTimeoutMs,
+        maxRetries: MAX_RETRIES,
+      })
+    : null;
+  return { provider: guard ?? inner, guard };
+}
+
+async function evaluate(
+  options: EvaluationOptions,
+  network: ReturnType<typeof installNetworkGuard>,
+) {
+  const agentRuns = options.suites.includes('agent') ? selectAgentCases(options) : [];
+  const { provider, guard } = await createProvider(options);
+  const embeddings = await embeddingProvider(options.embeddings, guard !== null);
+  // Fail before the first request if the local model cannot be loaded.
+  if (guard) await embeddings?.embedQuery('warm up');
+
   const db = createDb();
   try {
-    for (const split of DATASET_SPLITS) {
-      if (dataset !== 'all' && dataset !== split) continue;
-      if (suite === 'retrieval' || suite === 'all') await evaluateRetrieval(db, split, persist);
-      if (suite === 'agent' || suite === 'all') await evaluateAgent(db, split, persist);
+    const run: Run = { options, db, embeddings, provider, guard };
+    for (const split of options.splits) {
+      const agentRun = agentRuns.find((r) => r.split === split);
+      if (guard?.stopped) {
+        console.info(`\nThe ${split} dataset was not started.`);
+        continue;
+      }
+      if (options.suites.includes('retrieval')) await evaluateRetrieval(run, split);
+      if (agentRun) await evaluateAgent(run, agentRun);
     }
   } finally {
     await db.$disconnect();
+    if (guard) {
+      console.info(
+        `\nRequests in this invocation: ${guard.totalRequests} counted by the quota guard; ` +
+          `seen on the network: ${listCounts(network.counts)}`,
+      );
+      if (guard.stopped)
+        console.info(
+          `Stopped early: ${guard.stopped}${guard.stopDetail ? ` — ${guard.stopDetail}` : ''}`,
+        );
+    }
+    if (Object.keys(network.blocked).length > 0)
+      console.info(`Blocked requests to other hosts: ${listCounts(network.blocked)}`);
   }
-  const minPass = flag('min-pass');
-  if (minPass !== undefined) {
-    const threshold = Number(minPass);
-    const failing = passRates.filter((p) => p.rate < threshold);
+}
+
+async function main() {
+  const options = parseEvaluationOptions(process.argv.slice(2), process.env);
+  // Before any model library is loaded: some keep their own reference to `fetch`.
+  const network = installNetworkGuard([options.live ? LIVE_HOST : MODEL_HUB_HOST]);
+  try {
+    await evaluate(options, network);
+  } finally {
+    network.restore();
+  }
+  const { minPass } = options;
+  if (minPass !== null) {
+    const failing = passRates.filter((p) => p.rate < minPass);
     for (const p of failing)
-      console.error(`✗ ${p.name} pass rate ${(p.rate * 100).toFixed(1)}% < ${threshold * 100}%`);
+      console.error(`✗ ${p.name} pass rate ${(p.rate * 100).toFixed(1)}% < ${minPass * 100}%`);
     if (failing.length > 0) process.exitCode = 1;
   }
 }
 
 main().catch((error: unknown) => {
-  console.error(error);
+  // An invocation that is not allowed is a message for the user, not a crash.
+  console.error(error instanceof Error && !error.cause ? error.message : error);
   process.exit(1);
 });

@@ -11,6 +11,9 @@ import { dirname, join } from 'node:path';
 import type { AgentObservation } from './agent-suite.js';
 import type { StopReason } from './quota.js';
 
+/** Raise when recorded observations change shape or meaning, so that old ones are not reused. */
+const OBSERVATION_FORMAT = 1;
+
 /** One process that worked on a run. */
 export interface RunSession {
   startedAt: string;
@@ -21,10 +24,22 @@ export interface RunSession {
   stopped: StopReason | null;
 }
 
+/** Every setting that can change what the model sees, how it answers or what is recorded. */
+export type RunConfig = Record<string, string | number | null>;
+
+export function fingerprint(config: RunConfig): string {
+  const entries = Object.entries({ ...config, observationFormat: OBSERVATION_FORMAT }).sort(
+    ([a], [b]) => (a < b ? -1 : 1),
+  );
+  return createHash('sha256').update(JSON.stringify(entries)).digest('hex').slice(0, 16);
+}
+
 export interface Checkpoint {
   /** Identifies the system, the dataset and the settings the model was tested with. */
   fingerprint: string;
-  config: Record<string, string | number | null>;
+  config: RunConfig;
+  /** Commit at the start of the run, for information; the config holds the source hash. */
+  sourceCommit: string;
   sessions: RunSession[];
   /** Raw observations, not scores: a scoring fix needs no new model calls. */
   observations: AgentObservation[];
@@ -59,18 +74,21 @@ export function hashFiles(root: string, paths: readonly string[], skip = /genera
   return hash.digest('hex').slice(0, 16);
 }
 
-export function loadCheckpoint(
-  file: string,
-  fingerprint: string,
-  config: Checkpoint['config'],
-): Checkpoint {
-  if (!existsSync(file)) return { fingerprint, config, sessions: [], observations: [] };
+export function loadCheckpoint(file: string, config: RunConfig, sourceCommit: string): Checkpoint {
+  const expected = fingerprint(config);
+  if (!existsSync(file))
+    return { fingerprint: expected, config, sourceCommit, sessions: [], observations: [] };
   const saved = JSON.parse(readFileSync(file, 'utf8')) as Checkpoint;
-  if (saved.fingerprint !== fingerprint)
+  if (saved.fingerprint !== expected) {
+    const names = [...new Set([...Object.keys(saved.config), ...Object.keys(config)])];
+    const changed = names
+      .filter((name) => saved.config[name] !== config[name])
+      .map((name) => `${name}: ${saved.config[name] ?? '-'} → ${config[name] ?? '-'}`);
     throw new Error(
-      `${file} belongs to a different version of the system or other settings, so its cases ` +
-        'cannot be mixed with new ones. Pass --restart to archive it and start over.',
+      `${file} belongs to a run with other settings, so its cases cannot be mixed with new ones ` +
+        `(${changed.join(', ') || 'format'}). Pass --restart to archive it and start over.`,
     );
+  }
   return saved;
 }
 

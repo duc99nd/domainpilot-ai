@@ -22,15 +22,44 @@ const observation: AgentObservation = {
 };
 
 describe('checkpoints', () => {
-  it('returns finished cases to a run with the same fingerprint only', () => {
+  const CONFIG = {
+    model: 'm',
+    embeddingModel: 'Xenova/multilingual-e5-small',
+    requestTimeoutMs: 30_000,
+    knowledgeIndexHash: 'k1',
+  };
+
+  it('returns finished cases to a run with the same settings', () => {
     const file = join(dir, 'nested', 'run.json');
-    const fresh = loadCheckpoint(file, 'v1', { model: 'm' });
+    const fresh = loadCheckpoint(file, CONFIG, 'abc');
     expect(fresh.observations).toEqual([]);
     fresh.observations.push(observation);
     saveCheckpoint(file, fresh);
-    expect(loadCheckpoint(file, 'v1', {}).observations).toEqual([observation]);
-    expect(() => loadCheckpoint(file, 'v2', {})).toThrow('--restart');
+    const reordered = Object.fromEntries(Object.entries(CONFIG).reverse());
+    // Another commit with the same sources, such as a documentation change, is compatible.
+    const resumed = loadCheckpoint(file, reordered, 'def');
+    expect(resumed.observations).toEqual([observation]);
+    expect(resumed.sourceCommit).toBe('abc');
     expect(readdirSync(join(dir, 'nested'))).toEqual(['run.json']);
+  });
+
+  it.each([
+    ['embeddingModel', 'Xenova/other-model'],
+    ['requestTimeoutMs', 60_000],
+    ['knowledgeIndexHash', 'k2'],
+    ['model', 'other'],
+  ])('refuses to mix cases after a change of %s, and names the change', (name, value) => {
+    const file = join(dir, 'run.json');
+    saveCheckpoint(file, loadCheckpoint(file, CONFIG, 'abc'));
+    const load = () => loadCheckpoint(file, { ...CONFIG, [name]: value }, 'abc');
+    expect(load).toThrow('--restart');
+    expect(load).toThrow(`${name}: ${CONFIG[name as keyof typeof CONFIG]} → ${value}`);
+  });
+
+  it('refuses a checkpoint written before a setting was recorded', () => {
+    const file = join(dir, 'run.json');
+    saveCheckpoint(file, loadCheckpoint(file, { model: 'm' }, 'abc'));
+    expect(() => loadCheckpoint(file, CONFIG, 'abc')).toThrow('requestTimeoutMs: - → 30000');
   });
 
   it('archives instead of deleting', () => {

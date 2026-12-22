@@ -70,3 +70,15 @@ export const loadRetrievalDataset = (split: DatasetSplit = 'regression') =>
 
 export const loadAgentDataset = (split: DatasetSplit = 'regression') =>
   load(split, 'agent.json', AgentCaseSchema);
+
+/**
+ * One regression case per behavior that a first live run must show, named
+ * explicitly: the first cases of the dataset are all provider searches.
+ */
+export const SMOKE_CASES = [
+  'a-search-vi-01', // Vietnamese provider search
+  'a-kb-en-01', // English knowledge question with a citation
+  'a-refine-vi-01', // multi-turn: the second message refines the first
+  'a-book-vi-01', // appointment prepared, never booked without confirmation
+  'a-unans-vi-01', // question the documents cannot answer
+] as const;

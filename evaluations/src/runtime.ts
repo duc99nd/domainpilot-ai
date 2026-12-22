@@ -17,19 +17,13 @@ export function db() {
   return createPrismaClient();
 }
 
-export async function embeddingProvider(override?: string) {
-  const provider = (override ?? env('EMBEDDING_PROVIDER', 'none')) as EmbeddingProviderName;
+/** `offline`: use the local model only from its cache, without contacting the model hub. */
+export async function embeddingProvider(provider: EmbeddingProviderName, offline = false) {
   return createEmbeddingProvider({
     provider,
+    offline,
     model: env('EMBEDDING_MODEL'),
     openaiApiKey: env('OPENAI_API_KEY'),
     googleApiKey: env('GOOGLE_API_KEY'),
   });
-}
-
-export function flag(name: string): string | undefined {
-  const index = process.argv.indexOf(`--${name}`);
-  if (index === -1) return undefined;
-  const next = process.argv[index + 1];
-  return next && !next.startsWith('--') ? next : 'true';
 }
