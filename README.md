@@ -188,7 +188,7 @@ The two domains have separate datasets, and their numbers must not be combined. 
 | ------------------------------------ | -------------- | ------------- |
 | Healthcare, regression               | 38/38          | 35/38         |
 | Healthcare, held-out                 | **19/51**      | Unmeasured    |
-| Store, regression                    | 32/32          | 31/32         |
+| Store, regression                    | 32/32          | 32/32         |
 
 The rules were corrected against the regression cases, so those scores show that known cases still work, not how well new questions are answered. The held-out row is the better guide, and it is low.
 

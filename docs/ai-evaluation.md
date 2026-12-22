@@ -130,14 +130,15 @@ The held-out set is **no longer an independent test of the safety rules**. This 
 
 [store-agent-v1.0](../evaluations/datasets/store/agent.json) has 32 conversations (17 English, 15 Vietnamese) with expected tools, filters, products, sources, abstention and side effects. It is a regression set: there is no held-out set for the store. Never add its numbers to the healthcare ones.
 
-| Run                                     | Passed    | Fallbacks                |
-| --------------------------------------- | --------- | ------------------------ |
-| First run after the labels were written | 30/32     | none possible (no model) |
-| Lexical, after two fixes                | 32/32     | none possible (no model) |
-| Hybrid (`multilingual-e5-small`)        | **31/32** | none possible (no model) |
+| Run                                         | Passed    | Fallbacks                |
+| ------------------------------------------- | --------- | ------------------------ |
+| First run after the labels were written     | 30/32     | none possible (no model) |
+| Lexical, after two fixes                    | 32/32     | none possible (no model) |
+| Hybrid (`multilingual-e5-small`), first run | **31/32** | none possible (no model) |
+| Lexical and hybrid, final documents         | 32/32     | none possible (no model) |
 
 - The first run failed `s-boundary-vi-01`, where a question about cancelling an appointment was answered from the return policy, and `s-boundary-vi-02`, where a request for a doctor searched the store documents. Both were fixed in the system; the labels did not change.
-- With hybrid search, `s-boundary-vi-01` still fails: the embedding score of a related passage is above the evidence threshold. The threshold was not tuned to this case.
+- The first hybrid run failed `s-boundary-vi-01` again: the embedding score of a related passage was above the evidence threshold. It passes since the return steps were reworded for another reason. The threshold is unchanged, so similar questions can still get an off-topic answer.
 - No return was created without a confirmation in the 4 conversations that check it.
 - **No language model has been measured on this dataset.** The live path is tested with a scripted model only.
 
