@@ -28,10 +28,13 @@ export async function run(argv: string[], print: (line: string) => void): Promis
   const [command, argument] = positionals;
   const scope = argument ?? 'all';
   const days = Number(values.days);
+  // Only these matter here. Anything else that is wrong must not keep the owner from a stop.
   const config = loadConfig({
-    ...process.env,
-    // Only the database and the limits matter here; the secret of the site is not needed.
-    SESSION_SECRET: process.env['SESSION_SECRET'] || 'not-used-by-this-command',
+    DATABASE_URL: process.env['DATABASE_URL'],
+    AI_SPONSORED_TURNS: process.env['AI_SPONSORED_TURNS'] || undefined,
+    AI_SPONSORED_MINUTES: process.env['AI_SPONSORED_MINUTES'] || undefined,
+    SPONSORED_MONTHLY_BUDGET_USD: process.env['SPONSORED_MONTHLY_BUDGET_USD'] || undefined,
+    SESSION_SECRET: 'not-used-by-this-command',
   });
   const db = createPrismaClient(config.DATABASE_URL);
   const ledger = new AiLedger(db, accessLimits(config));
@@ -81,9 +84,12 @@ export async function run(argv: string[], print: (line: string) => void): Promis
         else await ledger.resume(scope);
         print(command === 'stop' ? `Stopped: ${scope}` : `Resumed: ${scope}`);
         return 0;
-      case 'report':
-        print(JSON.stringify(await ledger.report(), null, 2));
+      case 'report': {
+        const { ownerBudgetUsd, ...report } = await ledger.report();
+        const budget = ownerBudgetUsd || 'not known here; see the settings of the site';
+        print(JSON.stringify({ ...report, ownerBudgetUsd: budget }, null, 2));
         return 0;
+      }
     }
     print(USAGE);
     return 2;
