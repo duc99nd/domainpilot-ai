@@ -3,6 +3,9 @@ import type { Database, Prisma } from '@careguide/database';
 import {
   BOOKING_POLICY,
   PatientNameSchema,
+  earliestBookableStart,
+  earliestChangeableStart,
+  isChangeWindowOpen,
   type AppointmentView,
   type ConfirmActionResult,
   type ConfirmationSummary,
@@ -265,7 +268,7 @@ export class BookingService {
     patientName: string,
     now: Date,
   ): Promise<string> {
-    const earliest = new Date(now.getTime() + BOOKING_POLICY.bookingLeadMinutes * 60_000);
+    const earliest = earliestBookableStart(now);
     // Conditional update: succeeds for exactly one transaction per slot.
     const taken = await tx.appointmentSlot.updateMany({
       where: { id: payload.slotId, status: 'AVAILABLE', startsAt: { gte: earliest } },
@@ -301,9 +304,13 @@ export class BookingService {
     payload: CancelPayload,
     now: Date,
   ): Promise<string> {
-    const cutoff = new Date(now.getTime() + BOOKING_POLICY.changeCutoffMinutes * 60_000);
     const updated = await tx.appointment.updateMany({
-      where: { id: payload.appointmentId, userId, status: 'CONFIRMED', startsAt: { gt: cutoff } },
+      where: {
+        id: payload.appointmentId,
+        userId,
+        status: 'CONFIRMED',
+        startsAt: { gte: earliestChangeableStart(now) },
+      },
       data: { status: 'CANCELLED', cancelledAt: now },
     });
     if (updated.count === 0) await this.explainUnchangeable(tx, userId, payload.appointmentId, now);
@@ -324,12 +331,16 @@ export class BookingService {
     idempotencyKey: string,
     now: Date,
   ): Promise<string> {
-    const cutoff = new Date(now.getTime() + BOOKING_POLICY.changeCutoffMinutes * 60_000);
-    const earliest = new Date(now.getTime() + BOOKING_POLICY.bookingLeadMinutes * 60_000);
+    const earliest = earliestBookableStart(now);
     // 1. Retire the old appointment first so the overlap constraint does not
     //    see two confirmed appointments for this user.
     const retired = await tx.appointment.updateMany({
-      where: { id: payload.appointmentId, userId, status: 'CONFIRMED', startsAt: { gt: cutoff } },
+      where: {
+        id: payload.appointmentId,
+        userId,
+        status: 'CONFIRMED',
+        startsAt: { gte: earliestChangeableStart(now) },
+      },
       data: { status: 'RESCHEDULED' },
     });
     if (retired.count === 0) await this.explainUnchangeable(tx, userId, payload.appointmentId, now);
@@ -411,8 +422,7 @@ export class BookingService {
   }
 
   private assertSlotBookable(slot: { status: string; startsAt: Date }, now: Date): void {
-    const earliest = now.getTime() + BOOKING_POLICY.bookingLeadMinutes * 60_000;
-    if (slot.startsAt.getTime() < earliest)
+    if (slot.startsAt < earliestBookableStart(now))
       throw new DomainError('SLOT_TOO_SOON', 'This slot is no longer bookable');
     if (slot.status !== 'AVAILABLE')
       throw new DomainError('SLOT_UNAVAILABLE', 'This slot is not available');
@@ -421,11 +431,11 @@ export class BookingService {
   private assertChangeable(appointment: { status: string; startsAt: Date }, now: Date): void {
     if (appointment.status !== 'CONFIRMED')
       throw new DomainError('APPOINTMENT_NOT_ACTIVE', 'This appointment is not active');
-    if (
-      appointment.startsAt.getTime() <=
-      now.getTime() + BOOKING_POLICY.changeCutoffMinutes * 60_000
-    ) {
-      throw new DomainError('CHANGE_WINDOW_CLOSED', 'Changes close 2 hours before the appointment');
+    if (!isChangeWindowOpen(appointment.startsAt, now)) {
+      throw new DomainError(
+        'CHANGE_WINDOW_CLOSED',
+        `Changes close ${BOOKING_POLICY.changeCutoffMinutes} minutes before the appointment`,
+      );
     }
   }
 

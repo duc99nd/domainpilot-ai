@@ -1,6 +1,7 @@
 import type { Database, Prisma } from '@careguide/database';
 import {
   BOOKING_POLICY,
+  earliestBookableStart,
   TIME_OF_DAY_HOURS,
   addDays,
   isoWeekday,
@@ -36,7 +37,7 @@ function localMidnight(localDate: string): Date {
  * Saturday inside the 14-day publication horizon.
  */
 export function buildSlotWindow(criteria: SearchCriteria, now: Date): SlotWindow {
-  const earliest = new Date(now.getTime() + BOOKING_POLICY.bookingLeadMinutes * 60_000);
+  const earliest = earliestBookableStart(now);
   const today = toLocalDate(now);
   const horizon = Array.from({ length: BOOKING_POLICY.horizonDays }, (_, i) => addDays(today, i));
 

@@ -39,7 +39,7 @@ Rate limiting uses the in-memory store of `@nestjs/throttler`.
 2. **Database constraints.** Two constraints back this up:
    - a partial unique index allows one `CONFIRMED` appointment per slot;
    - a `btree_gist` exclusion constraint forbids overlapping confirmed appointments per user.
-3. **Error mapping.** Postgres errors `23505`/`23P01` become domain errors such as `SLOT_UNAVAILABLE` and `OVERLAPPING_APPOINTMENT`.
+3. **Error mapping.** Postgres errors `23505`/`23P01` become domain errors such as `SLOT_UNAVAILABLE` and `APPOINTMENT_OVERLAP`.
 
 **Why.** Race conditions are where booking systems fail. An integration test starts eight concurrent confirmations for one slot; exactly one succeeds.
 

@@ -1,4 +1,5 @@
 import {
+  BOOKING_POLICY,
   districtName,
   formatLocalDate,
   formatVnd,
@@ -176,8 +177,8 @@ const ERROR_TEXT: Record<string, Record<Locale, string>> = {
     en: 'No upcoming appointment has that reference code.',
   },
   CHANGE_WINDOW_CLOSED: {
-    vi: 'Đã quá hạn thay đổi (2 giờ trước giờ hẹn). Vui lòng liên hệ phòng khám.',
-    en: 'The change window has closed (2 hours before the start). Please contact the clinic.',
+    vi: `Đã quá hạn thay đổi (${BOOKING_POLICY.changeCutoffMinutes} phút trước giờ hẹn). Vui lòng liên hệ phòng khám.`,
+    en: `The change window has closed (${BOOKING_POLICY.changeCutoffMinutes} minutes before the start). Please contact the clinic.`,
   },
   UNKNOWN_PROVIDER_REFERENCE: {
     vi: 'Tôi không xác định được bác sĩ bạn muốn. Hãy tìm kiếm lại và chọn từ danh sách.',

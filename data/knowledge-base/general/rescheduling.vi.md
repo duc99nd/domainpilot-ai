@@ -39,4 +39,4 @@ Việc đổi lịch cần xác nhận rõ ràng. Trợ lý có thể chuẩn b�
 
 ## Sau khi đổi lịch
 
-Lịch hẹn hiển thị ngày giờ mới trong mục "Lịch hẹn". Mã tham chiếu ban đầu, có dạng CG-7K3P9Q, được giữ nguyên. Vui lòng không nhập thông tin cá nhân hay thông tin sức khỏe thật trong bản demo này.
+Lịch hẹn hiển thị ngày giờ mới trong mục "Lịch hẹn". Lịch hẹn mới có mã tham chiếu mới, có dạng CG-7K3P9Q. Mã cũ vẫn gắn với lịch hẹn cũ, được đánh dấu là đã đổi lịch. Vui lòng không nhập thông tin cá nhân hay thông tin sức khỏe thật trong bản demo này.

@@ -39,4 +39,4 @@ Rescheduling is free in this demo. Real clinics may have different rules, so che
 
 ## After rescheduling
 
-Your appointment shows the new date and time under "Appointments". Your original reference code, which looks like CG-7K3P9Q, stays the same. Please do not enter real personal or health information in this demo.
+Your appointment shows the new date and time under "Appointments". The rescheduled appointment gets a new reference code, which looks like CG-7K3P9Q. The old code stays on the old appointment, which is marked as rescheduled. Please do not enter real personal or health information in this demo.
