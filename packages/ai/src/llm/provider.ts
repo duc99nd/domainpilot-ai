@@ -17,6 +17,8 @@ export interface LlmConfig {
 export interface Usage {
   inputTokens: number | null;
   outputTokens: number | null;
+  /** Why the model stopped, as the provider names it (STOP, MAX_TOKENS, SAFETY, …). */
+  finishReason?: string | null;
 }
 
 export interface PlannedCall {
@@ -38,6 +40,17 @@ export class ProviderUnavailableError extends Error {
   ) {
     super(message);
     this.name = 'ProviderUnavailableError';
+  }
+}
+
+/** The provider answered, but with neither text nor a tool call (blocked, cut off or malformed). */
+export class EmptyReplyError extends ProviderUnavailableError {
+  constructor(
+    provider: string,
+    readonly usage: Usage,
+  ) {
+    super(`${provider} returned an empty reply (${usage.finishReason ?? 'no reason given'})`);
+    this.name = 'EmptyReplyError';
   }
 }
 
@@ -104,6 +117,11 @@ function usageOf(message: {
   };
 }
 
+function finishReasonOf(message: { response_metadata?: Record<string, unknown> }): string | null {
+  const reason = message.response_metadata?.['finish_reason'];
+  return typeof reason === 'string' ? reason : null;
+}
+
 /** Visible text of a message. Content is a list of blocks when the model also returns thoughts. */
 function textOf(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -143,8 +161,12 @@ export class LangChainProvider implements LlmProvider {
         name: c.name,
         args: c.args,
       }));
-      return { calls, text: textOf(response.content), usage: usageOf(response) };
+      const text = textOf(response.content);
+      const usage = { ...usageOf(response), finishReason: finishReasonOf(response) };
+      if (calls.length === 0 && !text.trim()) throw new EmptyReplyError(this.name, usage);
+      return { calls, text, usage };
     } catch (error) {
+      if (error instanceof EmptyReplyError) throw error;
       if (input.signal?.aborted) throw error;
       throw new ProviderUnavailableError(`${this.name} planning failed`, error);
     }
@@ -155,7 +177,8 @@ export class LangChainProvider implements LlmProvider {
     prompt: string;
     signal?: AbortSignal;
   }): AsyncGenerator<string, Usage> {
-    let usage: Usage = { inputTokens: null, outputTokens: null };
+    let usage: Usage = { inputTokens: null, outputTokens: null, finishReason: null };
+    let hasText = false;
     try {
       const stream = await this.chat.stream(
         [new SystemMessage(input.system), new HumanMessage(input.prompt)],
@@ -166,15 +189,20 @@ export class LangChainProvider implements LlmProvider {
           // Chunks carry the tokens added since the previous chunk.
           const added = usageOf(chunk);
           usage = {
+            ...usage,
             inputTokens: (usage.inputTokens ?? 0) + (added.inputTokens ?? 0),
             outputTokens: (usage.outputTokens ?? 0) + (added.outputTokens ?? 0),
           };
         }
+        usage.finishReason = finishReasonOf(chunk) ?? usage.finishReason;
         const text = textOf(chunk.content);
+        hasText ||= text.trim() !== '';
         if (text) yield text;
       }
+      if (!hasText) throw new EmptyReplyError(this.name, usage);
       return usage;
     } catch (error) {
+      if (error instanceof EmptyReplyError) throw error;
       if (input.signal?.aborted) throw error;
       throw new ProviderUnavailableError(`${this.name} generation failed`, error);
     }

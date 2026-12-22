@@ -29,6 +29,8 @@ const ProviderIdSchema = z
   .max(80)
   .describe('Provider id exactly as returned by a previous tool result');
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 export const ToolInputSchemas = {
   searchProviders: SearchCriteriaSchema.describe(
     'Structured provider search. Omit fields the user did not specify.',
@@ -47,7 +49,8 @@ export const ToolInputSchemas = {
       date: LocalDateSchema.optional(),
       timeOfDay: TimeOfDaySchema.optional(),
       /** Set when choosing a new time for an existing appointment. */
-      rescheduleAppointmentId: z.string().uuid().optional(),
+      // A pattern instead of .uuid(): Gemini does not document support for `format: "uuid"`.
+      rescheduleAppointmentId: z.string().regex(UUID).optional(),
     })
     .strict(),
   compareProviders: z.object({ providerIds: z.array(ProviderIdSchema).min(2).max(4) }).strict(),

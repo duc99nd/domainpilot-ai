@@ -53,6 +53,8 @@ export function classifyProviderError(error: unknown): ProviderFailure {
   const names = errors.map((e) => String(e['name'] ?? ''));
 
   const kind = ((): ProviderErrorKind => {
+    if (names.includes('EmptyReplyError') || names.includes('EmptyContentError'))
+      return 'empty_reply';
     if (status === 429) return 'rate_limit';
     if (status === 401 || status === 402 || status === 403) return 'auth';
     if (status === 408 || status === 504 || names.includes('TimeoutError')) return 'timeout';

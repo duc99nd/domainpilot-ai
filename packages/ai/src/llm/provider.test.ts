@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { modelTools } from '../agent/tools.js';
+import { ToolInputSchemas, modelTools } from '../agent/tools.js';
 import { classifyProviderError } from './errors.js';
-import { ProviderUnavailableError, createLlmProvider } from './provider.js';
+import { EmptyReplyError, ProviderUnavailableError, createLlmProvider } from './provider.js';
 
 /** The real LangChain Gemini adapter against a fake HTTP layer: no network, no key. */
 interface Part {
@@ -83,7 +83,7 @@ describe('Gemini adapter', () => {
     expect(result.calls).toMatchObject([
       { name: 'searchProviders', args: { specialty: 'dermatology' } },
     ]);
-    expect(result.usage).toEqual({ inputTokens: 100, outputTokens: 12 });
+    expect(result.usage).toEqual({ inputTokens: 100, outputTokens: 12, finishReason: 'STOP' });
     expect(requests).toHaveLength(1);
   });
 
@@ -105,7 +105,55 @@ describe('Gemini adapter', () => {
     respondWith(() => sse([payload([{ text: 'One ' }], 2, 4), payload([{ text: 'two.' }], 9, 4)]));
     const { text, usage } = await readAll((await gemini()).stream({ system: 'S', prompt: 'P' }));
     expect(text).toBe('One two.');
-    expect(usage).toEqual({ inputTokens: 100, outputTokens: 13 });
+    expect(usage).toEqual({ inputTokens: 100, outputTokens: 13, finishReason: 'STOP' });
+  });
+
+  it('treats a reply without text and tool calls as a failure, not as an answer', async () => {
+    const full = payload([{ text: '' }], 0, 50);
+    const empty = { ...full, candidates: [{ ...full.candidates[0], finishReason: 'MAX_TOKENS' }] };
+    respondWith((streaming) => (streaming ? sse([empty]) : json(empty)));
+    const provider = await gemini();
+    for (const attempt of [
+      () => provider.plan(PLAN),
+      () => readAll(provider.stream({ system: 'S', prompt: 'P' })),
+    ]) {
+      const error = await attempt().then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(error).toBeInstanceOf(EmptyReplyError);
+      expect((error as EmptyReplyError).usage).toMatchObject({
+        outputTokens: 50,
+        finishReason: 'MAX_TOKENS',
+      });
+      expect(classifyProviderError(error).kind).toBe('empty_reply');
+    }
+  });
+
+  it('recognizes a blocked reply that has no content at all', async () => {
+    const blocked = { candidates: [{ finishReason: 'SAFETY', index: 0 }] };
+    respondWith((streaming) => (streaming ? sse([blocked]) : json(blocked)));
+    const provider = await gemini();
+    for (const attempt of [
+      () => provider.plan(PLAN),
+      () => readAll(provider.stream({ system: 'S', prompt: 'P' })),
+    ]) {
+      const error = await attempt().then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(classifyProviderError(error).kind).toBe('empty_reply');
+    }
+  });
+
+  it('sends only documented schema keywords, and still validates the full format', async () => {
+    respondWith(() => json(payload([{ text: 'Hi?' }], 1)));
+    await (await gemini()).plan(PLAN);
+    expect(JSON.stringify(requests[0]!.body)).not.toContain('"format"');
+    const input = { providerId: 'prov_a', rescheduleAppointmentId: 'not-a-uuid' };
+    expect(ToolInputSchemas.getAvailableSlots.safeParse(input).error?.issues).toMatchObject([
+      { path: ['rescheduleAppointmentId'] },
+    ]);
   });
 
   it('sends the output limit, and no deprecated temperature to Gemini 3 and later', async () => {

@@ -373,6 +373,8 @@ export const ProviderErrorKindSchema = z.enum([
   'invalid_request',
   'server',
   'network',
+  // The request succeeded but contained neither text nor a tool call.
+  'empty_reply',
   'other',
 ]);
 export type ProviderErrorKind = z.infer<typeof ProviderErrorKindSchema>;
