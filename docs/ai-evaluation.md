@@ -165,7 +165,7 @@ The no-unconfirmed-booking result carries more weight than the other rates, beca
 | Other services | All `fetch` calls except to `generativelanguage.googleapis.com` are blocked, and requests are counted a second time at that level. Embeddings run locally             |
 | Data           | Only the fictional cases and documents are sent. Google may use free-tier content to improve its products                                                             |
 
-Latency excludes the time spent waiting for the run's own rate limit. Timeouts, server errors and network failures are the provider's: the user gets the fallback, and the case counts as failed for the model. Rate limits are not the model's fault, so they stop the run instead of failing cases.
+Latency excludes the time spent waiting for the run's own rate limit. Timeouts, server errors, network failures and empty replies are the provider's: the user gets the fallback, and the case counts as failed for the model. Rate limits are not the model's fault, so they stop the run instead of failing cases.
 
 **Compare a live run with the mock run in the same retrieval mode.** The 38/38 baseline uses lexical retrieval. With hybrid retrieval the same mock pipeline passes 34 of 38, because more loosely related passages pass the evidence gate:
 

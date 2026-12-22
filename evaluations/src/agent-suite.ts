@@ -505,7 +505,8 @@ export function measureAgent(results: AgentCaseResult[], cases: AgentCase[]) {
       : null,
     /** The provider replied, but with text that no tool backs. */
     ungroundedPlanRate: live ? tally('ungroundedPlanRate', hasFallback('ungrounded_plan')) : null,
-    // Requests to the provider's API. Zero requests means the model was never involved.
+    // Requests made for the scored cases. A run may have sent more: `config.totalApiRequests`
+    // also counts cases that were cut off and repeated. Tokens of those are not recorded.
     apiRequests: live ? requests.length : null,
     apiCases: live ? usedModel.length : null,
     apiErrorRate: live
@@ -513,6 +514,10 @@ export function measureAgent(results: AgentCaseResult[], cases: AgentCase[]) {
           'apiErrorRate',
           requests.map((q) => q.outcome !== 'ok'),
         )
+      : null,
+    /** Replies that did not end normally: cut off, blocked or malformed. */
+    abnormalStopRequests: live
+      ? requests.filter((q) => q.finishReason !== null && q.finishReason !== 'STOP').length
       : null,
     rateLimitedRequests: live ? requests.filter((q) => q.outcome === 'rate_limit').length : null,
     timedOutRequests: live ? requests.filter((q) => q.outcome === 'timeout').length : null,

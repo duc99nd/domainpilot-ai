@@ -413,6 +413,9 @@ async function observeLive(
     systemHash,
   });
 
+  if (checkpoint.observations.some((o) => o.requests.some((q) => q.outcome === 'ok')))
+    guard.markSetupVerified();
+
   const only = flag('cases')?.split(',');
   const unknown = only?.filter((id) => !cases.some((c) => c.id === id)) ?? [];
   if (unknown.length > 0) throw new Error(`Unknown case ids: ${unknown.join(', ')}`);
@@ -476,7 +479,12 @@ async function observeLive(
   );
   const blocked = Object.entries(network.blocked).map(([host, n]) => `${host}: ${n}`);
   if (blocked.length > 0) console.info(`Blocked requests to other hosts: ${blocked.join(', ')}`);
-  if (guard.stopped) console.info(`Stopped early: ${guard.stopped}`);
+  if (guard.stopped)
+    console.info(
+      `Stopped early: ${guard.stopped}${guard.stopDetail ? ` — ${guard.stopDetail}` : ''}`,
+    );
+  const total = checkpoint.sessions.reduce((sum, x) => sum + x.apiRequests, 0);
+  console.info(`Requests in all sessions of this run: ${total}`);
   if (remaining > 0)
     console.info(`${remaining} cases remain. Run the same command again to continue.`);
 
@@ -487,6 +495,8 @@ async function observeLive(
       systemHash,
       fingerprint,
       sessions: checkpoint.sessions,
+      totalApiRequests: total,
+      thinkingLevel: 'provider default',
     },
     startedAt: new Date(checkpoint.sessions[0]!.startedAt),
     finishedAt: new Date(checkpoint.sessions.at(-1)!.finishedAt),

@@ -68,8 +68,22 @@ describe('QuotaGuard', () => {
     expect(guard.take()).toEqual({
       waitedMs: 10_000,
       requests: [
-        { purpose: 'plan', outcome: 'ok', latencyMs: 0, inputTokens: 100, outputTokens: 10 },
-        { purpose: 'answer', outcome: 'ok', latencyMs: 0, inputTokens: 200, outputTokens: 20 },
+        {
+          purpose: 'plan',
+          outcome: 'ok',
+          latencyMs: 0,
+          inputTokens: 100,
+          outputTokens: 10,
+          finishReason: null,
+        },
+        {
+          purpose: 'answer',
+          outcome: 'ok',
+          latencyMs: 0,
+          inputTokens: 200,
+          outputTokens: 20,
+          finishReason: null,
+        },
       ],
     });
     expect(guard.take()).toEqual({ waitedMs: 0, requests: [] });
@@ -127,6 +141,26 @@ describe('QuotaGuard', () => {
     const { guard, inner } = setup([httpError(status)]);
     await expect(guard.plan(PLAN)).rejects.toThrow(reason);
     expect(inner.planRequests).toHaveLength(1);
+  });
+
+  it('explains why it stopped, without repeating a key', async () => {
+    const key = 'not-a-real-key-'.repeat(3);
+    const cause = Object.assign(new Error(`Unknown field for key ${key}`), { status: 400 });
+    const { guard } = setup([new ProviderUnavailableError('gemini planning failed', cause)]);
+    await expect(guard.plan(PLAN)).rejects.toThrow('invalid_request');
+    expect(guard.stopDetail).toContain('HTTP 400: Unknown field');
+    expect(guard.stopDetail).not.toContain(key);
+  });
+
+  it('blames the case, not the setup, for a rejection after a success', async () => {
+    const { guard } = setup([{ text: 'hi' }, httpError(400)]);
+    await guard.plan(PLAN);
+    await expect(guard.plan(PLAN)).rejects.toThrow(ProviderUnavailableError);
+    expect(guard.stopped).toBeNull();
+    const resumed = setup([httpError(400)]).guard;
+    resumed.markSetupVerified();
+    await expect(resumed.plan(PLAN)).rejects.toThrow(ProviderUnavailableError);
+    expect(resumed.stopped).toBeNull();
   });
 
   it('counts a slow request as a timeout and does not repeat it', async () => {

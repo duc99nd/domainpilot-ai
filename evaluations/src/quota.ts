@@ -1,4 +1,5 @@
 import {
+  EmptyReplyError,
   ProviderUnavailableError,
   classifyProviderError,
   type LlmProvider,
@@ -25,6 +26,8 @@ export interface ApiRequest {
   latencyMs: number;
   inputTokens: number | null;
   outputTokens: number | null;
+  /** Anything but STOP means the reply was cut off, blocked or malformed. */
+  finishReason: string | null;
 }
 
 /** Why no further request may be sent in this run. */
@@ -44,6 +47,13 @@ const systemClock: Clock = {
 /** A requested delay longer than this means "come back later", not "retry". */
 const MAX_RETRY_WAIT_MS = 120_000;
 const RETRYABLE = new Set<ProviderErrorKind>(['rate_limit', 'server', 'network']);
+
+/** Provider message for the console, without anything that looks like a key. */
+function describe(error: unknown, status: number | null): string {
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  const message = cause instanceof Error ? cause.message : String(cause);
+  return `HTTP ${status ?? '?'}: ${message}`.replace(/[\w-]{30,}/g, '[redacted]').slice(0, 600);
+}
 
 export class RunStoppedError extends Error {
   constructor(readonly reason: StopReason) {
@@ -65,11 +75,14 @@ export class QuotaGuard implements LlmProvider {
   readonly model;
   readonly isMock;
   stopped: StopReason | null = null;
+  /** What the provider said when it caused the stop. */
+  stopDetail: string | null = null;
   totalRequests = 0;
 
   private requests: ApiRequest[] = [];
   private waitedMs = 0;
   private nextStart = 0;
+  private setupVerified = false;
 
   constructor(
     private readonly inner: LlmProvider,
@@ -81,6 +94,11 @@ export class QuotaGuard implements LlmProvider {
     this.name = inner.name;
     this.model = inner.model;
     this.isMock = inner.isMock;
+  }
+
+  /** Tell the guard that an earlier session already got valid replies with this setup. */
+  markSetupVerified(): void {
+    this.setupVerified = true;
   }
 
   get remainingRequests(): number {
@@ -145,32 +163,37 @@ export class QuotaGuard implements LlmProvider {
     this.nextStart = startedAt + 60_000 / this.options.requestsPerMinute;
     this.totalRequests += 1;
     return {
-      finish: (outcome: ApiRequest['outcome'], usage?: Usage) =>
+      finish: (outcome: ApiRequest['outcome'], usage?: Usage) => {
+        if (outcome === 'ok') this.setupVerified = true;
         this.requests.push({
           purpose,
           outcome,
           latencyMs: Math.round(this.clock.now() - startedAt),
           inputTokens: usage?.inputTokens ?? null,
           outputTokens: usage?.outputTokens ?? null,
-        }),
+          finishReason: usage?.finishReason ?? null,
+        });
+      },
     };
   }
 
   /** Return after waiting if the request should be repeated; otherwise throw. */
   private async recover(
     error: unknown,
-    request: { finish: (outcome: ApiRequest['outcome']) => void },
+    request: { finish: (outcome: ApiRequest['outcome'], usage?: Usage) => void },
     attempt: number,
     timeout: AbortSignal,
   ): Promise<void> {
     const failure: ProviderFailure = timeout.aborted
       ? { kind: 'timeout', status: null, dailyQuota: false, retryAfterMs: null }
       : classifyProviderError(error);
-    request.finish(failure.kind);
-    if (failure.dailyQuota) throw this.stop('daily_quota');
-    // A wrong key or a rejected request fails every case alike: a setup problem, not a result.
-    if (failure.kind === 'auth' || failure.kind === 'invalid_request')
-      throw this.stop(failure.kind);
+    request.finish(failure.kind, error instanceof EmptyReplyError ? error.usage : undefined);
+    const detail = describe(error, failure.status);
+    if (failure.dailyQuota) throw this.stop('daily_quota', detail);
+    // A wrong key, or a first request that is rejected, would fail every case alike: a
+    // setup problem, not a result. Later rejections belong to the case that caused them.
+    if (failure.kind === 'auth' || (failure.kind === 'invalid_request' && !this.setupVerified))
+      throw this.stop(failure.kind, detail);
 
     const wait = failure.retryAfterMs ?? 5_000 * 2 ** Math.min(attempt, 10);
     if (
@@ -181,7 +204,7 @@ export class QuotaGuard implements LlmProvider {
       await this.wait(wait);
       return;
     }
-    if (failure.kind === 'rate_limit') throw this.stop('rate_limit');
+    if (failure.kind === 'rate_limit') throw this.stop('rate_limit', detail);
     throw timeout.aborted
       ? new ProviderUnavailableError('request timed out', new DOMException('', 'TimeoutError'))
       : error;
@@ -193,8 +216,9 @@ export class QuotaGuard implements LlmProvider {
     await this.clock.sleep(ms);
   }
 
-  private stop(reason: StopReason) {
+  private stop(reason: StopReason, detail: string | null = null) {
     this.stopped = reason;
+    this.stopDetail = detail;
     return new RunStoppedError(reason);
   }
 }
