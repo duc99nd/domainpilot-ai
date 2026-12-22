@@ -10,7 +10,7 @@
 // It uses LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, LLM_API_PROTOCOL and LLM_REASONING_EFFORT.
 // The API then talks to a proxy on this machine, which holds the key, passes on at most <n>
 // requests, never retries, and writes the counts to live-audit.json. The evaluation ledger
-// and .env are not touched. Videos, GIFs and frames are written outside the repository;
+// and .env are not touched. If any request fails or is refused, no video is written. Videos, GIFs and frames are written outside the repository;
 // --gifs also refreshes the GIFs in docs/screenshots.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -343,6 +343,15 @@ async function liveSettings() {
   };
 }
 
+/** After a failed or refused request the rules answer: such a take is not a live recording. */
+function assertModelAnswered({ sent, refused, statuses }) {
+  const failed = Object.keys(statuses).filter((status) => !/^2\d\d$/.test(status));
+  if (sent === 0 || refused > 0 || failed.length > 0)
+    throw new Error(
+      `No live video written: ${sent} requests sent, ${refused} refused, failed: ${failed.join(', ') || 'none'}`,
+    );
+}
+
 async function waitFor(url) {
   for (let i = 0; i < 120; i += 1) {
     if (
@@ -393,6 +402,7 @@ try {
   }
   await browser.close();
   stopServers();
+  if (live) assertModelAnswered(live.proxy.audit);
   await Promise.all(
     names.map(async (name) => {
       const { file, gif } = SCENES[name];
