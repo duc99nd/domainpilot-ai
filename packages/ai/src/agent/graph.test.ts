@@ -278,6 +278,7 @@ describe('execution tracking', () => {
       planner: 'llm',
       answer: 'llm',
       fallback: null,
+      errorKind: null,
       evidence: { retrieved: 1, accepted: 1 },
     });
   });

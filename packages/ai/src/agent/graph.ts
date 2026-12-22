@@ -27,6 +27,7 @@ import {
   type TurnExecution,
   type Understanding,
 } from '@careguide/shared';
+import { classifyProviderError } from '../llm/errors.js';
 import { withTimeout, type ChatTurn, type LlmProvider, type Usage } from '../llm/provider.js';
 import { toCitations, type RetrievedChunk } from '../rag/retrieval.js';
 import {
@@ -135,6 +136,10 @@ const State = Annotation.Root({
   answeredBy: Annotation<TurnExecution['answer']>(),
   /** The first reason the live provider's output was not used. */
   fallback: Annotation<TurnExecution['fallback']>({
+    reducer: (a, b) => a ?? b,
+    default: () => null,
+  }),
+  errorKind: Annotation<TurnExecution['errorKind']>({
     reducer: (a, b) => a ?? b,
     default: () => null,
   }),
@@ -335,7 +340,12 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
     } catch (error) {
       if (deps.signal?.aborted) throw error;
       deps.emit({ type: 'notice', kind: 'degraded', message: MESSAGES.degraded[state.language] });
-      return { ...planWithRules(), degraded: true, fallback: 'planner_error' };
+      return {
+        ...planWithRules(),
+        degraded: true,
+        fallback: 'planner_error',
+        errorKind: classifyProviderError(error).kind,
+      };
     }
   };
 
@@ -457,6 +467,7 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
         answer: answer + streamPlain(separator + fallback),
         degraded: true,
         fallback: 'answer_error',
+        errorKind: classifyProviderError(error).kind,
         ttft,
       };
     }
@@ -505,6 +516,7 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
       planner: final.planner,
       answer: final.answeredBy ?? 'template',
       fallback: final.fallback,
+      errorKind: final.errorKind,
       evidence: knowledge.length
         ? {
             retrieved: knowledge.reduce((n, r) => n + r.chunks.length, 0),

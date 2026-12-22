@@ -365,6 +365,18 @@ export const STATUS_STEPS = [
 export const StatusStepSchema = z.enum(STATUS_STEPS);
 export type StatusStep = z.infer<typeof StatusStepSchema>;
 
+/** Why a request to a language-model provider failed. */
+export const ProviderErrorKindSchema = z.enum([
+  'rate_limit',
+  'timeout',
+  'auth',
+  'invalid_request',
+  'server',
+  'network',
+  'other',
+]);
+export type ProviderErrorKind = z.infer<typeof ProviderErrorKindSchema>;
+
 /** Who did the work in a turn, and why the language model was not used if it was not. */
 export const TurnExecutionSchema = z.object({
   /** guard: refused before planning. action: a button click. rules: rule-based planner. */
@@ -377,6 +389,8 @@ export const TurnExecutionSchema = z.object({
   fallback: z
     .enum(['simulated_outage', 'planner_error', 'ungrounded_plan', 'answer_error'])
     .nullable(),
+  /** What failed, when `fallback` is planner_error or answer_error. */
+  errorKind: ProviderErrorKindSchema.nullable(),
   /** Knowledge search of this turn; null when the knowledge base was not searched. */
   evidence: z
     .object({

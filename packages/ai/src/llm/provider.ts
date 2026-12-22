@@ -88,13 +88,31 @@ function toMessages(system: string, history: ChatTurn[], user: string): BaseMess
   ];
 }
 
+/**
+ * Token usage of a message. Thinking models report thinking tokens only in the
+ * total, and they are billed as output, so output is at least total - input.
+ */
 function usageOf(message: {
-  usage_metadata?: { input_tokens?: number; output_tokens?: number };
+  usage_metadata?: { input_tokens?: number; output_tokens?: number; total_tokens?: number };
 }): Usage {
+  const usage = message.usage_metadata;
+  if (!usage) return { inputTokens: null, outputTokens: null };
+  const input = usage.input_tokens ?? 0;
   return {
-    inputTokens: message.usage_metadata?.input_tokens ?? null,
-    outputTokens: message.usage_metadata?.output_tokens ?? null,
+    inputTokens: input,
+    outputTokens: Math.max(usage.output_tokens ?? 0, (usage.total_tokens ?? 0) - input),
   };
+}
+
+/** Visible text of a message. Content is a list of blocks when the model also returns thoughts. */
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((block: { type?: string; text?: unknown }) =>
+      block.type === 'text' && typeof block.text === 'string' ? block.text : '',
+    )
+    .join('');
 }
 
 /** Wraps any LangChain chat model that supports tool calling. */
@@ -125,8 +143,7 @@ export class LangChainProvider implements LlmProvider {
         name: c.name,
         args: c.args,
       }));
-      const text = typeof response.content === 'string' ? response.content : '';
-      return { calls, text, usage: usageOf(response) };
+      return { calls, text: textOf(response.content), usage: usageOf(response) };
     } catch (error) {
       if (input.signal?.aborted) throw error;
       throw new ProviderUnavailableError(`${this.name} planning failed`, error);
@@ -145,8 +162,15 @@ export class LangChainProvider implements LlmProvider {
         { signal: input.signal },
       );
       for await (const chunk of stream) {
-        if (chunk.usage_metadata) usage = usageOf(chunk);
-        const text = typeof chunk.content === 'string' ? chunk.content : '';
+        if (chunk.usage_metadata) {
+          // Chunks carry the tokens added since the previous chunk.
+          const added = usageOf(chunk);
+          usage = {
+            inputTokens: (usage.inputTokens ?? 0) + (added.inputTokens ?? 0),
+            outputTokens: (usage.outputTokens ?? 0) + (added.outputTokens ?? 0),
+          };
+        }
+        const text = textOf(chunk.content);
         if (text) yield text;
       }
       return usage;
@@ -198,7 +222,8 @@ export async function createLlmProvider(config: LlmConfig): Promise<LlmProvider>
         new ChatGoogleGenerativeAI({
           model,
           apiKey: config.googleApiKey,
-          temperature: 0,
+          // Deprecated from Gemini 3.5 on; newer models may reject it.
+          ...(/^gemini-(1|2)\b/.test(model) ? { temperature: 0 } : {}),
           maxRetries: config.maxRetries,
           maxOutputTokens: config.maxOutputTokens,
         }),
