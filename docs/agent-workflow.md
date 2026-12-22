@@ -43,12 +43,12 @@ The repair edge is taken only when all of these hold: the provider is a real LLM
 
 ## Two ways to plan
 
-| Aspect        | Mock (`LLM_PROVIDER=mock`, default)                                        | Real LLM (`openai` or `gemini`)                                            |
-| ------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Understanding | `understandRuleBased` in `nlu.ts`: accent-folded keyword and pattern rules | The model reads the planner system prompt and decides                      |
-| Planning      | `planFromUnderstanding` in `planner.ts`: intent to tool calls              | `provider.plan()` with `chat.bindTools(modelTools())`                      |
-| Answer        | Templates in `templates.ts`; knowledge answers are extractive and cited    | Streamed, grounded in tool output and numbered passages (for most intents) |
-| Needs a key   | No                                                                         | Yes (`OPENAI_API_KEY` or `GOOGLE_API_KEY`), server-side only               |
+| Aspect        | Mock (`LLM_PROVIDER=mock`, default)                                        | Real LLM (`openai`, `gemini`, `openai-compatible`)                          |
+| ------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Understanding | `understandRuleBased` in `nlu.ts`: accent-folded keyword and pattern rules | The model reads the planner system prompt and decides                       |
+| Planning      | `planFromUnderstanding` in `planner.ts`: intent to tool calls              | `provider.plan()` with `chat.bindTools(modelTools())`                       |
+| Answer        | Templates in `templates.ts`; knowledge answers are extractive and cited    | Streamed, grounded in tool output and numbered passages (for most intents)  |
+| Needs a key   | No                                                                         | Yes (`OPENAI_API_KEY`, `GOOGLE_API_KEY` or `LLM_API_KEY`), server-side only |
 
 The mock provider is **not a language model**. `MockProvider.plan` and `stream` deliberately throw: the graph checks `provider.isMock` and uses rules and templates instead. `ResponseMeta.mock` is `true`, and the UI shows a mock badge on such answers.
 
@@ -141,17 +141,17 @@ Further layers: the planner and answer prompts state that text inside user messa
 - `plan({ system, history, user, tools, signal })` returns `{ calls, text, usage }` (structured tool calls with Zod-validated arguments downstream).
 - `stream({ system, prompt, signal })` is an async generator of text deltas that returns `usage` when finished.
 
-| Concern       | Implementation                                                                                                                                                          |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Providers     | `MockProvider`, and `LangChainProvider` wrapping `ChatOpenAI` (default `gpt-4.1-mini`) or `ChatGoogleGenerativeAI` (default `gemini-2.5-flash`); `LLM_MODEL` overrides  |
-| Configuration | `temperature: 0`, `LLM_MAX_OUTPUT_TOKENS` (default 800), `LLM_MAX_RETRIES` (default 2, passed to the client), OpenAI also gets `LLM_TIMEOUT_MS` and `streamUsage: true` |
-| Missing key   | A configuration error at startup, not a silent fallback to mock                                                                                                         |
-| Timeouts      | `withTimeout(ms, signal)` combines `AbortSignal.timeout(ms)` with the caller's signal using `AbortSignal.any`                                                           |
-| Cancellation  | The API aborts when the client connection closes; the signal reaches the model call; aborts are re-thrown, never treated as provider failure                            |
-| Errors        | Timeouts, network and auth failures become `ProviderUnavailableError`, which the graph catches and turns into the `degraded` fallback                                   |
-| Tool calling  | `chat.bindTools(tools).invoke(...)`; a model without `bindTools` raises `ProviderUnavailableError`                                                                      |
-| Streaming     | `chat.stream(...)` yields text chunks as they arrive                                                                                                                    |
-| Token usage   | Read from `usage_metadata` (`inputTokens`, `outputTokens`, or `null` when unknown), summed across planning and answering, and returned in `ResponseMeta`                |
+| Concern       | Implementation                                                                                                                                                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Providers     | `MockProvider`, and `LangChainProvider` wrapping `ChatOpenAI` (default `gpt-4.1-mini`; also used for `openai-compatible`, which has no default model) or `ChatGoogleGenerativeAI` (default `gemini-2.5-flash`); `LLM_MODEL` overrides |
+| Configuration | `temperature: 0` (not sent to a gateway, because reasoning models reject it), `LLM_MAX_OUTPUT_TOKENS` (default 800), `LLM_MAX_RETRIES` (default 2, passed to the client), OpenAI also gets `LLM_TIMEOUT_MS` and `streamUsage: true`   |
+| Missing key   | A configuration error at startup, not a silent fallback to mock                                                                                                                                                                       |
+| Timeouts      | `withTimeout(ms, signal)` combines `AbortSignal.timeout(ms)` with the caller's signal using `AbortSignal.any`                                                                                                                         |
+| Cancellation  | The API aborts when the client connection closes; the signal reaches the model call; aborts are re-thrown, never treated as provider failure                                                                                          |
+| Errors        | Timeouts, network and auth failures become `ProviderUnavailableError`, which the graph catches and turns into the `degraded` fallback                                                                                                 |
+| Tool calling  | `chat.bindTools(tools).invoke(...)`; a model without `bindTools` raises `ProviderUnavailableError`                                                                                                                                    |
+| Streaming     | `chat.stream(...)` yields text chunks as they arrive                                                                                                                                                                                  |
+| Token usage   | Read from `usage_metadata` (`inputTokens`, `outputTokens`, or `null` when unknown), summed across planning and answering, and returned in `ResponseMeta`                                                                              |
 
 ## Conversation state
 

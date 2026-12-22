@@ -139,3 +139,13 @@ The web app uses `@ai-sdk/react` `useChat` with a custom `DefaultChatTransport`:
 - The tool audit table stores tool names, status, durations and **redacted** inputs (no free-text queries).
 - Error logs record error types only, never message content.
 - Confirmation tokens are stripped from stored message parts.
+
+## 13. One generic provider for OpenAI-compatible gateways
+
+**Decision.** `openai-compatible` takes a base URL, a key and a model. No vendor name appears in the code.
+
+- **It reuses `ChatOpenAI`** and adds no dependency. The protocol is explicit (`LLM_API_PROTOCOL`), because the library otherwise picks Chat Completions or the Responses API from the model name, and gateways do not all support both.
+- **It has its own key.** `LLM_API_KEY` is separate from `OPENAI_API_KEY`, so a key can never reach a host that it was not issued for. `OPENAI_BASE_URL` and OpenAI account identifiers in the environment are ignored, requests to another origin are refused, and redirects are errors.
+- **Tools are sent as non-strict.** Without that, the Responses API may turn optional search filters into required ones.
+
+**Trade-off.** A gateway sees every message and decides which model answers. The application can check the model name in the reply, but not whether it is true.

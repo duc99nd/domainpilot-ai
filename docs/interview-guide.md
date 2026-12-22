@@ -240,7 +240,7 @@ Truy xuất (`evaluations/src/retrieval-suite.ts`): recall@k, precision@k, MRR, 
 
 ### Câu 43. Vì sao phải ghi rõ "mock không phải hiệu năng mô hình"?
 
-Chạy `pnpm ai:evaluate` với `--provider mock` (mặc định) kiểm tra **đường ống xác định**: NLU luật, planner, tool, cổng bằng chứng, mẫu câu trả lời. Phân loại `deterministic` được lưu vào `category` và trang đánh giá nhắc rõ điều này. Chỉ khi truyền `--provider gemini` cùng `--billing-confirmed` **và** có khóa API thì mới chạy loại `llm`; nếu thiếu một trong các điều kiện, CLI báo lỗi "Not run" thay vì báo cáo số liệu. Đánh giá luôn ở chế độ free-tier nên từ chối OpenAI và embedding từ xa. Nhờ vậy không ai đọc nhầm số liệu của luật thành chất lượng của LLM.
+Chạy `pnpm ai:evaluate` với `--provider mock` (mặc định) kiểm tra **đường ống xác định**: NLU luật, planner, tool, cổng bằng chứng, mẫu câu trả lời. Phân loại `deterministic` được lưu vào `category` và trang đánh giá nhắc rõ điều này. Chỉ khi truyền `--provider gemini` cùng `--billing-confirmed` **và** có khóa API thì mới chạy loại `llm`; nếu thiếu một trong các điều kiện, CLI báo lỗi "Not run" thay vì báo cáo số liệu. Chế độ free-tier này chỉ nhận mô hình miễn phí. Gateway tương thích OpenAI có tính phí là một chế độ riêng: phải ghi rõ host bằng `--paid-gateway`, mặc định chỉ chạy 5 case với tối đa 15 request và không thử lại. Cả hai chế độ đều từ chối embedding từ xa. Nhờ vậy không ai đọc nhầm số liệu của luật thành chất lượng của LLM.
 
 ### Câu 44. Làm sao tránh làm bẩn dữ liệu demo khi đánh giá?
 

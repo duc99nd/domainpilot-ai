@@ -61,7 +61,7 @@ These are deliberate trade-offs for a local demo:
 - **Retention is a manual script.** Nothing runs `db:purge` on a schedule.
 - **Failure simulation is on by default.** `ALLOW_FAILURE_SIMULATION` lets any client request a simulated LLM outage; disable it outside demos.
 - **Local infrastructure only.** The Docker Compose file uses a fixed demo database password on a loopback-only port. The repository provisions no cloud resources and ships no hardened deployment.
-- **Third-party providers.** If you configure OpenAI or Gemini, user messages and retrieved passages are sent to that provider; do not do this with real data.
+- **Third-party providers.** If you configure OpenAI, Gemini or an OpenAI-compatible gateway, user messages and retrieved passages are sent to that provider; do not do this with real data. A gateway operator, and whoever it forwards to, can read all of it.
 
 ## Supported versions
 

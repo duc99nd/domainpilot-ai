@@ -92,3 +92,11 @@ Status legend: `[x]` done and verified · `[~]` partial · `[ ]` not started
 - [ ] Free-tier status of the API project confirmed by its owner
 - [ ] Smoke test with 5 cases
 - [ ] Full run of the 38 regression cases, failure analysis and published results
+
+## Phase 12 — OpenAI-compatible gateways
+
+- [x] Generic provider for both OpenAI protocols, with base URL validation, its own key and tests against mocked HTTP
+- [x] Separate paid-gateway evaluation mode: explicit host, request budget over all invocations, no retries, request ledger
+- [x] Rehearsal of the five smoke cases through the real CLI with a fake gateway
+- [ ] Live smoke test with 5 cases and measured credit use
+- [ ] Full run of the 38 regression cases, after approval of its cost

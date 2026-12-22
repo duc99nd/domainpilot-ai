@@ -71,7 +71,19 @@ LLM_PROVIDER=openai        # or gemini
 OPENAI_API_KEY=...         # or GOOGLE_API_KEY=...
 ```
 
-Keys stay on the server; the browser only talks to the same-origin `/api` proxy. Calls to OpenAI or Gemini count against your own account and may cost money, depending on its billing status.
+Any other service with an OpenAI-compatible API (a gateway, a proxy or a local model server) works through the generic provider:
+
+```bash
+LLM_PROVIDER=openai-compatible
+LLM_BASE_URL=https://gateway.example/v1
+LLM_API_KEY=...
+LLM_MODEL=...
+LLM_API_PROTOCOL=chat-completions   # or responses
+```
+
+The model must support function calling. Embeddings are configured separately and can stay local.
+
+Keys stay on the server; the browser only talks to the same-origin `/api` proxy. Calls to a provider count against your own account and may cost money, depending on its billing status. A gateway operator can read what you send, so use fictional data only.
 
 ### Semantic search (optional)
 

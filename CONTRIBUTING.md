@@ -131,7 +131,7 @@ The `desktop` project runs everything; the `mobile` project runs only specs tagg
 
 ### Evaluations
 
-`pnpm ai:evaluate` needs a migrated, seeded and ingested database. Without `--provider` it evaluates the deterministic mock pipeline, which says nothing about language-model quality; a real model runs only when you pass `--provider gemini` and `--billing-confirmed` and `GOOGLE_API_KEY` is set. Evaluations reject OpenAI and remote embeddings ([live model runs](docs/ai-evaluation.md#live-model-runs)). Use `--no-save` to avoid writing results.
+`pnpm ai:evaluate` needs a migrated, seeded and ingested database. Without `--provider` it evaluates the deterministic mock pipeline, which says nothing about language-model quality; a real model runs only when you ask for it explicitly: on the free tier with `--provider gemini --billing-confirmed`, or against a paid gateway with `--provider openai-compatible --paid-gateway <host>`. Remote embeddings are always rejected ([live model runs](docs/ai-evaluation.md#live-model-runs)). Use `--no-save` to avoid writing results.
 
 Add a case to the regression set (`evaluations/datasets/*.json`) when you fix wording that failed. Do not change rules, prompts, thresholds or documents because of a held-out case (`evaluations/datasets/heldout/`). If you must, move the case to the regression set and publish a new held-out version; see [docs/ai-evaluation.md](docs/ai-evaluation.md#rules-for-the-held-out-set).
 

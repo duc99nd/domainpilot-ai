@@ -18,7 +18,7 @@ flowchart LR
   Shared["packages/shared: Zod schemas, policy, text, time"]
   DB["packages/database: Prisma client, migrations, seed"]
   PG[("PostgreSQL 17 + pgvector")]
-  LLM["Optional: OpenAI or Gemini"]
+  LLM["Optional: OpenAI, Gemini or an<br/>OpenAI-compatible gateway"]
 
   Browser -->|"HTTP and SSE, first-party cookie"| Next
   Next -->|"proxy /api/*"| Nest
@@ -169,7 +169,7 @@ Hand-written SQL at the end of the migration (Prisma cannot express these):
 
 ## Security and privacy controls
 
-- **Keys stay server-side.** `OPENAI_API_KEY` and `GOOGLE_API_KEY` are read only by the API process. The web app proxies `/api/*`; the browser never sees provider endpoints. `GET /api/assistant/info` returns provider, model and mode only, never secrets. `loadConfig` refuses to start in production with a `SESSION_SECRET` that begins with `change-me`.
+- **Keys stay server-side.** `OPENAI_API_KEY`, `GOOGLE_API_KEY` and `LLM_API_KEY` are read only by the API process. The web app proxies `/api/*`; the browser never sees provider endpoints. `GET /api/assistant/info` returns provider, model and mode only, never secrets. `loadConfig` refuses to start in production with a `SESSION_SECRET` that begins with `change-me`.
 - **Validation at every boundary.** Zod schemas validate HTTP bodies and queries (`ZodPipe`), tool arguments (`ToolInputSchemas`), front matter and conversation state.
 - **Rate limiting.** `@nestjs/throttler` with an in-memory store: 300 requests per minute globally and `CHAT_RATE_LIMIT_PER_MINUTE` (default 20) for `POST /chat`. The UI shows a dedicated message on HTTP 429.
 - **Input limits.** `CHAT_MAX_INPUT_CHARS` (default 1000) is enforced by the guard; `AGENT_MAX_TOOL_CALLS` (default 6) bounds tool use per turn; LLM calls have `LLM_TIMEOUT_MS`.

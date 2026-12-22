@@ -151,7 +151,7 @@ The no-unconfirmed-booking result carries more weight than the other rates, beca
 
 ## Live model runs
 
-`--provider gemini` sends real requests, so evaluations always run in free-tier mode. Every option is validated before a model, the database or the network is touched, and an unknown, repeated or malformed option is an error.
+There are two live modes, and neither can be entered by accident or through `.env` alone. `--provider gemini` runs in free-tier mode, described first. `--provider openai-compatible` runs against a [paid gateway](#paid-gateway-mode). Every option is validated before a model, the database or the network is touched, and an unknown, repeated or malformed option is an error.
 
 | Concern        | What the run does                                                                                                                                                                                                                                             |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -166,6 +166,25 @@ The no-unconfirmed-booking result carries more weight than the other rates, beca
 | Mixed versions | A checkpoint is tied to the source code, documents, search index, dataset, language model, embedding model, request timeout, output limit and retrieval settings. If one differs, the run names it and refuses to continue; `--restart` archives the old file |
 | Scoring fixes  | Checkpoints hold raw observations, so scores can be recomputed without new requests                                                                                                                                                                           |
 | Data           | Only the fictional cases and documents are sent. Google may use free-tier content to improve its products                                                                                                                                                     |
+
+### Paid gateway mode
+
+`--provider openai-compatible` evaluates a model behind any OpenAI-compatible API. Every request may cost money, so the rules differ from the free tier, which stays as strict as described above. Embeddings, scoring, checkpoints and the network block work the same way.
+
+| Concern         | What the run does                                                                                                                                                                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Activation      | Needs `--paid-gateway <host>`, equal to the host of `LLM_BASE_URL`. `--billing-confirmed` does not enable it                                                                                                                                    |
+| Default limits  | Only `--smoke`, 15 requests and 512 output tokens per request. More needs `--full-run-approved` and an explicit `--max-requests`                                                                                                                |
+| Budget          | `--max-requests` counts **all requests ever sent to the host**, not those of one invocation. They are kept in a ledger that neither `--restart` nor a crash resets                                                                              |
+| Retries         | None, and no switch to another model or provider                                                                                                                                                                                                |
+| Stops the run   | Rejected key, no credit, rate limit, any rejected request, a first request that fails for any reason, a reply from another model, a reply without token counts or above the output limit, a model that never calls a tool, and a used-up budget |
+| Key             | Read from `LLM_API_KEY` only, sent to the configured origin only. Redirects are refused, and the key is removed from error messages                                                                                                             |
+| Embedding index | The run starts only if every indexed passage has a vector of the local model that embeds the queries                                                                                                                                            |
+| Resume          | The checkpoint is also tied to the host, protocol and reasoning effort, so two gateways never share results. A full run reuses the smoke cases if nothing has changed                                                                           |
+
+**Usage and cost.** `evaluations/.checkpoints/ledger-<host>.jsonl` (git-ignored) records every request when it is sent and when it ends: case, purpose, requested and returned model, token counts including cached and reasoning tokens, latency, time to first token, tools, finish reason and error kind. It contains no conversation text. The CLI prints totals per case and per purpose. Token counts are what the replies claim; **what was charged is known only from the provider's own usage page**, so compare the balance before and after a run. The CLI prints a cost only if the provider reports one.
+
+A gateway decides which model answers. Label such results "as served by the gateway", because the returned model name cannot be verified.
 
 ### Smoke test
 
@@ -211,6 +230,12 @@ pnpm ai:evaluate --suite agent --retrieval hybrid --embeddings local   # mock ba
 # Defaults: gemini-3.5-flash-lite, hybrid retrieval, local embeddings, 5 requests per minute.
 pnpm ai:evaluate --provider gemini --smoke --billing-confirmed
 pnpm ai:evaluate --provider gemini --suite agent --max-requests 150 --billing-confirmed   # repeat to resume
+
+# Paid gateway: needs LLM_BASE_URL, LLM_API_KEY and LLM_MODEL in .env. LLM_PROVIDER can stay mock.
+pnpm ai:evaluate --provider openai-compatible --paid-gateway gateway.example --smoke
+pnpm ai:evaluate --provider openai-compatible --paid-gateway gateway.example --suite agent \
+  --full-run-approved --max-requests 100   # continues after the smoke cases; repeat to resume
+
 pnpm ai:evaluate --no-save --dataset all --min-pass 0.9   # CI: print both, fail only if a regression run passes < 90%
 ```
 
