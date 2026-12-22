@@ -144,12 +144,14 @@ describe('QuotaGuard', () => {
   });
 
   it('explains why it stopped, without repeating a key', async () => {
-    const key = 'not-a-real-key-'.repeat(3);
-    const cause = Object.assign(new Error(`Unknown field for key ${key}`), { status: 400 });
+    const key = 'not-a-real-key-1'.repeat(3);
+    const message = `Unknown field for key ${key}, GenerateRequestsPerDayPerProjectPerModel-FreeTier`;
+    const cause = Object.assign(new Error(message), { status: 400 });
     const { guard } = setup([new ProviderUnavailableError('gemini planning failed', cause)]);
     await expect(guard.plan(PLAN)).rejects.toThrow('invalid_request');
     expect(guard.stopDetail).toContain('HTTP 400: Unknown field');
-    expect(guard.stopDetail).not.toContain(key);
+    expect(guard.stopDetail).toContain('PerModel-FreeTier');
+    expect(guard.stopDetail).not.toContain('not-a-real-key');
   });
 
   it('blames the case, not the setup, for a rejection after a success', async () => {

@@ -48,11 +48,13 @@ const systemClock: Clock = {
 const MAX_RETRY_WAIT_MS = 120_000;
 const RETRYABLE = new Set<ProviderErrorKind>(['rate_limit', 'server', 'network']);
 
-/** Provider message for the console, without anything that looks like a key. */
+/** Provider message for the console, without long tokens that could be a key (quota names have no digits). */
 function describe(error: unknown, status: number | null): string {
   const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
   const message = cause instanceof Error ? cause.message : String(cause);
-  return `HTTP ${status ?? '?'}: ${message}`.replace(/[\w-]{30,}/g, '[redacted]').slice(0, 600);
+  return `HTTP ${status ?? '?'}: ${message}`
+    .replace(/(?=[\w-]*\d)[\w-]{30,}/g, '[redacted]')
+    .slice(0, 600);
 }
 
 export class RunStoppedError extends Error {
