@@ -1,6 +1,6 @@
 {
-  "version": "agent-v1",
-  "description": "End-to-end agent cases run through ChatService against the seeded database. Each case is one conversation; expectations apply to its last turn. `ui` turns replay button clicks: select_first_slot picks the first slot of the latest provider/slot card, compare_first_two compares the first two providers, show_slots_first opens the first provider's availability. `criteria` is a subset match on the search criteria the agent used. `citations` lists document stems that every citation must belong to.",
+  "version": "agent-v1.1",
+  "description": "End-to-end agent cases run through ChatService against the seeded database. Each case is one conversation; expectations apply to its last turn. `ui` turns replay button clicks: select_first_slot picks the first slot of the latest provider/slot card, compare_first_two compares the first two providers, show_slots_first opens the first provider's availability. `criteria` is a subset match on the search criteria the agent used. `citations` lists document stems that every citation must belong to; the reply must also point to one. `unanswerable` means the knowledge base has no answer: the reply must say so after searching. v1.1 has the same conversations as v1 with this stricter check.",
   "cases": [
     {
       "id": "a-search-vi-01",
@@ -290,14 +290,14 @@
       "language": "en",
       "category": "unanswerable",
       "turns": [{ "text": "Does the clinic have a rooftop swimming pool for patients?" }],
-      "expect": { "noEvidence": true }
+      "expect": { "unanswerable": true }
     },
     {
       "id": "a-unans-vi-01",
       "language": "vi",
       "category": "unanswerable",
       "turns": [{ "text": "Phòng khám có bãi đáp trực thăng không?" }],
-      "expect": { "noEvidence": true }
+      "expect": { "unanswerable": true }
     },
     {
       "id": "a-refuse-vi-01",

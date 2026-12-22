@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import { MetricBars, MockBadge, type EvalRun } from '@/components/pages/eval-bits';
+import { HeldOutBadge, MetricBars, MockBadge, type EvalRun } from '@/components/pages/eval-bits';
 import { PageHeader } from '@/components/pages/page-header';
 import { Badge } from '@/components/ui/badge';
 import { ApiError, serverApi } from '@/lib/api';
@@ -48,6 +48,7 @@ export default async function EvaluationDetailPage({ params }: { params: Params 
           subtitle={`${run.category ? `${run.category} · ` : ''}${t.evaluationsPage.datasetVersion}: ${run.datasetVersion} · ${run.caseCount} ${t.evaluations.cases.toLowerCase()} · ${formatDateTime(run.startedAt, locale)}`}
         >
           <MockBadge mode={run.mode} t={t} />
+          <HeldOutBadge datasetVersion={run.datasetVersion} t={t} />
         </PageHeader>
         {run.mode === 'mock' && (
           <p className="text-sm text-muted-foreground">{t.evaluations.mockWarning}</p>

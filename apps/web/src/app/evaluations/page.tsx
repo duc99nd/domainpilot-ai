@@ -1,7 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FlaskConical } from 'lucide-react';
-import { MetricBars, MockBadge, type EvalRun } from '@/components/pages/eval-bits';
+import {
+  HeldOutBadge,
+  MetricBars,
+  MockBadge,
+  isHeldOut,
+  type EvalRun,
+} from '@/components/pages/eval-bits';
 import { PageHeader } from '@/components/pages/page-header';
 import { Badge } from '@/components/ui/badge';
 import { serverApi } from '@/lib/api';
@@ -19,7 +25,7 @@ export default async function EvaluationsPage() {
   const sorted = [...(runs ?? [])].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   const latest = new Map<string, EvalRun>();
   for (const run of sorted) {
-    const key = `${run.suite}:${run.mode}`;
+    const key = `${run.suite}:${run.mode}:${isHeldOut(run.datasetVersion)}`;
     if (!latest.has(key)) latest.set(key, run);
   }
 
@@ -65,9 +71,10 @@ export default async function EvaluationsPage() {
                       </Link>
                     </h3>
                     <MockBadge mode={run.mode} t={t} />
+                    <HeldOutBadge datasetVersion={run.datasetVersion} t={t} />
                   </div>
                   <p className="mb-3 text-xs text-muted-foreground">
-                    {run.caseCount} {t.evaluations.cases.toLowerCase()} ·{' '}
+                    {run.datasetVersion} · {run.caseCount} {t.evaluations.cases.toLowerCase()} ·{' '}
                     {formatDateTime(run.startedAt, locale)}
                   </p>
                   {run.mode === 'mock' && (

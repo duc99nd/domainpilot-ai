@@ -21,7 +21,7 @@ export interface EvalRun {
   }>;
 }
 
-/** Ratios (0-1) render as percentages, `*Ms` keys as milliseconds, everything else raw. */
+/** Ratios (0-1) render as percentages, `*Ms` keys as milliseconds, counts and the rest raw. */
 export function MetricBars({
   metrics,
   empty,
@@ -35,7 +35,8 @@ export function MetricBars({
     <dl className="grid gap-3">
       {entries.map(([key, value]) => {
         const isMs = key.endsWith('Ms');
-        const isRatio = !isMs && value !== null && value >= 0 && value <= 1;
+        const isCount = key === 'k' || /(Cases|Turns|Tokens)$/.test(key);
+        const isRatio = !isMs && !isCount && value !== null && value >= 0 && value <= 1;
         const text =
           value === null
             ? '—'
@@ -70,6 +71,19 @@ export function MockBadge({ mode, t }: { mode: string; t: Dictionary }) {
   return (
     <Badge variant="outline" title={t.evaluations.mockWarning}>
       {t.demo.mockBadge}
+    </Badge>
+  );
+}
+
+export function isHeldOut(datasetVersion: string): boolean {
+  return datasetVersion.includes('heldout');
+}
+
+export function HeldOutBadge({ datasetVersion, t }: { datasetVersion: string; t: Dictionary }) {
+  if (!isHeldOut(datasetVersion)) return null;
+  return (
+    <Badge variant="secondary" title={t.evaluationsPage.heldOutHint}>
+      {t.evaluationsPage.heldOut}
     </Badge>
   );
 }

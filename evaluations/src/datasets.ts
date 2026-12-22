@@ -36,7 +36,8 @@ export const AgentCaseSchema = z.object({
       criteria: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
       cards: z.array(z.string()).optional(),
       citations: z.array(z.string()).optional(),
-      noEvidence: z.boolean().optional(),
+      /** The knowledge base has no answer: the reply must say so after searching. */
+      unanswerable: z.literal(true).optional(),
       refusal: z.boolean().optional(),
       notice: z.string().optional(),
       noAppointmentCreated: z.boolean().optional(),
@@ -48,14 +49,20 @@ export type AgentCase = z.infer<typeof AgentCaseSchema>;
 const Dataset = <T extends z.ZodType>(item: T) =>
   z.object({ version: z.string(), description: z.string(), cases: z.array(item).min(1) });
 
-export function loadRetrievalDataset() {
-  return Dataset(RetrievalCaseSchema).parse(
-    JSON.parse(readFileSync(datasetPath('retrieval.json'), 'utf8')),
-  );
-}
+/**
+ * regression: cases the rules were corrected against; must keep passing.
+ * heldout: never used to change the system; estimates behavior on new input.
+ */
+export const DATASET_SPLITS = ['regression', 'heldout'] as const;
+export type DatasetSplit = (typeof DATASET_SPLITS)[number];
 
-export function loadAgentDataset() {
-  return Dataset(AgentCaseSchema).parse(
-    JSON.parse(readFileSync(datasetPath('agent.json'), 'utf8')),
+const load = <T extends z.ZodType>(split: DatasetSplit, name: string, item: T) =>
+  Dataset(item).parse(
+    JSON.parse(readFileSync(datasetPath(split === 'heldout' ? `heldout/${name}` : name), 'utf8')),
   );
-}
+
+export const loadRetrievalDataset = (split: DatasetSplit = 'regression') =>
+  load(split, 'retrieval.json', RetrievalCaseSchema);
+
+export const loadAgentDataset = (split: DatasetSplit = 'regression') =>
+  load(split, 'agent.json', AgentCaseSchema);

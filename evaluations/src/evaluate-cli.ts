@@ -1,7 +1,7 @@
 /**
  * pnpm ai:evaluate [--suite retrieval|agent|all] [--modes lexical,vector,hybrid]
  *                  [--embeddings local|openai|gemini] [--provider mock|openai|gemini]
- *                  [--k 5] [--no-save] [--min-pass 0.9]
+ *                  [--dataset regression|heldout|all] [--k 5] [--no-save] [--min-pass 0.9]
  *
  * Runs the evaluation datasets against the local database and writes results
  * to evaluations/results/*.json and the evaluation_runs table. Real LLM runs
@@ -9,8 +9,11 @@
  * suite is reported as "not run". Mock results describe the deterministic
  * pipeline, never language-model quality.
  *
+ * --dataset    regression (default), heldout, or both. Held-out cases must never be
+ *              used to change the system; see docs/ai-evaluation.md
  * --no-save    print results only (no JSON files, no database rows), e.g. in CI
- * --min-pass   exit non-zero if any run's pass rate is below this fraction
+ * --min-pass   exit non-zero if a regression run's pass rate is below this
+ *              fraction; held-out runs are reported but never gate
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -25,7 +28,12 @@ import type { Database, Prisma } from '@careguide/database';
 import { BookingService, DirectoryService, ProviderSearchService } from '@careguide/domain';
 import { RetrievalModeSchema, type RetrievalMode } from '@careguide/shared';
 import { runAgentCase, summarizeAgent, type AgentCaseResult } from './agent-suite.js';
-import { loadAgentDataset, loadRetrievalDataset } from './datasets.js';
+import {
+  DATASET_SPLITS,
+  loadAgentDataset,
+  loadRetrievalDataset,
+  type DatasetSplit,
+} from './datasets.js';
 import { runRetrievalSuite } from './retrieval-suite.js';
 import { db as createDb, embeddingProvider, env, flag } from './runtime.js';
 
@@ -33,6 +41,7 @@ const RESULTS_DIR = fileURLToPath(new URL('../results/', import.meta.url));
 
 interface RunRecord {
   suite: 'retrieval' | 'agent';
+  split: DatasetSplit;
   mode: string;
   category: 'retrieval' | 'deterministic' | 'llm';
   datasetVersion: string;
@@ -48,8 +57,10 @@ const passRates: { name: string; rate: number }[] = [];
 async function save(db: Database, run: RunRecord, persist: boolean) {
   const metrics = run.metrics as Record<string, unknown>;
   const rate = metrics['passRate'] ?? metrics['taskCompletionRate'];
-  if (typeof rate === 'number') passRates.push({ name: `${run.suite}:${run.mode}`, rate });
-  const file = `${RESULTS_DIR}${run.suite}-${run.mode}.json`;
+  if (typeof rate === 'number' && run.split === 'regression')
+    passRates.push({ name: `${run.suite}:${run.mode}`, rate });
+  const split = run.split === 'heldout' ? '-heldout' : '';
+  const file = `${RESULTS_DIR}${run.suite}${split}-${run.mode.replace(/[^\w.-]+/g, '_')}.json`;
   if (!persist) return `${file} (not written: --no-save)`;
   mkdirSync(RESULTS_DIR, { recursive: true });
   const payload = {
@@ -65,22 +76,20 @@ async function save(db: Database, run: RunRecord, persist: boolean) {
     cases: run.cases,
   };
   writeFileSync(file, `${JSON.stringify(payload, null, 2)}\n`);
-  {
-    await db.evaluationRun.create({
-      data: {
-        id: randomUUID(),
-        suite: run.suite,
-        mode: run.mode,
-        category: run.category,
-        datasetVersion: run.datasetVersion,
-        caseCount: run.cases.length,
-        metrics: run.metrics as Prisma.InputJsonValue,
-        cases: run.cases as Prisma.InputJsonValue,
-        startedAt: run.startedAt,
-        finishedAt: run.finishedAt,
-      },
-    });
-  }
+  await db.evaluationRun.create({
+    data: {
+      id: randomUUID(),
+      suite: run.suite,
+      mode: run.mode,
+      category: run.category,
+      datasetVersion: run.datasetVersion,
+      caseCount: run.cases.length,
+      metrics: run.metrics as Prisma.InputJsonValue,
+      cases: run.cases as Prisma.InputJsonValue,
+      startedAt: run.startedAt,
+      finishedAt: run.finishedAt,
+    },
+  });
   return file;
 }
 
@@ -90,15 +99,15 @@ function printMetrics(title: string, metrics: Record<string, number | null>) {
     const shown =
       value === null
         ? 'n/a'
-        : /Ms$|Tokens$|^k$/.test(key)
+        : /(Ms|Tokens|Cases|Turns)$|^k$/.test(key)
           ? String(value)
           : `${(value * 100).toFixed(1)}%`;
     console.info(`  ${key.padEnd(28)} ${shown}`);
   }
 }
 
-async function evaluateRetrieval(db: Database, persist: boolean) {
-  const dataset = loadRetrievalDataset();
+async function evaluateRetrieval(db: Database, split: DatasetSplit, persist: boolean) {
+  const dataset = loadRetrievalDataset(split);
   const k = Number(flag('k') ?? env('RETRIEVAL_TOP_K', '5'));
   const embeddings = await embeddingProvider(flag('embeddings'));
   const retriever = new KnowledgeRetriever(db, embeddings, { topK: k, minVectorSimilarity: 0 });
@@ -119,6 +128,7 @@ async function evaluateRetrieval(db: Database, persist: boolean) {
       db,
       {
         suite: 'retrieval',
+        split,
         mode,
         category: 'retrieval',
         datasetVersion: dataset.version,
@@ -131,14 +141,14 @@ async function evaluateRetrieval(db: Database, persist: boolean) {
       persist,
     );
     printMetrics(
-      `retrieval:${mode} — ${result.description} — ${dataset.cases.length} cases → ${file}`,
+      `retrieval:${mode} [${dataset.version}] — ${result.description} — ${dataset.cases.length} cases → ${file}`,
       result.metrics,
     );
   }
 }
 
-async function evaluateAgent(db: Database, persist: boolean) {
-  const dataset = loadAgentDataset();
+async function evaluateAgent(db: Database, split: DatasetSplit, persist: boolean) {
+  const dataset = loadAgentDataset(split);
   const providerName = (flag('provider') ?? 'mock') as LlmProviderName;
   const key =
     providerName === 'openai'
@@ -202,6 +212,7 @@ async function evaluateAgent(db: Database, persist: boolean) {
     db,
     {
       suite: 'agent',
+      split,
       mode,
       category: provider.isMock ? 'deterministic' : 'llm',
       datasetVersion: dataset.version,
@@ -216,7 +227,10 @@ async function evaluateAgent(db: Database, persist: boolean) {
   const label = provider.isMock
     ? ' — deterministic mock pipeline, NOT language-model performance'
     : '';
-  printMetrics(`agent:${mode}${label} — ${dataset.cases.length} cases → ${file}`, metrics);
+  printMetrics(
+    `agent:${mode} [${dataset.version}]${label} — ${dataset.cases.length} cases → ${file}`,
+    metrics,
+  );
 
   await removeEvaluationUsers(db, userIds);
 }
@@ -235,11 +249,17 @@ async function removeEvaluationUsers(db: Database, userIds: string[]) {
 
 async function main() {
   const suite = flag('suite') ?? 'all';
+  const dataset = flag('dataset') ?? 'regression';
+  if (dataset !== 'all' && !(DATASET_SPLITS as readonly string[]).includes(dataset))
+    throw new Error(`Unknown --dataset "${dataset}"; use regression, heldout or all`);
   const persist = !process.argv.includes('--no-save');
   const db = createDb();
   try {
-    if (suite === 'retrieval' || suite === 'all') await evaluateRetrieval(db, persist);
-    if (suite === 'agent' || suite === 'all') await evaluateAgent(db, persist);
+    for (const split of DATASET_SPLITS) {
+      if (dataset !== 'all' && dataset !== split) continue;
+      if (suite === 'retrieval' || suite === 'all') await evaluateRetrieval(db, split, persist);
+      if (suite === 'agent' || suite === 'all') await evaluateAgent(db, split, persist);
+    }
   } finally {
     await db.$disconnect();
   }
