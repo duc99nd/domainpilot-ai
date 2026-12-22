@@ -24,11 +24,15 @@ if (/-pooler\./.test(url.hostname)) fail('This is the pooled address. Use the di
 if (values.confirm !== url.hostname)
   fail(`This changes the database on ${url.hostname}. Repeat with --confirm ${url.hostname}`);
 
+// "verify-full" is understood by the driver of the app, but the migration engine of Prisma
+// ignores it and would accept any certificate. It has a parameter of its own.
+if (url.searchParams.get('sslmode') === 'verify-full') url.searchParams.set('sslaccept', 'strict');
+
 // No key reaches the steps, and .env cannot fill a gap: an empty value counts as set.
 const env = {
   PATH: process.env.PATH,
   HOME: process.env.HOME,
-  DATABASE_URL: address,
+  DATABASE_URL: url.toString(),
   LLM_PROVIDER: 'mock',
   LLM_API_KEY: '',
   OPENAI_API_KEY: '',
