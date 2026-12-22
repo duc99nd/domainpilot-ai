@@ -113,7 +113,7 @@ Then set `RETRIEVAL_MODE=hybrid` and `EMBEDDING_PROVIDER=local`.
 
 - These conversation numbers describe the rule-based pipeline, **not a language model**. No real-LLM results are reported.
 - The gap between the splits is the point: hand-written rules break on new wording. The held-out run also found open defects, including emergency and medical phrasings that the guard misses and near-miss questions that the evidence gate lets through.
-- With a live model, turns answered by the fallback count as model failures.
+- With a live model, turns answered by the fallback count as model failures. Live runs use hybrid retrieval, so their baseline is the hybrid mock result, 34 of 38, not the lexical 38 of 38.
 
 Definitions, known defects and limitations are in [docs/ai-evaluation.md](docs/ai-evaluation.md).
 

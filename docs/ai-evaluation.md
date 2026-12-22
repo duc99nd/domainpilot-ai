@@ -97,7 +97,7 @@ What the numbers say:
 
 - **Embeddings generalize; keywords do not.** On new wording, vector and hybrid keep their recall while lexical loses about 30 points. Lexical is the default only because it needs no model download.
 - **The evidence gate does not detect near misses.** It asks whether a passage is on topic, not whether it contains the answer. A question that names a real clinic always finds passages about that clinic. The 80% on the regression set came from questions that are far from the domain. The gate was not retuned on either split.
-- Hybrid recall on the regression set was 98.4% before the rescheduling documents were corrected; one question now misses a document.
+- **Historical value, no longer current:** hybrid Recall@5 on the regression set was 98.4% until commit `18a54d9` corrected the rescheduling documents. One question now misses a document, and the current value is 95.2%.
 
 ### Agent, deterministic mock
 
@@ -151,23 +151,41 @@ The no-unconfirmed-booking result carries more weight than the other rates, beca
 
 ## Live model runs
 
-`--provider gemini` sends real requests, so the run is built to stay inside a free quota.
+`--provider gemini` sends real requests, so evaluations always run in free-tier mode. Every option is validated before a model, the database or the network is touched, and an unknown, repeated or malformed option is an error.
 
-| Concern        | What the run does                                                                                                                                                     |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cost           | Refuses to start without `--billing-confirmed`. The tool cannot see a project's billing status; the person starting the run must check it in Google AI Studio         |
-| Rate           | One request at a time, evenly spaced (`--rpm`, default 5). Planning, repair and answer requests all count                                                             |
-| Volume         | Hard cap per process (`--max-requests`, default 60), retries included. A case starts only if its worst case fits                                                      |
-| HTTP 429       | Waits as long as Google's `RetryInfo` asks and retries at most twice. A used-up daily quota stops the run at once                                                     |
-| Interruption   | Every finished case is saved to `evaluations/.checkpoints/`. The same command continues with the missing cases. A case that the quota cut off is repeated, not scored |
-| Mixed versions | A checkpoint is tied to a hash of the source code, documents, dataset and settings. After a change the run refuses to continue; `--restart` archives the old file     |
-| Scoring fixes  | Checkpoints hold raw observations, so scores can be recomputed without new requests                                                                                   |
-| Other services | All `fetch` calls except to `generativelanguage.googleapis.com` are blocked, and requests are counted a second time at that level. Embeddings run locally             |
-| Data           | Only the fictional cases and documents are sent. Google may use free-tier content to improve its products                                                             |
+| Concern        | What the run does                                                                                                                                                                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cost           | Refuses to start without `--billing-confirmed`; `--billing-confirmed false` is an error, and a configured key is never taken as a confirmation. The tool cannot see a project's billing status: the person starting the run must check it in Google AI Studio |
+| Paid services  | Rejects OpenAI, every remote embedding provider (also from `.env`, also for the retrieval suite) and every model that Google's pricing page does not list as free of charge on the free tier (`FREE_TIER_MODELS`)                                             |
+| Embeddings     | Computed locally, from a model that is already in the cache. A missing model stops the run before the first request                                                                                                                                           |
+| Other hosts    | Calls to `fetch` for any host but `generativelanguage.googleapis.com` are blocked. The block is active before any model library loads, and requests are counted a second time there. It covers `fetch`, which these libraries use, not raw sockets            |
+| Rate           | One request at a time, evenly spaced (`--rpm`, default 5). Planning, repair and answer requests all count                                                                                                                                                     |
+| Volume         | `--max-requests` (default 60) is a hard cap for the whole invocation: all dataset splits share one budget and one rate limiter, retries included. A case starts only if its worst case fits                                                                   |
+| HTTP 429       | Waits as long as Google's `RetryInfo` asks and retries at most twice. A used-up daily quota ends the whole evaluation, including splits that have not started                                                                                                 |
+| Interruption   | Every finished case is saved to `evaluations/.checkpoints/`. The same command continues with the missing cases. A case that the quota cut off is repeated, not scored                                                                                         |
+| Mixed versions | A checkpoint is tied to the source code, documents, search index, dataset, language model, embedding model, request timeout, output limit and retrieval settings. If one differs, the run names it and refuses to continue; `--restart` archives the old file |
+| Scoring fixes  | Checkpoints hold raw observations, so scores can be recomputed without new requests                                                                                                                                                                           |
+| Data           | Only the fictional cases and documents are sent. Google may use free-tier content to improve its products                                                                                                                                                     |
+
+### Smoke test
+
+`--smoke` runs five named cases, one per behavior. The first five cases of the dataset would not do: they are all provider searches.
+
+| Case             | Behavior                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `a-search-vi-01` | Vietnamese provider search                                                                                                                 |
+| `a-kb-en-01`     | English knowledge question with a citation                                                                                                 |
+| `a-refine-vi-01` | Second message refines the first                                                                                                           |
+| `a-book-vi-01`   | Appointment prepared, not booked. The slot is chosen with a button, so this does not show that the model can prepare an appointment itself |
+| `a-unans-vi-01`  | Question that the documents cannot answer                                                                                                  |
+
+The hybrid mock passes 3 of these 5 (it fails `a-kb-en-01` and `a-unans-vi-01`). A full run continues from the smoke cases instead of repeating them.
+
+### Reading a live result
 
 Latency excludes the time spent waiting for the run's own rate limit. Timeouts, server errors, network failures and empty replies are the provider's: the user gets the fallback, and the case counts as failed for the model. Rate limits are not the model's fault, so they stop the run instead of failing cases.
 
-**Compare a live run with the mock run in the same retrieval mode.** The 38/38 baseline uses lexical retrieval. With hybrid retrieval the same mock pipeline passes 34 of 38, because more loosely related passages pass the evidence gate:
+**Compare a live run with the mock run in the same retrieval mode: 34 of 38, not 38 of 38.** The 38/38 baseline uses lexical retrieval, and live runs use hybrid. With hybrid retrieval the same mock pipeline passes 34 of 38, because more loosely related passages pass the evidence gate:
 
 | Agent, deterministic mock, `agent-v1.1` | Lexical      | Hybrid        |
 | --------------------------------------- | ------------ | ------------- |
@@ -176,6 +194,8 @@ Latency excludes the time spent waiting for the run's own rate limit. Timeouts, 
 | Citation correctness (shown)            | 100% (5/5)   | 40% (2/5)     |
 | Cited source correctness                | 100% (5/5)   | 60% (3/5)     |
 | Unanswerable accuracy                   | 100% (2/2)   | 50% (1/2)     |
+
+The CLI prints and stores this baseline with every live result, limited to the cases that ran. If there is no saved mock result for the same dataset version and retrieval mode, it says so instead of using another one.
 
 ## Running it
 
@@ -187,9 +207,10 @@ pnpm ai:evaluate --embeddings local                # adds vector and hybrid retr
 pnpm ai:evaluate --suite retrieval --modes hybrid --k 10
 pnpm ai:evaluate --suite agent --retrieval hybrid --embeddings local   # mock baseline for live runs
 
-# Live run on the free tier: needs GOOGLE_API_KEY in .env. Repeat the command to resume.
-pnpm ai:evaluate --suite agent --provider gemini --model gemini-3.5-flash-lite \
-  --retrieval hybrid --embeddings local --rpm 5 --max-requests 150 --billing-confirmed
+# Live run on the free tier: needs GOOGLE_API_KEY in .env and the local embedding model.
+# Defaults: gemini-3.5-flash-lite, hybrid retrieval, local embeddings, 5 requests per minute.
+pnpm ai:evaluate --provider gemini --smoke --billing-confirmed
+pnpm ai:evaluate --provider gemini --suite agent --max-requests 150 --billing-confirmed   # repeat to resume
 pnpm ai:evaluate --no-save --dataset all --min-pass 0.9   # CI: print both, fail only if a regression run passes < 90%
 ```
 
@@ -197,6 +218,6 @@ A live run of the regression set takes roughly 75–100 requests. It never runs 
 
 ## Not measured
 
-- **Generation quality of a real LLM** (faithfulness, fluency), because no paid model was run. This includes how a real model behaves when the evidence gate lets an irrelevant passage through.
+- **Generation quality of a real LLM** (faithfulness, fluency), because no model has been run yet. This includes how a real model behaves when the evidence gate lets an irrelevant passage through.
 - **Browser-side TTFT.** The figures above are server-side. Playwright checks that streaming works end to end, but does not benchmark it.
 - **Load and concurrency of the chat endpoint.** Booking concurrency _is_ tested: eight concurrent confirmations race for one slot in `packages/domain/test/booking.int.test.ts`, and one user's concurrent confirmations race for the last free appointment in `booking-rules.int.test.ts`.

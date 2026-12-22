@@ -88,6 +88,7 @@ Status legend: `[x]` done and verified · `[~]` partial · `[ ]` not started
 - [x] Provider errors classified; every rate reports its sample size
 - [x] Live runs: request spacing, hard request cap, retry delay, stop on daily quota, checkpoint and resume, blocked third-party hosts
 - [x] Mock baseline with hybrid retrieval, the mode used for live runs (34 of 38)
+- [x] Review fixes: strict options, free-tier mode without remote embeddings or paid providers, one quota for all splits, embedding model and timeout in the checkpoint fingerprint, explicit smoke cases
 - [ ] Free-tier status of the API project confirmed by its owner
 - [ ] Smoke test with 5 cases
 - [ ] Full run of the 38 regression cases, failure analysis and published results

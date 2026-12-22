@@ -66,7 +66,7 @@ The chunking **config key** is `heading-v1:<chunkSize>:<overlap>` (`chunkConfigK
 4. Delete documents that no longer exist on disk.
 5. If an embedding provider is configured, embed only chunks that lack a current embedding for that model (see below).
 
-The report (`created`, `updated`, `unchanged`, `removed`, `chunks`, `embedded`, `embeddingsUpToDate`) makes a second run on an unchanged corpus visibly a no-op. Flags: `--embeddings local|openai|gemini`, `--reembed`, `--verbose`.
+The report (`created`, `updated`, `unchanged`, `removed`, `chunks`, `embedded`, `embeddingsUpToDate`) makes a second run on an unchanged corpus visibly a no-op. Flags: `--embeddings local|openai|gemini`, `--reembed`, `--verbose`. Remote embeddings (`openai`, `gemini`) can cost money and also need `--billing-confirmed`.
 
 ## Embeddings
 
