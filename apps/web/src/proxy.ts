@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 /** Security rules for pages. The API has its own in apps/api/src/common/origin.ts. */
 export function proxy(request: NextRequest): NextResponse {
+  // No page uses resized images, and the container does not have the library for them.
+  if (request.nextUrl.pathname === '/_next/image') return new NextResponse(null, { status: 404 });
+
   const origin = process.env['WEB_ORIGIN'];
   const isPublic = process.env['PUBLIC_MODE'] === 'true' && Boolean(origin);
 
@@ -39,4 +42,4 @@ export function proxy(request: NextRequest): NextResponse {
   return response;
 }
 
-export const config = { matcher: ['/((?!api/|_next/static|_next/image).*)'] };
+export const config = { matcher: ['/((?!api/|_next/static).*)'] };
