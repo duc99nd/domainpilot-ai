@@ -6,14 +6,8 @@ import {
   type SearchCriteria,
   type Understanding,
 } from '@careguide/shared';
-import type { ToolCall } from './tools.js';
-
-let counter = 0;
-const callId = () => `call_${Date.now().toString(36)}_${(counter++).toString(36)}`;
-
-function call(name: string, args: unknown): ToolCall {
-  return { id: callId(), name, args };
-}
+import type { ToolCall } from '../../agent/domain.js';
+import { toolCall as call } from '../../agent/tool-runtime.js';
 
 const CLARIFY = {
   vi: {
@@ -160,16 +154,14 @@ export function planFromUnderstanding(
     }
     case 'reschedule_appointment':
       return [call('getAppointments', { scope: 'upcoming', purpose: 'reschedule' })];
-    case 'greeting':
-    case 'out_of_scope':
-    case 'medical_advice':
-    case 'emergency':
+    // Greetings, refusals and intents of other domains need no tool.
+    default:
       return [];
   }
 }
 
 /** UI button clicks map straight to tools; no language understanding involved. */
-export function planFromAction(action: ChatAction): ToolCall[] {
+export function planFromAction(action: ChatAction): ToolCall[] | null {
   switch (action.type) {
     case 'show_slots':
       return [
@@ -182,10 +174,7 @@ export function planFromAction(action: ChatAction): ToolCall[] {
       return [call('prepareAppointment', { slotId: action.slotId })];
     case 'compare':
       return [call('compareProviders', { providerIds: action.providerIds })];
+    default:
+      return null;
   }
-}
-
-/** True when the text names a CareGuide reference code. */
-export function hasReferenceCode(text: string): boolean {
-  return /\bCG-[A-Z0-9]{6}\b/.test(normalizeText(text).toUpperCase());
 }

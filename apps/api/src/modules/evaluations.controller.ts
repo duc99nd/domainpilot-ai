@@ -18,6 +18,7 @@ export class EvaluationsController {
       take: 50,
       select: {
         id: true,
+        domain: true,
         suite: true,
         mode: true,
         category: true,

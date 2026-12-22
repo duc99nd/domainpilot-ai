@@ -2,16 +2,27 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import {
+  DOC_TYPES_BY_DOMAIN,
   DocTypeSchema,
   LocaleSchema,
   normalizeText,
   toNfc,
   type DocType,
+  type DomainId,
   type Locale,
 } from '@careguide/shared';
 import { z } from 'zod';
 
+/** Folders under the knowledge-base root that belong to another domain than healthcare. */
+const DOMAIN_FOLDERS: Partial<Record<string, DomainId>> = { store: 'store' };
+
+/** The location decides the domain; a document cannot claim another one in its header. */
+export function domainOfPath(sourcePath: string): DomainId {
+  return DOMAIN_FOLDERS[sourcePath.split('/')[0]!] ?? 'healthcare';
+}
+
 export interface SourceDocument {
+  domain: DomainId;
   /** Path relative to the knowledge-base root, always with forward slashes. */
   sourcePath: string;
   title: string;
@@ -61,8 +72,14 @@ export function parseDocument(sourcePath: string, raw: string): SourceDocument {
       `Invalid front matter in ${sourcePath}: ${parsed.error.issues.map((i) => i.path.join('.')).join(', ')}`,
     );
   }
+  const domain = domainOfPath(sourcePath);
+  if (!(DOC_TYPES_BY_DOMAIN[domain] as readonly string[]).includes(parsed.data.docType))
+    throw new Error(`${sourcePath}: docType "${parsed.data.docType}" is not used in ${domain}`);
+  if (domain !== 'healthcare' && parsed.data.clinic)
+    throw new Error(`${sourcePath}: only healthcare documents belong to a clinic`);
   const normalizedBody = body.trim();
   return {
+    domain,
     sourcePath,
     title: parsed.data.title,
     docType: parsed.data.docType,

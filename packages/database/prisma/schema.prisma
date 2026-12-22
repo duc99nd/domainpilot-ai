@@ -231,6 +231,8 @@ model PendingAction {
   userId         String            @map("user_id") @db.Uuid
   user           DemoUser          @relation(fields: [userId], references: [id])
   conversationId String?           @map("conversation_id") @db.Uuid
+  /// The domain whose confirmation endpoint may consume this action.
+  domain         String            @default("healthcare")
   kind           PendingActionKind
   payload        Json
   tokenHash      String            @unique @map("token_hash")
@@ -250,6 +252,8 @@ model Conversation {
   id        String    @id @db.Uuid
   userId    String    @map("user_id") @db.Uuid
   user      DemoUser  @relation(fields: [userId], references: [id])
+  /// Assistant domain ("healthcare", "store"); bound when the row is created.
+  domain    String    @default("healthcare")
   title     String
   /// Zod-validated ConversationState (last criteria, last result ids, locale).
   state     Json
@@ -258,7 +262,7 @@ model Conversation {
   messages  Message[]
   toolExecutions ToolExecution[]
 
-  @@index([userId, updatedAt])
+  @@index([userId, domain, updatedAt])
   @@map("conversations")
 }
 
@@ -283,6 +287,7 @@ model ToolExecution {
   conversationId String?       @map("conversation_id") @db.Uuid
   conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   userId         String        @map("user_id") @db.Uuid
+  domain         String        @default("healthcare")
   toolName       String        @map("tool_name")
   status         String
   input          Json
@@ -301,6 +306,8 @@ model ToolExecution {
 
 model KnowledgeDocument {
   id          String          @id
+  /// The knowledge base this document belongs to; every search filters on it.
+  domain      String          @default("healthcare")
   /// Path relative to data/knowledge-base, e.g. "clinics/an-binh/parking.vi.md".
   sourcePath  String          @unique @map("source_path")
   title       String
@@ -314,7 +321,7 @@ model KnowledgeDocument {
   updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
   chunks      DocumentChunk[]
 
-  @@index([docType, language])
+  @@index([domain, docType, language])
   @@index([clinicId])
   @@map("knowledge_documents")
 }
@@ -356,6 +363,7 @@ model ChunkEmbedding {
 
 model EvaluationRun {
   id             String   @id @db.Uuid
+  domain         String   @default("healthcare")
   suite          String
   /// Pipeline under test, e.g. "retrieval:lexical", "agent:mock", "agent:openai:gpt-x".
   mode           String

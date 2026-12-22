@@ -3,11 +3,19 @@ import { ConversationStateSchema } from '@careguide/shared';
 import {
   clinicAlias,
   extractFees,
-  parseAmount,
   understandRuleBased,
   type NluVocabulary,
 } from './nlu.js';
-import { guardInput } from './guard.js';
+import { guardInput as guard } from '../../agent/guard.js';
+import { parseAmount } from '../../agent/text-match.js';
+import { createHealthcareDomain } from './index.js';
+
+/** The guard needs no service: it decides before any of them is called. */
+const DOMAIN = createHealthcareDomain({} as Parameters<typeof createHealthcareDomain>[0]);
+const guardInput = (text: string, limit: number) => {
+  const verdict = guard(text, limit, DOMAIN);
+  return verdict.kind === 'refuse' ? { kind: verdict.refusal.intent } : verdict;
+};
 
 // Monday 2026-12-21 09:00 in Hanoi.
 const NOW = new Date('2026-12-21T02:00:00.000Z');

@@ -5,10 +5,12 @@ import {
   tokenize,
   type Citation,
   type DocType,
+  type DomainId,
   type KnowledgeFilter,
   type Locale,
   type RetrievalMode,
 } from '@careguide/shared';
+import { CORPORA } from './corpus.js';
 import { toVectorLiteral, type EmbeddingProvider } from './embeddings.js';
 
 export interface RetrievedChunk {
@@ -37,76 +39,15 @@ export interface RetrievalResult {
   latencyMs: number;
 }
 
-/**
- * Bilingual, accent-folded query expansion. Documents exist in both languages
- * and users mix them ("parking o Moc Lan"), so a few domain synonyms raise
- * keyword recall without a model. Keys and values are already folded.
- */
-const SYNONYMS: Record<string, string[]> = {
-  parking: ['gui', 'xe', 'do'],
-  gui: ['parking'],
-  'do xe': ['parking', 'gui'],
-  'gui xe': ['parking'],
-  payment: ['thanh', 'toan'],
-  pay: ['payment', 'thanh', 'toan'],
-  'thanh toan': ['payment'],
-  insurance: ['bao', 'hiem'],
-  'bao hiem': ['insurance'],
-  documents: ['giay', 'to', 'mang', 'theo'],
-  bring: ['mang', 'theo', 'documents'],
-  'giay to': ['documents'],
-  cancel: ['huy', 'cancellation'],
-  cancellation: ['huy', 'cancel'],
-  huy: ['cancel', 'cancellation'],
-  reschedule: ['doi', 'lich', 'rescheduling'],
-  'doi lich': ['reschedule', 'rescheduling'],
-  wheelchair: ['xe', 'lan', 'accessibility'],
-  'xe lan': ['wheelchair', 'tiep', 'can'],
-  accessible: ['accessibility', 'tiep', 'can'],
-  hours: ['gio', 'mo', 'cua', 'opening'],
-  open: ['opening', 'gio', 'mo', 'cua'],
-  'gio mo cua': ['opening', 'hours'],
-  'mo cua': ['opening', 'hours'],
-  'gio lam viec': ['opening', 'hours', 'mo', 'cua'],
-  video: ['truc', 'tuyen', 'online'],
-  online: ['video', 'truc', 'tuyen'],
-  facilities: ['tien', 'ich'],
-  'tien ich': ['facilities'],
-  privacy: ['rieng', 'tu', 'retention'],
-  keep: ['kept', 'stored', 'retention', 'luu'],
-  history: ['conversation', 'conversations', 'chat'],
-  luu: ['kept', 'stored', 'retention'],
-  card: ['the'],
-};
-
-/**
- * Terms that occur in nearly every document of this corpus ("clinic",
- * "phòng khám", "bác sĩ"). Postgres FTS has no IDF weighting, so leaving them in
- * lets generic chunks outrank specific ones.
- */
-const CORPUS_STOPWORDS = new Set([
-  'phong',
-  'kham',
-  'clinic',
-  'bac',
-  'si',
-  'doctor',
-  'benh',
-  'vien',
-  'demo',
-  'careguide',
-]);
-
-export function expandQueryTerms(query: string): string[] {
+export function expandQueryTerms(query: string, domain: DomainId): string[] {
+  const { synonyms, stopwords } = CORPORA[domain];
   const folded = normalizeText(query);
   const terms = new Set(tokenize(query));
-  for (const [phrase, extra] of Object.entries(SYNONYMS)) {
+  for (const [phrase, extra] of Object.entries(synonyms)) {
     if (new RegExp(`(^|\\s)${phrase}(\\s|$)`).test(folded)) extra.forEach((t) => terms.add(t));
   }
   // Only plain ascii word characters reach the tsquery; everything else was folded or dropped.
-  return [...terms].filter(
-    (t) => /^[a-z0-9]+$/.test(t) && t.length > 1 && !CORPUS_STOPWORDS.has(t),
-  );
+  return [...terms].filter((t) => /^[a-z0-9]+$/.test(t) && t.length > 1 && !stopwords.has(t));
 }
 
 function termCoverage(queryTerms: string[], searchText: string): number {
@@ -129,8 +70,20 @@ interface ChunkRow {
   score: number;
 }
 
-function filterSql(filter: KnowledgeFilter): Prisma.Sql {
-  const parts: Prisma.Sql[] = [Prisma.sql`TRUE`];
+/**
+ * Which documents a search may see. The domain comes from the conversation or the page,
+ * never from a model; it is part of every query, before anything is ranked.
+ */
+export interface SearchScope {
+  domain: DomainId;
+  filter?: KnowledgeFilter;
+  /** Only documents that belong to no clinic, such as rules shared by all of them. */
+  generalOnly?: boolean;
+}
+
+function scopeSql({ domain, filter = {}, generalOnly }: SearchScope): Prisma.Sql {
+  const parts: Prisma.Sql[] = [Prisma.sql`d.domain = ${domain}`];
+  if (generalOnly) parts.push(Prisma.sql`d.clinic_id IS NULL`);
   if (filter.language) parts.push(Prisma.sql`d.language = ${filter.language}`);
   if (filter.docType) parts.push(Prisma.sql`d.doc_type = ${filter.docType}`);
   if (filter.clinicSlug) parts.push(Prisma.sql`c.slug = ${filter.clinicSlug}`);
@@ -166,25 +119,25 @@ export class KnowledgeRetriever {
   async retrieve(
     query: string,
     mode: RetrievalMode,
-    filter: KnowledgeFilter = {},
+    scope: SearchScope,
     topK = this.options.topK,
   ): Promise<RetrievalResult> {
     const started = performance.now();
     const effective = this.effectiveMode(mode);
-    const terms = expandQueryTerms(query);
+    const terms = expandQueryTerms(query, scope.domain);
     let chunks: RetrievedChunk[];
     let description: string;
     if (effective === 'lexical') {
-      chunks = await this.lexical(terms, filter, topK);
+      chunks = await this.lexical(terms, scope, topK);
       description =
         mode === 'lexical'
           ? 'lexical(postgres-fts)'
           : `lexical(postgres-fts) — ${mode} requested but no embedding model is configured`;
     } else if (effective === 'vector') {
-      chunks = await this.vector(query, terms, filter, topK);
+      chunks = await this.vector(query, terms, scope, topK);
       description = `vector(pgvector:${this.embeddings!.model})`;
     } else {
-      chunks = await this.hybrid(query, terms, filter, topK);
+      chunks = await this.hybrid(query, terms, scope, topK);
       description = `hybrid(rrf: postgres-fts + pgvector:${this.embeddings!.model})`;
     }
     return {
@@ -195,7 +148,7 @@ export class KnowledgeRetriever {
     };
   }
 
-  async lexical(terms: string[], filter: KnowledgeFilter, topK: number): Promise<RetrievedChunk[]> {
+  async lexical(terms: string[], scope: SearchScope, topK: number): Promise<RetrievedChunk[]> {
     if (terms.length === 0) return [];
     // OR semantics with cover-density ranking: chunks matching more (and closer)
     // terms rank higher. Terms are pre-sanitized to [a-z0-9]+.
@@ -208,7 +161,7 @@ export class KnowledgeRetriever {
       JOIN knowledge_documents d ON d.id = ch.document_id
       LEFT JOIN clinics c ON c.id = d.clinic_id
       WHERE to_tsvector('simple', ch.search_text) @@ to_tsquery('simple', ${tsquery})
-        AND ${filterSql(filter)}
+        AND ${scopeSql(scope)}
       ORDER BY score DESC, ch.id ASC
       LIMIT ${topK}`;
     return rows.map((row) => this.toChunk(row, terms));
@@ -217,7 +170,7 @@ export class KnowledgeRetriever {
   async vector(
     query: string,
     terms: string[],
-    filter: KnowledgeFilter,
+    scope: SearchScope,
     topK: number,
   ): Promise<RetrievedChunk[]> {
     if (!this.embeddings) throw new Error('Vector retrieval requires an embedding provider');
@@ -233,7 +186,7 @@ export class KnowledgeRetriever {
       LEFT JOIN clinics c ON c.id = d.clinic_id
       WHERE e.model = ${this.embeddings.model}
         AND e.dimensions = ${this.embeddings.dimensions}
-        AND ${filterSql(filter)}
+        AND ${scopeSql(scope)}
       ORDER BY e.embedding <=> ${vector}::vector ASC, ch.id ASC
       LIMIT ${topK}`;
     return rows
@@ -248,14 +201,14 @@ export class KnowledgeRetriever {
   async hybrid(
     query: string,
     terms: string[],
-    filter: KnowledgeFilter,
+    scope: SearchScope,
     topK: number,
     k = 60,
   ): Promise<RetrievedChunk[]> {
     const depth = Math.max(topK * 4, 20);
     const [lexical, vector] = await Promise.all([
-      this.lexical(terms, filter, depth),
-      this.vector(query, terms, filter, depth),
+      this.lexical(terms, scope, depth),
+      this.vector(query, terms, scope, depth),
     ]);
     return reciprocalRankFusion([lexical, vector], k).slice(0, topK);
   }

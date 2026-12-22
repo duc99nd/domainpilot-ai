@@ -1,21 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { Database, Prisma } from '@careguide/database';
-import type { BookingService, DirectoryService, ProviderSearchService } from '@careguide/domain';
 import { DomainError } from '@careguide/domain';
 import {
-  ConversationStateSchema,
-  SearchCriteriaSchema,
   type ChatRequest,
-  type ConversationState,
-  type Locale,
+  type DomainId,
   type ResponseMeta,
   type RetrievalMode,
 } from '@careguide/shared';
 import type { ChatTurn, LlmProvider } from '../llm/provider.js';
 import type { KnowledgeRetriever } from '../rag/retrieval.js';
+import { KNOWLEDGE_TOOL } from './common-tools.js';
+import type { DomainModule, DomainRegistry, ToolCall, ToolResult } from './domain.js';
 import { runAgent, type AgentEvent } from './graph.js';
-import { clinicAlias, type NluVocabulary } from './nlu.js';
-import type { ToolCall, ToolResult } from './tools.js';
 
 export interface ChatServiceConfig {
   maxToolCalls: number;
@@ -38,18 +34,15 @@ const HISTORY_CHARS = 500;
  * Orchestrates one chat turn: ownership check, persistence, agent run, state
  * update and audit logging. Every query is scoped by the caller's user id, so a
  * conversation id from another session is indistinguishable from a missing one.
+ *
+ * The domain is stored with the conversation when it is created. From then on the
+ * stored value decides which tools, documents and rules apply, whatever the client sends.
  */
 export class ChatService {
-  private vocabulary: Promise<NluVocabulary> | null = null;
-
   constructor(
     private readonly db: Database,
-    private readonly services: {
-      search: ProviderSearchService;
-      directory: DirectoryService;
-      booking: BookingService;
-      retriever: KnowledgeRetriever;
-    },
+    private readonly domains: DomainRegistry,
+    private readonly retriever: Pick<KnowledgeRetriever, 'retrieve'>,
     private readonly provider: LlmProvider,
     private readonly config: ChatServiceConfig,
   ) {}
@@ -58,29 +51,11 @@ export class ChatService {
     return { provider: this.provider.name, model: this.provider.model, mock: this.provider.isMock };
   }
 
-  private loadVocabulary(): Promise<NluVocabulary> {
-    this.vocabulary ??= (async () => {
-      const [clinics, providers] = await Promise.all([
-        this.db.clinic.findMany({ select: { slug: true, name: true } }),
-        this.db.provider.findMany({ select: { id: true, fullName: true } }),
-      ]);
-      return {
-        clinics: clinics.map((c) => ({
-          slug: c.slug,
-          name: c.name,
-          aliases: [clinicAlias(c.name), c.slug.replace(/-/g, ' ')],
-        })),
-        providers,
-      };
-    })();
-    return this.vocabulary;
-  }
-
-  async listConversations(userId: string) {
+  async listConversations(userId: string, domain: DomainId) {
     return this.db.conversation.findMany({
-      where: { userId },
+      where: { userId, domain },
       orderBy: { updatedAt: 'desc' },
-      select: { id: true, title: true, createdAt: true, updatedAt: true },
+      select: { id: true, domain: true, title: true, createdAt: true, updatedAt: true },
       take: 50,
     });
   }
@@ -93,6 +68,7 @@ export class ChatService {
     if (!conversation) throw new DomainError('NOT_FOUND', 'Conversation not found');
     return {
       id: conversation.id,
+      domain: conversation.domain as DomainId,
       title: conversation.title,
       messages: conversation.messages.map((m) => ({
         id: m.id,
@@ -118,8 +94,8 @@ export class ChatService {
   ): Promise<{ messageId: string; meta: ResponseMeta }> {
     const started = performance.now();
     const now = options.now ?? new Date();
-    const conversation = await this.ensureConversation(userId, request);
-    const state = ConversationStateSchema.parse(conversation.state ?? {});
+    const { conversation, domain } = await this.openConversation(userId, request);
+    const state = domain.parseState(conversation.state);
     const history = await this.history(conversation.id);
 
     await this.db.message.create({
@@ -148,18 +124,15 @@ export class ChatService {
       { text: request.text, action: request.action, locale: request.locale, history, state },
       {
         provider: this.provider,
+        domain,
         tools: {
           userId,
           conversationId: conversation.id,
           now,
-          search: this.services.search,
-          directory: this.services.directory,
-          booking: this.services.booking,
-          retriever: this.services.retriever,
+          retriever: this.retriever,
           retrievalMode: this.config.retrievalMode,
           topK: this.config.topK,
         },
-        vocabulary: await this.loadVocabulary(),
         maxToolCalls: this.config.maxToolCalls,
         maxInputChars: this.config.maxInputChars,
         llmTimeoutMs: this.config.llmTimeoutMs,
@@ -169,12 +142,12 @@ export class ChatService {
         signal: options.signal,
         onToolResult: async (call, result) => {
           toolNames.push(call.name);
-          await this.audit(userId, conversation.id, call, result);
+          await this.audit(userId, conversation.id, domain.id, call, result);
         },
       },
     );
 
-    const retrievalResult = outcome.results.find((r) => r.ok && r.name === 'searchKnowledgeBase');
+    const retrievalResult = outcome.results.find((r) => r.ok && r.name === KNOWLEDGE_TOOL);
     const meta: ResponseMeta = {
       provider: outcome.degraded ? `${this.provider.name}→rules` : this.provider.name,
       model: this.provider.model,
@@ -209,38 +182,44 @@ export class ChatService {
       }),
       this.db.conversation.update({
         where: { id: conversation.id },
-        data: {
-          state: nextState(
-            state,
-            outcome.results,
-            outcome.intent,
-            outcome.language,
-          ) as unknown as Prisma.InputJsonValue,
-        },
+        data: { state: outcome.nextState as unknown as Prisma.InputJsonValue },
       }),
     ]);
     return { messageId, meta };
   }
 
-  private async ensureConversation(userId: string, request: ChatRequest) {
+  /** Load or create the conversation, and check that the request fits its domain. */
+  private async openConversation(userId: string, request: ChatRequest) {
     const existing = await this.db.conversation.findUnique({
       where: { id: request.conversationId },
     });
-    if (existing) {
-      if (existing.userId !== userId) throw new DomainError('NOT_FOUND', 'Conversation not found');
-      return existing;
-    }
+    if (existing && existing.userId !== userId)
+      throw new DomainError('NOT_FOUND', 'Conversation not found');
+    if (existing && request.domain && request.domain !== existing.domain)
+      throw new DomainError(
+        'DOMAIN_MISMATCH',
+        'This conversation belongs to another assistant. Start a new conversation instead.',
+      );
+    const domain: DomainModule = this.domains.get(
+      existing?.domain ?? request.domain ?? 'healthcare',
+    );
+    // Checked before anything is stored: a replayed button of the other domain leaves no trace.
+    if (request.action && !domain.actions.has(request.action.type))
+      throw new DomainError('ACTION_NOT_ALLOWED', 'This action is not part of the conversation');
+    if (existing) return { conversation: existing, domain };
     const title = (
       request.text ?? (request.locale === 'vi' ? 'Cuộc trò chuyện mới' : 'New conversation')
     ).slice(0, 60);
-    return this.db.conversation.create({
+    const conversation = await this.db.conversation.create({
       data: {
         id: request.conversationId,
         userId,
+        domain: domain.id,
         title,
-        state: ConversationStateSchema.parse({ locale: request.locale }),
+        state: domain.initialState(request.locale) as unknown as Prisma.InputJsonValue,
       },
     });
+    return { conversation, domain };
   }
 
   /** Recent text-only turns for the planner, bounded in count and length. */
@@ -266,6 +245,7 @@ export class ChatService {
   private async audit(
     userId: string,
     conversationId: string,
+    domain: DomainId,
     call: ToolCall,
     result: ToolResult,
   ): Promise<void> {
@@ -274,7 +254,9 @@ export class ChatService {
         id: randomUUID(),
         userId,
         conversationId,
-        toolName: call.name,
+        domain,
+        // The name comes from the model: it may be anything, of any length.
+        toolName: call.name.slice(0, 60),
         status: result.ok ? 'ok' : 'error',
         input: redactToolInput(call) as Prisma.InputJsonValue,
         resultCount: result.ok ? resultCount(result) : null,
@@ -300,38 +282,14 @@ export function redactToolInput(call: ToolCall): Record<string, unknown> {
 
 function resultCount(result: Extract<ToolResult, { ok: true }>): number | null {
   if (result.name === 'searchKnowledgeBase') return result.chunks.length;
-  if (result.providerIds.length) return result.providerIds.length;
+  if (result.entityIds.length) return result.entityIds.length;
   return Array.isArray(result.raw) ? result.raw.length : null;
 }
 
 /** Remove single-use confirmation tokens before a part is stored. */
 export function stripSecrets(part: StoredPart): StoredPart {
-  if (part.type === 'data-confirmation' && part.data && typeof part.data === 'object') {
-    return { ...part, data: { ...(part.data as Record<string, unknown>), token: null } };
+  if (part.data && typeof part.data === 'object' && 'token' in part.data) {
+    return { ...part, data: { ...part.data, token: null } };
   }
   return part;
-}
-
-export function nextState(
-  state: ConversationState,
-  results: ToolResult[],
-  intent: ConversationState['lastIntent'],
-  locale: Locale,
-): ConversationState {
-  const next: ConversationState = {
-    ...state,
-    locale,
-    lastIntent: intent,
-    turnCount: state.turnCount + 1,
-  };
-  const search = [...results].reverse().find((r) => r.ok && r.name === 'searchProviders');
-  if (search && search.ok) {
-    const criteria = SearchCriteriaSchema.safeParse((search.raw as { criteria: unknown }).criteria);
-    next.lastCriteria = criteria.success ? criteria.data : null;
-    next.lastProviderIds = search.providerIds.slice(0, 20);
-  } else {
-    const compared = results.find((r) => r.ok && r.name === 'compareProviders');
-    if (compared && compared.ok) next.lastProviderIds = compared.providerIds;
-  }
-  return ConversationStateSchema.parse(next);
 }

@@ -22,6 +22,13 @@ import {
   type SearchCriteria,
   type Understanding,
 } from '@careguide/shared';
+import {
+  anyPhrase,
+  detectLanguage,
+  extractPriceRange,
+  hasPhrase,
+  termMatches,
+} from '../../agent/text-match.js';
 
 export interface NluVocabulary {
   clinics: Array<{ slug: string; name: string; aliases: string[] }>;
@@ -65,121 +72,37 @@ export function clinicAlias(name: string): string {
   return folded.trim();
 }
 
-function hasPhrase(text: string, phrase: string): boolean {
-  const folded = normalizeText(phrase);
-  return new RegExp(
-    `(^|[^a-z0-9])${folded.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`,
-  ).test(text);
-}
-
-function anyPhrase(text: string, phrases: string[]): boolean {
-  return phrases.some((p) => hasPhrase(text, p));
-}
-
-// ---------------------------------------------------------------------------
-// Language
-// ---------------------------------------------------------------------------
-
-const VI_MARKERS = [
-  'toi',
-  'bac si',
-  'phong kham',
-  'lich',
-  'khong',
-  'nao',
-  'cho',
-  'giup',
-  'muon',
-  'gio',
-  'ngay',
-  'thu',
-  'sang',
-  'chieu',
-  'duoi',
-  'kham',
-  'nhu the nao',
-  'bao nhieu',
-  'co',
-  'gi',
-  'cua',
-  'hay',
-  'nhe',
-  'dat',
-  'huy',
-];
-const EN_MARKERS = [
-  'the',
-  'what',
-  'which',
-  'doctor',
-  'clinic',
-  'find',
-  'book',
-  'appointment',
-  'can',
-  'is',
-  'are',
-  'please',
-  'show',
-  'compare',
-  'my',
-  'tomorrow',
-  'available',
-  'need',
-  'should',
-  'how',
-  'where',
-  'cancel',
-];
-
-export function detectLanguage(text: string, fallback: Locale): Locale {
-  if (/[ăâđêôơưàáạảãằắặẳẵầấậẩẫèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/i.test(text))
-    return 'vi';
-  const folded = normalizeText(text);
-  const vi = VI_MARKERS.filter((m) => hasPhrase(folded, m)).length;
-  const en = EN_MARKERS.filter((m) => hasPhrase(folded, m)).length;
-  if (vi > en) return 'vi';
-  if (en > vi) return 'en';
-  return fallback;
-}
+/** Words that also reveal the language of a message about clinics. */
+export const LANGUAGE_MARKERS = {
+  vi: ['bac si', 'phong kham', 'lich', 'kham'],
+  en: ['doctor', 'clinic', 'book', 'appointment'],
+} as const;
 
 // ---------------------------------------------------------------------------
 // Criteria extraction
 // ---------------------------------------------------------------------------
 
-const HAS_DIACRITICS = /[\u0300-\u036fđĐ]/;
-
-/**
- * Accent folding makes "bác sĩ nói" (doctor speaks) and "bác sĩ nội" (internal
- * medicine) identical. When the user typed diacritics, a Vietnamese term must
- * also match with its diacritics; unaccented input falls back to folded matching.
- */
-function termMatches(folded: string, rawLower: string, term: string): boolean {
-  if (!hasPhrase(folded, term)) return false;
-  const userTypedAccents = HAS_DIACRITICS.test(rawLower.normalize('NFD'));
-  const termHasAccents = HAS_DIACRITICS.test(term.normalize('NFD'));
-  return (
-    !userTypedAccents || !termHasAccents || rawLower.includes(term.toLowerCase().normalize('NFC'))
-  );
-}
-
 export function extractSpecialty(folded: string, raw = folded): SearchCriteria['specialty'] {
-  const rawLower = raw.toLowerCase().normalize('NFC');
   // Longest term first so "nhi khoa" wins over shorter, more ambiguous terms.
   const candidates = SPECIALTIES.flatMap((s) =>
     s.terms.map((term) => ({ code: s.code, term })),
   ).sort((a, b) => normalizeText(b.term).length - normalizeText(a.term).length);
-  return candidates.find((c) => termMatches(folded, rawLower, c.term))?.code;
+  return candidates.find((c) => termMatches(folded, raw, c.term))?.code;
 }
 
 export function extractDistrict(folded: string): string | undefined {
   return HANOI_DISTRICTS.find((d) => d.terms.some((t) => hasPhrase(folded, t)))?.slug;
 }
 
+/** Slugs of every clinic the text names. */
+export function clinicsNamed(folded: string, vocabulary: NluVocabulary): string[] {
+  return vocabulary.clinics
+    .filter((c) => [c.name, ...c.aliases].some((a) => a.length >= 4 && hasPhrase(folded, a)))
+    .map((c) => c.slug);
+}
+
 export function extractClinic(folded: string, vocabulary: NluVocabulary): string | undefined {
-  return vocabulary.clinics.find((c) =>
-    [c.name, ...c.aliases].some((a) => a.length >= 4 && hasPhrase(folded, a)),
-  )?.slug;
+  return clinicsNamed(folded, vocabulary)[0];
 }
 
 export function extractSpokenLanguage(folded: string): SearchCriteria['language'] {
@@ -187,44 +110,12 @@ export function extractSpokenLanguage(folded: string): SearchCriteria['language'
     ?.code as SearchCriteria['language'];
 }
 
-const AMOUNT =
-  /(\d{1,3}(?:[.,\s]\d{3})+|\d+(?:[.,]\d+)?)\s*(k|nghin|ngan|ngan dong|nghin dong|tr|trieu|million|m|vnd|d|dong)?\b/;
-
-/** Parse "500.000đ", "500k", "1,2 triệu", "1.5 million" into VND. */
-export function parseAmount(raw: string): number | undefined {
-  const match = AMOUNT.exec(raw);
-  if (!match) return undefined;
-  const unit = match[2] ?? '';
-  let digits = match[1]!;
-  const isGrouped = /^\d{1,3}([.,\s]\d{3})+$/.test(digits);
-  digits = isGrouped ? digits.replace(/[.,\s]/g, '') : digits.replace(',', '.');
-  let value = Number(digits);
-  if (!Number.isFinite(value)) return undefined;
-  if (['k', 'nghin', 'ngan', 'ngan dong', 'nghin dong'].includes(unit)) value *= 1_000;
-  else if (['tr', 'trieu', 'million', 'm'].includes(unit)) value *= 1_000_000;
-  else if (value < 10_000) return undefined; // bare small numbers are not prices
-  return Math.round(value);
-}
-
 export function extractFees(folded: string): Pick<SearchCriteria, 'maxFeeVnd' | 'minFeeVnd'> {
-  const result: Pick<SearchCriteria, 'maxFeeVnd' | 'minFeeVnd'> = {};
-  const max =
-    /(duoi|it hon|khong qua|toi da|re hon|under|below|less than|at most|max(?:imum)?|cheaper than|<|<=|up to)\s*(?:muc\s*)?(\d[\d.,\s]*\s*(?:k|nghin dong|ngan dong|nghin|ngan|trieu|tr|million|m|vnd|dong|d)?)/.exec(
-      folded,
-    );
-  if (max) {
-    const amount = parseAmount(max[2]!);
-    if (amount) result.maxFeeVnd = amount;
-  }
-  const min =
-    /(tren|hon|over|above|more than|at least|tu|from|>|>=)\s*(\d[\d.,\s]*\s*(?:k|nghin dong|ngan dong|nghin|ngan|trieu|tr|million|m|vnd|dong|d)?)/.exec(
-      folded,
-    );
-  if (min && !/(it hon|re hon)/.test(min[0])) {
-    const amount = parseAmount(min[2]!);
-    if (amount && amount !== result.maxFeeVnd) result.minFeeVnd = amount;
-  }
-  return result;
+  const { max, min } = extractPriceRange(folded);
+  return {
+    ...(max === undefined ? {} : { maxFeeVnd: max }),
+    ...(min === undefined ? {} : { minFeeVnd: min }),
+  };
 }
 
 const WEEKDAY_TERMS: Array<[number, string[]]> = [
@@ -775,7 +666,7 @@ export function understandRuleBased(
   uiLocale: Locale = state.locale,
 ): Understanding {
   const folded = normalizeText(text);
-  const language = detectLanguage(text, uiLocale);
+  const language = detectLanguage(text, uiLocale, LANGUAGE_MARKERS);
 
   const providerNames = extractProviderNames(folded, vocabulary);
   // Names like "Mai" or "Vân Hà" also appear in clinic/day words; strip matched

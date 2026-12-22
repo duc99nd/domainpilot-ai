@@ -1,4 +1,4 @@
-import { MESSAGES } from '@careguide/ai';
+import { HEALTHCARE_MESSAGES as MESSAGES } from '@careguide/ai';
 import { normalizeText } from '@careguide/shared';
 
 /**

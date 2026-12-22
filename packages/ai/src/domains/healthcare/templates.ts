@@ -4,7 +4,6 @@ import {
   formatLocalDate,
   formatVnd,
   specialtyName,
-  tokenize,
   type AppointmentView,
   type Comparison,
   type ConfirmationSummary,
@@ -13,8 +12,10 @@ import {
   type SearchCriteria,
   type SearchResult,
 } from '@careguide/shared';
-import type { RetrievedChunk } from '../rag/retrieval.js';
-import type { ToolResult } from './tools.js';
+import type { ToolResult } from '../../agent/domain.js';
+import { extractiveAnswer } from '../../agent/extractive.js';
+import { COMMON_MESSAGES } from '../../agent/messages.js';
+import type { RetrievedChunk } from '../../rag/retrieval.js';
 
 const WEEKDAYS: Record<Locale, string[]> = {
   vi: ['', 'thứ Hai', 'thứ Ba', 'thứ Tư', 'thứ Năm', 'thứ Sáu', 'thứ Bảy', 'Chủ nhật'],
@@ -78,6 +79,11 @@ export function describeCriteria(criteria: SearchCriteria, locale: Locale): stri
   return parts.join(' · ');
 }
 
+const INTRO = {
+  vi: 'Theo tài liệu của phòng khám:',
+  en: 'According to the clinic documents:',
+} as const;
+
 export const MESSAGES = {
   emergency: {
     vi: '**Nếu đây là tình huống khẩn cấp, hãy gọi ngay 115** (cấp cứu) hoặc đến khoa cấp cứu gần nhất. Tôi chỉ là trợ lý đặt lịch hành chính cho các phòng khám hư cấu trong bản demo và không thể hỗ trợ tình huống y tế khẩn cấp.',
@@ -103,11 +109,6 @@ export const MESSAGES = {
     vi: 'Tôi không tìm thấy thông tin này trong tài liệu của phòng khám, nên không thể trả lời chắc chắn. Bạn có thể xem trang "Nguồn tài liệu" hoặc liên hệ trực tiếp phòng khám.',
     en: 'I couldn’t find this in the clinic knowledge base, so I can’t answer it reliably. You can browse the Sources page or contact the clinic directly.',
   },
-  tooLong: {
-    vi: (limit: number) => `Tin nhắn quá dài (tối đa ${limit} ký tự). Vui lòng rút gọn câu hỏi.`,
-    en: (limit: number) =>
-      `That message is too long (maximum ${limit} characters). Please shorten it.`,
-  },
   /** Short banners shown above the answer; the answer itself carries the full explanation. */
   notices: {
     emergency: {
@@ -118,22 +119,6 @@ export const MESSAGES = {
       vi: 'Ngoài phạm vi: trợ lý không chẩn đoán và không tư vấn thuốc hay điều trị.',
       en: 'Out of scope: the assistant does not diagnose or advise on medication or treatment.',
     },
-    injection: {
-      vi: 'Đã bỏ qua yêu cầu thay đổi hướng dẫn của trợ lý.',
-      en: 'A request to change the assistant’s instructions was ignored.',
-    },
-  },
-  degraded: {
-    vi: 'Nhà cung cấp AI đang không khả dụng. Kết quả dưới đây được tạo bằng chế độ dự phòng quy tắc (không dùng mô hình ngôn ngữ).',
-    en: 'The AI provider is unavailable. The results below come from the rule-based fallback (no language model).',
-  },
-  toolLimit: {
-    vi: 'Yêu cầu cần quá nhiều bước xử lý. Vui lòng chia nhỏ câu hỏi.',
-    en: 'That request needed too many steps. Please split it into smaller questions.',
-  },
-  toolError: {
-    vi: 'Tôi không thể hoàn tất thao tác này.',
-    en: 'I couldn’t complete that action.',
   },
   suggestions: {
     vi: [
@@ -184,11 +169,15 @@ const ERROR_TEXT: Record<string, Record<Locale, string>> = {
     vi: 'Tôi không xác định được bác sĩ bạn muốn. Hãy tìm kiếm lại và chọn từ danh sách.',
     en: 'I couldn’t tell which provider you meant. Please search again and pick from the list.',
   },
+  UNKNOWN_CLINIC: {
+    vi: 'Tôi chưa xác định được bạn muốn hỏi phòng khám nào. Vui lòng cho biết tên phòng khám.',
+    en: 'I couldn’t tell which clinic you mean. Please tell me the clinic’s name.',
+  },
   NOT_FOUND: { vi: 'Không tìm thấy dữ liệu yêu cầu.', en: 'The requested record was not found.' },
 };
 
 export function errorText(code: string, locale: Locale): string {
-  return ERROR_TEXT[code]?.[locale] ?? MESSAGES.toolError[locale];
+  return ERROR_TEXT[code]?.[locale] ?? COMMON_MESSAGES.toolError[locale];
 }
 
 function searchText(result: SearchResult, locale: Locale): string {
@@ -215,35 +204,6 @@ function searchText(result: SearchResult, locale: Locale): string {
       ? ' Chọn một khung giờ để xem tóm tắt đặt lịch.'
       : ' Pick a time slot to review a booking summary.';
   return head + clinicLine + tail;
-}
-
-/** Extractive answer for mock mode: the most relevant sentences of the top passages, cited. */
-export function extractiveAnswer(
-  question: string,
-  chunks: RetrievedChunk[],
-  locale: Locale,
-): string {
-  const terms = new Set(tokenize(question));
-  const picked: string[] = [];
-  chunks.slice(0, 2).forEach((chunk, index) => {
-    const sentences = chunk.content
-      .split(/(?<=[.!?])\s+|\n+/)
-      .map((s) => s.replace(/^[-*\d.)\s]+/, '').trim())
-      .filter((s) => s.length > 20);
-    const scored = sentences
-      .map((sentence, position) => ({
-        sentence,
-        position,
-        score: tokenize(sentence).filter((t) => terms.has(t)).length,
-      }))
-      .sort((a, b) => b.score - a.score || a.position - b.position)
-      .slice(0, index === 0 ? 3 : 1)
-      .sort((a, b) => a.position - b.position);
-    if (scored.length) picked.push(`${scored.map((s) => s.sentence).join(' ')} [${index + 1}]`);
-  });
-  const intro =
-    locale === 'vi' ? 'Theo tài liệu của phòng khám:' : 'According to the clinic documents:';
-  return `${intro}\n\n${picked.join('\n\n')}`;
 }
 
 function confirmationText(summary: ConfirmationSummary, locale: Locale): string {
@@ -347,7 +307,7 @@ export function composeTemplateAnswer(
       case 'searchKnowledgeBase':
         lines.push(
           evidence.length
-            ? extractiveAnswer(question, evidence, locale)
+            ? extractiveAnswer(question, evidence, INTRO[locale])
             : MESSAGES.noEvidence[locale],
         );
         break;

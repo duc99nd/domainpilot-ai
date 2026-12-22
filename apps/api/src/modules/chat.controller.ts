@@ -10,6 +10,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
   Res,
 } from '@nestjs/common';
@@ -20,7 +21,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { AgentEvent, ChatService } from '@careguide/ai';
 import { isDomainError } from '@careguide/domain';
-import { ChatRequestSchema } from '@careguide/shared';
+import { ChatRequestSchema, DomainIdSchema, type DomainId } from '@careguide/shared';
 import { UserId } from '../common/session.js';
 import { AGENT, CONFIG } from '../common/tokens.js';
 import { ZodPipe, jsonSchema } from '../common/zod.js';
@@ -28,6 +29,9 @@ import { loadConfig, type AppConfig } from '../config.js';
 
 const ChatBodySchema = ChatRequestSchema.and(z.object({ simulateOutage: z.boolean().optional() }));
 type ChatBody = z.infer<typeof ChatBodySchema>;
+
+/** Requests without a domain come from clients older than the store example. */
+const DomainQuerySchema = z.object({ domain: DomainIdSchema.default('healthcare') });
 
 const chatLimit = loadConfig().CHAT_RATE_LIMIT_PER_MINUTE;
 
@@ -139,9 +143,12 @@ export class ChatController {
   }
 
   @Get('conversations')
-  @ApiOperation({ summary: "The caller's conversations" })
-  list(@UserId() userId: string) {
-    return this.chat.listConversations(userId);
+  @ApiOperation({ summary: "The caller's conversations in one domain" })
+  list(
+    @UserId() userId: string,
+    @Query(new ZodPipe(DomainQuerySchema)) { domain }: { domain: DomainId },
+  ) {
+    return this.chat.listConversations(userId, domain);
   }
 
   @Get('conversations/:id')

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ToolInputSchemas, modelTools } from '../agent/tools.js';
+import { modelTools } from '../agent/tool-runtime.js';
+import { createHealthcareDomain } from '../domains/healthcare/index.js';
+
+const { tools: TOOLS } = createHealthcareDomain({} as Parameters<typeof createHealthcareDomain>[0]);
 import { classifyProviderError } from './errors.js';
 import { EmptyReplyError, ProviderUnavailableError, createLlmProvider } from './provider.js';
 
@@ -49,7 +52,7 @@ const gemini = (model = 'gemini-3.5-flash-lite') =>
     maxOutputTokens: 800,
     googleApiKey: 'not-a-real-key',
   });
-const PLAN = { system: 'S', history: [], user: 'Find a dermatologist', tools: modelTools() };
+const PLAN = { system: 'S', history: [], user: 'Find a dermatologist', tools: modelTools(TOOLS) };
 
 async function readAll(stream: AsyncGenerator<string, unknown>) {
   let text = '';
@@ -155,7 +158,7 @@ describe('Gemini adapter', () => {
     await (await gemini()).plan(PLAN);
     expect(JSON.stringify(requests[0]!.body)).not.toContain('"format"');
     const input = { providerId: 'prov_a', rescheduleAppointmentId: 'not-a-uuid' };
-    expect(ToolInputSchemas.getAvailableSlots.safeParse(input).error?.issues).toMatchObject([
+    expect(TOOLS['getAvailableSlots']!.input.safeParse(input).error?.issues).toMatchObject([
       { path: ['rescheduleAppointmentId'] },
     ]);
   });

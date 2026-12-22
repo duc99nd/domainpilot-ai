@@ -1,19 +1,19 @@
 /**
  * What may be shown when the language model writes text without evidence.
  *
- * A planner that calls no tool has seen no clinic data, so any fact in its text
+ * A planner that calls no tool has seen no data, so any fact in its text
  * is invented. The policy is fail-closed: such text is shown only when it is
  * purely a question back to the user. Everything else is replaced by a tool
  * call from the rule-based planner or by a fixed message.
  */
 import { normalizeText } from '@careguide/shared';
-import type { NluVocabulary } from './nlu.js';
-import type { ToolCall, ToolResult } from './tools.js';
+import { CLARIFY_TOOL, KNOWLEDGE_TOOL } from './common-tools.js';
+import type { ToolCall, ToolResult } from './domain.js';
 
 const MAX_CLARIFICATION_CHARS = 240;
 
 /**
- * Words that state something about a clinic, provider or appointment (accent-folded).
+ * Words that state something about a record or a policy (accent-folded).
  * They are rejected even if the user used them first: repeating "open on Sunday"
  * back turns the user's question into an answer.
  */
@@ -61,6 +61,18 @@ const CLAIM_TERMS = [
   'da xac nhan',
   'nam o',
   'co san',
+  'in stock',
+  'out of stock',
+  'sold out',
+  'shipped',
+  'delivered',
+  'refunded',
+  'returned',
+  'con hang',
+  'het hang',
+  'da giao',
+  'da gui',
+  'da hoan',
   'ban co biet',
 ];
 
@@ -75,21 +87,15 @@ function containsPhrase(folded: string, phrase: string): boolean {
 export interface ClarificationContext {
   /** Text the user has already seen or written: their message and the recent history. */
   known: string;
-  vocabulary: NluVocabulary;
+  /** Names of real records; one the user has not seen is a fact. */
+  names: readonly string[];
   /** The rules know a tool that looks up what the user asked for. */
   canLookUp: boolean;
 }
 
-/** Tools that return the facts a user asks about. A provider search only lists options. */
-const LOOKUP_TOOLS: ReadonlySet<string> = new Set([
-  'searchKnowledgeBase',
-  'searchClinics',
-  'getProviderDetails',
-  'getAvailableSlots',
-  'getAppointments',
-]);
-
-export const plansLookup = (calls: ToolCall[]) => calls.some((c) => LOOKUP_TOOLS.has(c.name));
+/** The plan contains a tool that returns facts; a search only lists options. */
+export const plansLookup = (calls: ToolCall[], isLookup: (tool: string) => boolean) =>
+  calls.some((c) => isLookup(c.name));
 
 /** Openings of a question addressed to the user (accent-folded, courtesy removed). */
 const QUESTION_OPENING =
@@ -111,19 +117,13 @@ function isQuestionToUser(sentence: string, canLookUp: boolean): boolean {
   return QUESTION_OPENING.test(text) && (!canLookUp || ASKS_FOR_DETAIL.test(text));
 }
 
-/** True when `text` contains a number or a clinic/provider name the user has not seen. */
-export function introducesSpecifics(
-  text: string,
-  { known, vocabulary }: ClarificationContext,
-): boolean {
+/** True when `text` contains a number or the name of a record the user has not seen. */
+export function introducesSpecifics(text: string, { known, names }: ClarificationContext): boolean {
   const folded = normalizeText(text);
   const knownFolded = normalizeText(known);
   const knownNumbers = new Set(knownFolded.match(/\d+/g) ?? []);
   if ((folded.match(/\d+/g) ?? []).some((n) => !knownNumbers.has(n))) return true;
-  return [
-    ...vocabulary.clinics.flatMap((c) => [c.name, ...c.aliases]).filter((a) => a.length >= 4),
-    ...vocabulary.providers.map((p) => p.fullName),
-  ]
+  return names
     .map((name) =>
       normalizeText(name)
         .replace(/[^a-z0-9]+/g, ' ')
@@ -132,13 +132,13 @@ export function introducesSpecifics(
     .some((name) => name && containsPhrase(folded, name) && !containsPhrase(knownFolded, name));
 }
 
-/** The same, plus wording that states something about a clinic, provider or appointment. */
+/** The same, plus wording that states something about a record or a policy. */
 function introducesFacts(text: string, context: ClarificationContext): boolean {
   if (introducesSpecifics(text, context)) return true;
   const folded = normalizeText(text);
-  // "When are you available?" asks about the user, not the clinic.
-  const aboutClinic = folded.replace(/\bare you (usually |generally )?(available|free)\b/g, ' ');
-  return CLAIM_TERMS.some((term) => containsPhrase(aboutClinic, term));
+  // "When are you available?" asks about the user, not the business.
+  const aboutBusiness = folded.replace(/\bare you (usually |generally )?(available|free)\b/g, ' ');
+  return CLAIM_TERMS.some((term) => containsPhrase(aboutBusiness, term));
 }
 
 /**
@@ -170,7 +170,7 @@ export function vetClarificationCalls(
   const kept: ToolCall[] = [];
   let dropped = 0;
   for (const call of calls) {
-    if (call.name !== 'askClarification') {
+    if (call.name !== CLARIFY_TOOL) {
       kept.push(call);
       continue;
     }
@@ -200,26 +200,23 @@ export function vetClarificationCalls(
 export function hasGroundingForAnswer(
   results: ToolResult[],
   acceptedEvidence: number,
-  templatedTools: ReadonlySet<string>,
+  isTemplated: (tool: string) => boolean,
 ): boolean {
-  const searchedKnowledge = results.some((r) => r.name === 'searchKnowledgeBase');
+  const searchedKnowledge = results.some((r) => r.name === KNOWLEDGE_TOOL);
   if (searchedKnowledge) return acceptedEvidence > 0;
-  return results.some((r) => r.ok && !templatedTools.has(r.name));
+  return results.some((r) => r.ok && !isTemplated(r.name));
 }
 
-/** Errors a model can fix by planning again. */
-export const REPAIRABLE_ERRORS = new Set([
-  'INVALID_TOOL_INPUT',
-  'UNKNOWN_TOOL',
-  'UNKNOWN_PROVIDER_REFERENCE',
-]);
+/** Errors a model can fix by planning again, in every domain. */
+export const REPAIRABLE_ERRORS = ['INVALID_TOOL_INPUT', 'UNKNOWN_TOOL'] as const;
 
 /** Hide a failed first attempt from the reply once a later call succeeded. */
-export function withoutRepairedFailures(results: ToolResult[]): ToolResult[] {
+export function withoutRepairedFailures(
+  results: ToolResult[],
+  repairable: ReadonlySet<string>,
+): ToolResult[] {
   return results.filter(
     (r, i) =>
-      r.ok ||
-      !REPAIRABLE_ERRORS.has(r.errorCode) ||
-      !results.slice(i + 1).some((later) => later.ok),
+      r.ok || !repairable.has(r.errorCode) || !results.slice(i + 1).some((later) => later.ok),
   );
 }

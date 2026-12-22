@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MESSAGES } from '@careguide/ai';
+import { HEALTHCARE_MESSAGES as MESSAGES } from '@careguide/ai';
 import { citedIndexes, classifyAnswer } from './answer-behavior.js';
 
 describe('classifyAnswer', () => {

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { modelTools } from '../agent/tools.js';
+import { modelTools } from '../agent/tool-runtime.js';
+import { createHealthcareDomain } from '../domains/healthcare/index.js';
+
+const { tools: TOOLS } = createHealthcareDomain({} as Parameters<typeof createHealthcareDomain>[0]);
 import { classifyProviderError } from './errors.js';
 import { parseGatewayUrl, type GatewayProtocol } from './gateway.js';
 import { EmptyReplyError, createLlmProvider } from './provider.js';
@@ -33,7 +36,7 @@ const gateway = (protocol: GatewayProtocol, baseUrl = 'https://gw.example/v1') =
     maxOutputTokens: 512,
     gateway: { baseUrl, apiKey: 'not-a-real-key', protocol, reasoningEffort: 'none' },
   });
-const PLAN = { system: 'S', history: [], user: 'Find a dermatologist', tools: modelTools() };
+const PLAN = { system: 'S', history: [], user: 'Find a dermatologist', tools: modelTools(TOOLS) };
 const ANSWER = { system: 'S', prompt: 'P' };
 
 async function readAll(stream: AsyncGenerator<string, unknown>) {

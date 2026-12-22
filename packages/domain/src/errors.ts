@@ -11,7 +11,10 @@ export type DomainErrorCode =
   | 'APPOINTMENT_LIMIT'
   | 'CHANGE_WINDOW_CLOSED'
   | 'APPOINTMENT_NOT_ACTIVE'
-  | 'PATIENT_NAME_REQUIRED';
+  | 'PATIENT_NAME_REQUIRED'
+  | 'UNKNOWN_DOMAIN'
+  | 'DOMAIN_MISMATCH'
+  | 'ACTION_NOT_ALLOWED';
 
 const STATUS: Record<DomainErrorCode, number> = {
   NOT_FOUND: 404,
@@ -26,6 +29,9 @@ const STATUS: Record<DomainErrorCode, number> = {
   CHANGE_WINDOW_CLOSED: 409,
   APPOINTMENT_NOT_ACTIVE: 409,
   PATIENT_NAME_REQUIRED: 400,
+  UNKNOWN_DOMAIN: 400,
+  DOMAIN_MISMATCH: 409,
+  ACTION_NOT_ALLOWED: 400,
 };
 
 export class DomainError extends Error {

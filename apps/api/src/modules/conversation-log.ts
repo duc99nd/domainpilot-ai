@@ -20,7 +20,7 @@ export class ConversationLog {
     });
     if (!action?.conversationId || action.userId !== userId) return;
     const conversation = await this.db.conversation.findFirst({
-      where: { id: action.conversationId, userId },
+      where: { id: action.conversationId, userId, domain: action.domain },
     });
     if (!conversation) return;
     await this.db.message.create({

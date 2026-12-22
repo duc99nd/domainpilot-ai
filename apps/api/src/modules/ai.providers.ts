@@ -2,21 +2,13 @@ import type { Provider } from '@nestjs/common';
 import {
   ChatService,
   KnowledgeRetriever,
+  createDomainRegistry,
   createEmbeddingProvider,
   createLlmProvider,
 } from '@careguide/ai';
 import type { Database } from '@careguide/database';
-import type { BookingService, DirectoryService, ProviderSearchService } from '@careguide/domain';
 import type { AppConfig } from '../config.js';
-import {
-  AGENT,
-  BOOKING,
-  CONFIG,
-  DATABASE,
-  DIRECTORY,
-  KNOWLEDGE,
-  SEARCH,
-} from '../common/tokens.js';
+import { AGENT, CONFIG, DATABASE, KNOWLEDGE } from '../common/tokens.js';
 
 export const aiProviders: Provider[] = [
   {
@@ -37,15 +29,8 @@ export const aiProviders: Provider[] = [
   },
   {
     provide: AGENT,
-    inject: [CONFIG, DATABASE, SEARCH, DIRECTORY, BOOKING, KNOWLEDGE],
-    useFactory: async (
-      config: AppConfig,
-      db: Database,
-      search: ProviderSearchService,
-      directory: DirectoryService,
-      booking: BookingService,
-      retriever: KnowledgeRetriever,
-    ) => {
+    inject: [CONFIG, DATABASE, KNOWLEDGE],
+    useFactory: async (config: AppConfig, db: Database, retriever: KnowledgeRetriever) => {
       const provider = await createLlmProvider({
         provider: config.LLM_PROVIDER,
         model: config.LLM_MODEL,
@@ -61,7 +46,7 @@ export const aiProviders: Provider[] = [
           reasoningEffort: config.LLM_REASONING_EFFORT,
         },
       });
-      return new ChatService(db, { search, directory, booking, retriever }, provider, {
+      return new ChatService(db, createDomainRegistry(db), retriever, provider, {
         maxToolCalls: config.AGENT_MAX_TOOL_CALLS,
         maxInputChars: config.CHAT_MAX_INPUT_CHARS,
         llmTimeoutMs: config.LLM_TIMEOUT_MS,

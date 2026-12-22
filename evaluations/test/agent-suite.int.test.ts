@@ -5,11 +5,11 @@ import {
   KnowledgeRetriever,
   MockProvider,
   ScriptedProvider,
+  createDomainRegistry,
   ingestKnowledgeBase,
   type LlmProvider,
 } from '@careguide/ai';
 import { createPrismaClient, type Database } from '@careguide/database';
-import { BookingService, DirectoryService, ProviderSearchService } from '@careguide/domain';
 import { runAgentCase, summarizeAgent } from '../src/agent-suite.js';
 import type { AgentCase } from '../src/datasets.js';
 
@@ -28,12 +28,8 @@ afterAll(async () => db.$disconnect());
 async function evaluate(provider: LlmProvider, cases: AgentCase[]) {
   const chat = new ChatService(
     db,
-    {
-      search: new ProviderSearchService(db),
-      directory: new DirectoryService(db),
-      booking: new BookingService(db),
-      retriever: new KnowledgeRetriever(db, null, { topK: 5, minVectorSimilarity: 0 }),
-    },
+    createDomainRegistry(db),
+    new KnowledgeRetriever(db, null, { topK: 5, minVectorSimilarity: 0 }),
     provider,
     { maxToolCalls: 6, maxInputChars: 1000, llmTimeoutMs: 5000, retrievalMode: 'lexical', topK: 5 },
   );

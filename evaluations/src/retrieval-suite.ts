@@ -1,6 +1,6 @@
 import type { KnowledgeRetriever } from '@careguide/ai';
 import { selectEvidence, type RetrievedChunk } from '@careguide/ai';
-import type { RetrievalMode } from '@careguide/shared';
+import type { DomainId, RetrievalMode } from '@careguide/shared';
 import type { RetrievalCase } from './datasets.js';
 import {
   mean,
@@ -40,6 +40,7 @@ export async function runRetrievalSuite(
   cases: RetrievalCase[],
   mode: RetrievalMode,
   k: number,
+  domain: DomainId = 'healthcare',
 ) {
   const results: RetrievalCaseResult[] = [];
   let description = '';
@@ -47,7 +48,7 @@ export async function runRetrievalSuite(
     const answerable = c.relevant.length > 0;
     let result;
     try {
-      result = await retriever.retrieve(c.query, mode, {}, k);
+      result = await retriever.retrieve(c.query, mode, { domain }, k);
     } catch (error) {
       // A failed query is a miss, not a missing data point.
       results.push({

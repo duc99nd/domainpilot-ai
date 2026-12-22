@@ -66,7 +66,13 @@ export async function ingestKnowledgeBase(
   const existing = new Map(
     (
       await db.knowledgeDocument.findMany({
-        select: { id: true, sourcePath: true, contentHash: true, chunkConfig: true },
+        select: {
+          id: true,
+          domain: true,
+          sourcePath: true,
+          contentHash: true,
+          chunkConfig: true,
+        },
       })
     ).map((d) => [d.sourcePath, d]),
   );
@@ -75,7 +81,12 @@ export async function ingestKnowledgeBase(
     const id = documentId(doc.sourcePath);
     const previous = existing.get(doc.sourcePath);
     existing.delete(doc.sourcePath);
-    if (previous && previous.contentHash === doc.contentHash && previous.chunkConfig === config) {
+    if (
+      previous &&
+      previous.domain === doc.domain &&
+      previous.contentHash === doc.contentHash &&
+      previous.chunkConfig === config
+    ) {
       report.unchanged += 1;
       continue;
     }
@@ -85,6 +96,7 @@ export async function ingestKnowledgeBase(
     const chunks = chunkDocument(doc, options);
     await db.$transaction(async (tx) => {
       const data = {
+        domain: doc.domain,
         sourcePath: doc.sourcePath,
         title: doc.title,
         language: doc.language,

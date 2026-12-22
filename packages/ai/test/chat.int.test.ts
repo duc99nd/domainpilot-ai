@@ -2,17 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPrismaClient, type Database } from '@careguide/database';
-import { BookingService, DirectoryService, ProviderSearchService } from '@careguide/domain';
+import { BookingService } from '@careguide/domain';
 import {
   ChatService,
   KnowledgeRetriever,
   MockProvider,
-  MESSAGES,
   ScriptedProvider,
+  createDomainRegistry,
   ingestKnowledgeBase,
   type AgentEvent,
   type LlmProvider,
 } from '../src/index.js';
+import { MESSAGES } from '../src/domains/healthcare/templates.js';
 
 const KB_ROOT = fileURLToPath(new URL('../../../data/knowledge-base', import.meta.url));
 
@@ -50,23 +51,13 @@ beforeAll(async () => {
   booking = new BookingService(db);
   const retriever = new KnowledgeRetriever(db, null, { topK: 5, minVectorSimilarity: 0 });
   withProvider = (provider) =>
-    new ChatService(
-      db,
-      {
-        search: new ProviderSearchService(db),
-        directory: new DirectoryService(db),
-        booking,
-        retriever,
-      },
-      provider,
-      {
-        maxToolCalls: 6,
-        maxInputChars: 2000,
-        llmTimeoutMs: 5000,
-        retrievalMode: 'lexical',
-        topK: 5,
-      },
-    );
+    new ChatService(db, createDomainRegistry(db), retriever, provider, {
+      maxToolCalls: 6,
+      maxInputChars: 2000,
+      llmTimeoutMs: 5000,
+      retrievalMode: 'lexical',
+      topK: 5,
+    });
   chat = withProvider(new MockProvider());
 }, 60_000);
 afterAll(async () => db.$disconnect());
@@ -87,7 +78,7 @@ describe('chat service (mock provider)', () => {
     await expect(chat.deleteConversation(bob, conversationId)).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
-    expect(await chat.listConversations(bob)).toHaveLength(0);
+    expect(await chat.listConversations(bob, 'healthcare')).toHaveLength(0);
     expect((await chat.getConversation(alice, conversationId)).messages).toHaveLength(2);
   });
 

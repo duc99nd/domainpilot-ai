@@ -3,19 +3,28 @@ import { ConversationStateSchema, type Locale } from '@careguide/shared';
 import { MockProvider } from '../llm/provider.js';
 import { ScriptedProvider, type ScriptedPlan } from '../llm/scripted.js';
 import type { RetrievedChunk } from '../rag/retrieval.js';
-import { runAgent, type AgentEvent, type AgentInput } from './graph.js';
-import type { NluVocabulary } from './nlu.js';
-import { MESSAGES } from './templates.js';
-import type { ToolContext } from './tools.js';
+import { runAgent, type AgentDeps, type AgentEvent, type AgentInput } from './graph.js';
+import { createHealthcareDomain } from '../domains/healthcare/index.js';
+import { MESSAGES as HEALTHCARE_MESSAGES } from '../domains/healthcare/templates.js';
+import { COMMON_MESSAGES } from './messages.js';
+
+const MESSAGES = { ...HEALTHCARE_MESSAGES, ...COMMON_MESSAGES };
 
 /**
  * The live-provider code paths of the agent, driven by a scripted non-mock
  * provider and in-memory services: no network, no database, no API key.
  */
-const VOCABULARY: NluVocabulary = {
-  clinics: [{ slug: 'moc-lan', name: 'Phòng khám Đa khoa Mộc Lan', aliases: ['moc lan'] }],
-  providers: [{ id: 'prov_hoang-bich-ngoc', fullName: 'Hoàng Bích Ngọc' }],
-};
+const DOMAIN = createHealthcareDomain({
+  db: {
+    clinic: { findMany: async () => [{ slug: 'moc-lan', name: 'Phòng khám Đa khoa Mộc Lan' }] },
+    provider: {
+      findMany: async () => [{ id: 'prov_hoang-bich-ngoc', fullName: 'Hoàng Bích Ngọc' }],
+    },
+  },
+  search: { search: async (criteria: unknown) => ({ criteria, total: 0, items: [], page: 1 }) },
+  directory: { searchClinics: async () => [] },
+  booking: { listAppointments: async () => [] },
+} as unknown as Parameters<typeof createHealthcareDomain>[0]);
 
 const PARKING: RetrievedChunk = {
   chunkId: 'c1',
@@ -38,15 +47,10 @@ function services(chunks: RetrievedChunk[]) {
     now: new Date('2026-12-21T02:00:00.000Z'),
     retrievalMode: 'lexical',
     topK: 5,
-    search: {
-      search: async (criteria: unknown) => ({ criteria, total: 0, items: [], page: 1 }),
-    },
-    directory: { searchClinics: async () => [] },
-    booking: { listAppointments: async () => [] },
     retriever: {
       retrieve: async () => ({ mode: 'lexical', description: 'fake', chunks, latencyMs: 1 }),
     },
-  } as unknown as Omit<ToolContext, 'knownProviderIds' | 'locale'>;
+  } as unknown as AgentDeps['tools'];
 }
 
 async function ask(
@@ -75,7 +79,7 @@ async function ask(
     {
       provider,
       tools: services(options.chunks ?? []),
-      vocabulary: VOCABULARY,
+      domain: DOMAIN,
       maxToolCalls: 6,
       maxInputChars: 1000,
       llmTimeoutMs: 1000,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OrderReferenceSchema } from './store.js';
 import { isLocalDate, isLocalTime } from './time.js';
 
 /**
@@ -9,6 +10,15 @@ import { isLocalDate, isLocalTime } from './time.js';
 
 export const LocaleSchema = z.enum(['vi', 'en']);
 export type Locale = z.infer<typeof LocaleSchema>;
+
+/**
+ * Assistant domains shipped with this repository. A domain is trusted, first-party
+ * code registered at build time; it is never loaded from user input. This id only
+ * selects a demo experience: it is not a tenant and grants no permission.
+ */
+export const DOMAIN_IDS = ['healthcare', 'store'] as const;
+export const DomainIdSchema = z.enum(DOMAIN_IDS);
+export type DomainId = z.infer<typeof DomainIdSchema>;
 
 export const SPECIALTY_CODES = [
   'dermatology',
@@ -233,7 +243,7 @@ export type ConfirmActionResult = z.infer<typeof ConfirmActionResultSchema>;
 // Knowledge base
 // ---------------------------------------------------------------------------
 
-export const DOC_TYPES = [
+const HEALTHCARE_DOC_TYPES = [
   'opening-hours',
   'booking-procedure',
   'cancellation-policy',
@@ -245,6 +255,15 @@ export const DOC_TYPES = [
   'insurance',
   'general',
 ] as const;
+const STORE_DOC_TYPES = ['shipping', 'returns', 'warranty', 'payment', 'general'] as const;
+
+/** Document types a domain may contain and its assistant may filter by. */
+export const DOC_TYPES_BY_DOMAIN = {
+  healthcare: HEALTHCARE_DOC_TYPES,
+  store: STORE_DOC_TYPES,
+} as const satisfies Record<DomainId, readonly string[]>;
+
+export const DOC_TYPES = [...HEALTHCARE_DOC_TYPES, 'shipping', 'returns', 'warranty'] as const;
 export const DocTypeSchema = z.enum(DOC_TYPES);
 export type DocType = z.infer<typeof DocTypeSchema>;
 
@@ -295,6 +314,12 @@ export const INTENTS = [
   'medical_advice',
   'emergency',
   'out_of_scope',
+  // Store support
+  'product_search',
+  'product_comparison',
+  'stock_check',
+  'order_status',
+  'return_request',
 ] as const;
 export const IntentSchema = z.enum(INTENTS);
 export type Intent = z.infer<typeof IntentSchema>;
@@ -316,8 +341,9 @@ export const UnderstandingSchema = z.object({
 });
 export type Understanding = z.infer<typeof UnderstandingSchema>;
 
+/** Conversation state of the healthcare domain; other domains define their own. */
 export const ConversationStateSchema = z.object({
-  locale: LocaleSchema.default('vi'),
+  locale: LocaleSchema.default('en'),
   lastCriteria: SearchCriteriaSchema.nullable().default(null),
   /** Provider ids shown in the most recent result list, in display order. */
   lastProviderIds: z.array(z.string()).max(20).default([]),
@@ -334,12 +360,24 @@ export const ChatActionSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('select_slot'), slotId: z.string().max(80) }),
   z.object({ type: z.literal('compare'), providerIds: z.array(z.string().max(80)).min(2).max(4) }),
+  // Store support
+  z.object({
+    type: z.literal('compare_products'),
+    productIds: z.array(z.string().max(80)).min(2).max(4),
+  }),
+  z.object({ type: z.literal('track_order'), reference: OrderReferenceSchema }),
+  z.object({ type: z.literal('return_order'), reference: OrderReferenceSchema }),
 ]);
 export type ChatAction = z.infer<typeof ChatActionSchema>;
 
 export const ChatRequestSchema = z
   .object({
     conversationId: z.string().uuid(),
+    /**
+     * Domain of a new conversation (healthcare when omitted). A stored conversation
+     * keeps its own domain: a different value here is rejected, never applied.
+     */
+    domain: DomainIdSchema.optional(),
     locale: LocaleSchema,
     /** Plain-text user message. */
     text: z.string().trim().min(1).max(4000).optional(),
@@ -360,6 +398,10 @@ export const STATUS_STEPS = [
   'comparing',
   'preparing_confirmation',
   'loading_appointments',
+  'searching_products',
+  'checking_stock',
+  'loading_orders',
+  'checking_return',
   'writing_answer',
 ] as const;
 export const StatusStepSchema = z.enum(STATUS_STEPS);

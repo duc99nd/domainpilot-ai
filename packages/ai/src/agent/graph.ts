@@ -1,37 +1,52 @@
 /**
- * CareGuide conversational workflow, built with LangGraph.
+ * Conversational workflow shared by every assistant domain, built with LangGraph.
  *
  *   START → guard ─┬─(blocked)───────────────────────────────────→ respond → END
  *                  └─(allowed)→ plan → execute_tools ─┬─(repair)→ plan
  *                                                     └─────────→ check_evidence → respond → END
  *
- * - guard: deterministic input limits, emergency / medical-advice scope rules.
+ * What is specific to a business (tools, prompts, rules, wording) comes from the
+ * DomainModule passed in; this file must not mention a domain.
+ *
+ * - guard: deterministic input limits and the refusal rules of the domain.
  * - plan: LLM tool calling (real providers) or the rule-based planner (mock,
  *   UI actions, provider failure). Falls back to rules when the LLM fails.
  *   Planner text without a tool call has no evidence behind it: only a question
  *   back to the user is shown, anything else is re-planned with the rules.
- * - execute: Zod-validated tool execution with a per-turn budget.
+ * - execute: tools of the domain's allowlist only, validated, with a per-turn budget.
  * - evidence: keeps only passages that actually support an answer.
  * - respond: streams an answer written by the LLM only when verified tool data or
  *   accepted evidence exists; otherwise a template (mock / transactional / no evidence).
+ *   The source list is sent after the text and holds exactly the passages it cites.
  */
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
+  normalizeText,
   type ChatAction,
   type Citation,
-  type ConversationState,
   type Intent,
   type Locale,
   type RetrievalMode,
   type StatusStep,
   type TurnExecution,
-  type Understanding,
 } from '@careguide/shared';
+import { DomainError } from '@careguide/domain';
 import { classifyProviderError } from '../llm/errors.js';
 import { withTimeout, type ChatTurn, type LlmProvider, type Usage } from '../llm/provider.js';
+import { selectEvidence } from '../rag/evidence.js';
 import { toCitations, type RetrievedChunk } from '../rag/retrieval.js';
+import { CLARIFY_TOOL, KNOWLEDGE_TOOL } from './common-tools.js';
+import type {
+  CardPart,
+  DomainModule,
+  DomainState,
+  DomainTurn,
+  RulePlan,
+  ToolCall,
+  ToolContext,
+  ToolResult,
+} from './domain.js';
 import {
-  REPAIRABLE_ERRORS,
   hasGroundingForAnswer,
   introducesSpecifics,
   isSafeClarification,
@@ -40,29 +55,10 @@ import {
   withoutRepairedFailures,
   type ClarificationContext,
 } from './grounding.js';
-import { guardInput, type GuardVerdict } from './guard.js';
-import { understandRuleBased, type NluVocabulary } from './nlu.js';
-import { planFromAction, planFromUnderstanding } from './planner.js';
-import {
-  CitationFilter,
-  answerSystemPrompt,
-  answerUserPrompt,
-  plannerSystemPrompt,
-} from './prompts.js';
-import { MESSAGES, composeTemplateAnswer } from './templates.js';
-import {
-  ToolInputSchemas,
-  executeTool,
-  modelTools,
-  statusForTool,
-  type CardPart,
-  type ToolCall,
-  type ToolContext,
-  type ToolName,
-  type ToolResult,
-} from './tools.js';
-
-const STATUS_TOOLS: Record<string, unknown> = ToolInputSchemas;
+import { guardInput, isOffTopicTask, type GuardVerdict } from './guard.js';
+import { COMMON_MESSAGES } from './messages.js';
+import { CitationFilter, answerUserPrompt, citedIndexes } from './prompts.js';
+import { executeTool, findTool, modelTools } from './tool-runtime.js';
 
 export type AgentEvent =
   | { type: 'status'; step: StatusStep }
@@ -80,13 +76,13 @@ export interface AgentInput {
   action?: ChatAction;
   locale: Locale;
   history: ChatTurn[];
-  state: ConversationState;
+  state: DomainState;
 }
 
 export interface AgentDeps {
   provider: LlmProvider;
-  tools: Omit<ToolContext, 'knownProviderIds' | 'locale'>;
-  vocabulary: NluVocabulary;
+  domain: DomainModule;
+  tools: Omit<ToolContext, 'knownIds' | 'locale' | 'domain'>;
   maxToolCalls: number;
   maxInputChars: number;
   llmTimeoutMs: number;
@@ -102,7 +98,6 @@ export interface AgentDeps {
 export interface AgentOutcome {
   answer: string;
   intent: Intent | null;
-  understanding: Understanding | null;
   results: ToolResult[];
   citations: Citation[];
   degraded: boolean;
@@ -110,23 +105,15 @@ export interface AgentOutcome {
   usage: Usage;
   timeToFirstTokenMs: number | null;
   language: Locale;
-}
-
-/** Minimum share of query terms a passage must contain, or cosine similarity, to count as evidence. */
-export const EVIDENCE_MIN_COVERAGE = 0.34;
-export const EVIDENCE_MIN_SIMILARITY = 0.83;
-
-export function selectEvidence(chunks: RetrievedChunk[]): RetrievedChunk[] {
-  return chunks.filter(
-    (c) =>
-      c.termCoverage >= EVIDENCE_MIN_COVERAGE || (c.similarity ?? 0) >= EVIDENCE_MIN_SIMILARITY,
-  );
+  /** Conversation state for the next turn. */
+  nextState: DomainState;
 }
 
 const State = Annotation.Root({
   verdict: Annotation<GuardVerdict | null>(),
   language: Annotation<Locale>(),
-  understanding: Annotation<Understanding | null>(),
+  /** What the rules understood; null when a model or a button planned the turn. */
+  intent: Annotation<Intent | null>(),
   pending: Annotation<ToolCall[]>(),
   results: Annotation<ToolResult[]>({ reducer: (a, b) => a.concat(b), default: () => [] }),
   rounds: Annotation<number>({ reducer: (_a, b) => b, default: () => 0 }),
@@ -145,6 +132,7 @@ const State = Annotation.Root({
   }),
   presetAnswer: Annotation<string | null>(),
   evidence: Annotation<RetrievedChunk[]>(),
+  /** Only the passages the reply cites, with the numbers used in its text. */
   citations: Annotation<Citation[]>(),
   usage: Annotation<Usage>({
     reducer: (a, b) => ({
@@ -163,21 +151,26 @@ function sum(a: number | null, b: number | null): number | null {
   return a === null && b === null ? null : (a ?? 0) + (b ?? 0);
 }
 
-/** Tools whose reply is transactional: always templated, even with a real LLM. */
-const TEMPLATED_TOOLS = new Set([
-  'prepareAppointment',
-  'prepareCancellation',
-  'getAppointments',
-  'getAvailableSlots',
-  'askClarification',
-]);
-
 const MAX_PLANNING_ROUNDS = 2;
 
-export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
+export function buildAgentGraph(input: AgentInput, deps: AgentDeps, turn: DomainTurn) {
   const started = performance.now();
-  const knownProviderIds = new Set(input.state.lastProviderIds);
-  const toolContext: ToolContext = { ...deps.tools, locale: input.locale, knownProviderIds };
+  const { domain } = deps;
+  const { messages } = domain;
+  const knownIds = new Set(turn.knownIds);
+  const toolContext: ToolContext = {
+    ...deps.tools,
+    domain: domain.id,
+    locale: input.locale,
+    knownIds,
+  };
+  const isTemplated = (name: string) => findTool(domain.tools, name)?.templated === true;
+  const isLookup = (name: string) => findTool(domain.tools, name)?.lookup === true;
+  const suggest = (language: Locale) =>
+    deps.emit({
+      type: 'card',
+      card: { type: 'suggestions', data: { items: [...messages.suggestions[language]] } },
+    });
   const useRules = () => deps.provider.isMock;
 
   const guard = async (): Promise<Partial<GraphState>> => {
@@ -189,93 +182,66 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
         planner: 'action',
       };
     const text = input.text ?? '';
-    const verdict = guardInput(text, deps.maxInputChars);
-    const language = understandRuleBased(
-      text.slice(0, deps.maxInputChars),
-      input.state,
-      deps.vocabulary,
-      deps.tools.now,
-      input.locale,
-    ).language;
+    const verdict = guardInput(text, deps.maxInputChars, domain);
+    const language = turn.detectLanguage(text.slice(0, deps.maxInputChars));
     switch (verdict.kind) {
-      case 'emergency':
-        deps.emit({
-          type: 'notice',
-          kind: 'emergency',
-          message: MESSAGES.notices.emergency[language],
-        });
-        return { verdict, language, planner: 'guard', presetAnswer: MESSAGES.emergency[language] };
-      case 'medical_advice':
-        deps.emit({
-          type: 'notice',
-          kind: 'scope',
-          message: MESSAGES.notices.medicalAdvice[language],
-        });
-        deps.emit({
-          type: 'card',
-          card: { type: 'suggestions', data: { items: MESSAGES.suggestions[language] } },
-        });
-        return {
-          verdict,
-          language,
-          planner: 'guard',
-          presetAnswer: MESSAGES.medicalAdvice[language],
-        };
+      case 'refuse': {
+        const { notice, answer } = verdict.refusal;
+        deps.emit({ type: 'notice', kind: notice.kind, message: notice.message[language] });
+        if (verdict.refusal.suggest) suggest(language);
+        return { verdict, language, planner: 'guard', presetAnswer: answer[language] };
+      }
       case 'too_long':
         return {
           verdict,
           language,
           planner: 'guard',
-          presetAnswer: MESSAGES.tooLong[language](verdict.limit),
+          presetAnswer: COMMON_MESSAGES.tooLong[language](verdict.limit),
         };
       case 'empty':
-        return { verdict, language, planner: 'guard', presetAnswer: MESSAGES.outOfScope[language] };
+        return { verdict, language, planner: 'guard', presetAnswer: messages.outOfScope[language] };
       case 'allow':
         if (verdict.promptInjectionSuspected)
           deps.emit({
             type: 'notice',
             kind: 'injection',
-            message: MESSAGES.notices.injection[language],
+            message: COMMON_MESSAGES.injectionNotice[language],
           });
         return { verdict, language, presetAnswer: null };
     }
   };
 
   const plan = async (state: GraphState): Promise<Partial<GraphState>> => {
-    if (input.action)
-      return {
-        pending: planFromAction(input.action),
-        rounds: state.rounds + 1,
-        understanding: null,
-      };
+    if (input.action) {
+      const calls = turn.planAction(input.action);
+      if (!calls)
+        throw new DomainError('ACTION_NOT_ALLOWED', 'This action is not part of the conversation');
+      return { pending: calls, rounds: state.rounds + 1, intent: null };
+    }
     const text = input.text!;
-    const rules = () => {
-      const understanding = understandRuleBased(
-        text,
-        input.state,
-        deps.vocabulary,
-        deps.tools.now,
-        input.locale,
-      );
-      return { understanding, pending: planFromUnderstanding(understanding, input.state, text) };
-    };
+    const rules = () => turn.plan(text);
 
     /** Plan with the rules; with nothing to run, reply with a fixed greeting or scope message. */
-    const planWithRules = (planned = rules()): Partial<GraphState> => {
-      const base = { ...planned, planner: 'rules' as const, rounds: state.rounds + 1 };
-      if (planned.pending.length > 0) return base;
-      deps.emit({
-        type: 'card',
-        card: { type: 'suggestions', data: { items: MESSAGES.suggestions[state.language] } },
-      });
-      const preset =
-        planned.understanding.intent === 'greeting' ? MESSAGES.greeting : MESSAGES.outOfScope;
+    const planWithRules = ({ intent, calls }: RulePlan = rules()): Partial<GraphState> => {
+      const base = {
+        intent,
+        pending: calls,
+        planner: 'rules' as const,
+        rounds: state.rounds + 1,
+      };
+      if (calls.length > 0) return base;
+      suggest(state.language);
+      const preset = intent === 'greeting' ? messages.greeting : messages.outOfScope;
       return { ...base, presetAnswer: preset[state.language] };
     };
 
     // A simulated outage exercises the degraded path for every provider, including the mock.
     if (deps.simulateOutage === true && !state.degraded) {
-      deps.emit({ type: 'notice', kind: 'degraded', message: MESSAGES.degraded[state.language] });
+      deps.emit({
+        type: 'notice',
+        kind: 'degraded',
+        message: COMMON_MESSAGES.degraded[state.language],
+      });
       return { ...planWithRules(), degraded: true, fallback: 'simulated_outage' };
     }
     if (useRules() || state.degraded) return planWithRules();
@@ -289,31 +255,41 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
         ? `${text}\n\n[Previous tool errors — fix the arguments or ask for clarification]\n${repair.join('\n')}`
         : text;
       const result = await deps.provider.plan({
-        system: plannerSystemPrompt(input.state, deps.tools.now, input.locale),
+        system: turn.plannerPrompt(),
         history: input.history,
         user,
-        tools: modelTools(),
+        tools: modelTools(domain.tools),
         signal: withTimeout(deps.llmTimeoutMs, deps.signal),
       });
       const planned = rules();
       const context: ClarificationContext = {
         known: [text, ...input.history.map((turn) => turn.content)].join('\n'),
-        vocabulary: deps.vocabulary,
-        canLookUp: plansLookup(planned.pending),
+        names: turn.names,
+        canLookUp: plansLookup(planned.calls, isLookup),
       };
       const vetted = vetClarificationCalls(result.calls, context);
+      // "Write me a poem" is not a request with a detail missing: asking for more would
+      // suggest that this assistant can do it.
+      if (
+        planned.intent === 'out_of_scope' &&
+        isOffTopicTask(normalizeText(text)) &&
+        vetted.calls.every((c) => c.name === CLARIFY_TOOL)
+      ) {
+        vetted.dropped += vetted.calls.length;
+        vetted.calls = [];
+      }
       if (vetted.calls.length > 0) {
         return {
           pending: vetted.calls,
           planner: 'llm',
           usage: result.usage,
           rounds: state.rounds + 1,
-          understanding: null,
+          intent: null,
         };
       }
 
       // No tool will run, so nothing the model wrote is backed by data.
-      const isGreeting = planned.understanding.intent === 'greeting';
+      const isGreeting = planned.intent === 'greeting';
       if (!isGreeting && vetted.dropped === 0 && isSafeClarification(result.text, context)) {
         return {
           pending: [],
@@ -322,14 +298,14 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
           presetAnswer: result.text.trim(),
           usage: result.usage,
           rounds: state.rounds + 1,
-          understanding: null,
+          intent: null,
         };
       }
       // For a greeting or an out-of-scope request, calling no tool was the right
       // plan and only the wording is replaced. Skipping a needed lookup or
       // inventing specifics is a planning failure and is recorded as one.
       const planWasRight =
-        planned.pending.length === 0 &&
+        planned.calls.length === 0 &&
         vetted.dropped === 0 &&
         !introducesSpecifics(result.text, context);
       return {
@@ -339,7 +315,11 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
       };
     } catch (error) {
       if (deps.signal?.aborted) throw error;
-      deps.emit({ type: 'notice', kind: 'degraded', message: MESSAGES.degraded[state.language] });
+      deps.emit({
+        type: 'notice',
+        kind: 'degraded',
+        message: COMMON_MESSAGES.degraded[state.language],
+      });
       return {
         ...planWithRules(),
         degraded: true,
@@ -354,16 +334,20 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
     let count = state.toolCalls;
     for (const call of state.pending) {
       if (count >= deps.maxToolCalls) {
-        deps.emit({ type: 'notice', kind: 'limit', message: MESSAGES.toolLimit[state.language] });
+        deps.emit({
+          type: 'notice',
+          kind: 'limit',
+          message: COMMON_MESSAGES.toolLimit[state.language],
+        });
         break;
       }
       count += 1;
-      if (call.name !== 'askClarification' && call.name in STATUS_TOOLS)
-        deps.emit({ type: 'status', step: statusForTool(call.name as ToolName) });
-      const result = await executeTool(call, toolContext);
+      const status = findTool(domain.tools, call.name)?.status;
+      if (status && call.name !== CLARIFY_TOOL) deps.emit({ type: 'status', step: status });
+      const result = await executeTool(call, domain, toolContext);
       results.push(result);
       if (result.ok) {
-        result.providerIds.forEach((id) => knownProviderIds.add(id));
+        result.entityIds.forEach((id) => knownIds.add(id));
         for (const card of result.cards) deps.emit({ type: 'card', card });
       }
       await deps.onToolResult?.(call, result);
@@ -373,7 +357,7 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
 
   const afterExecute = (state: GraphState): 'plan' | 'check_evidence' => {
     // One repair round lets a real LLM fix invalid arguments; mock and UI actions never loop.
-    const repairable = state.results.some((r) => !r.ok && REPAIRABLE_ERRORS.has(r.errorCode));
+    const repairable = state.results.some((r) => !r.ok && domain.repairableErrors.has(r.errorCode));
     if (
       !useRules() &&
       !state.degraded &&
@@ -390,12 +374,9 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
 
   const evidence = async (state: GraphState): Promise<Partial<GraphState>> => {
     const retrieved = state.results.flatMap((r) =>
-      r.ok && r.name === 'searchKnowledgeBase' ? r.chunks : [],
+      r.ok && r.name === KNOWLEDGE_TOOL ? r.chunks : [],
     );
-    const kept = selectEvidence(retrieved);
-    const citations = toCitations(kept);
-    if (citations.length) deps.emit({ type: 'citations', citations });
-    return { evidence: kept, citations };
+    return { evidence: selectEvidence(retrieved) };
   };
 
   const respond = async (state: GraphState): Promise<Partial<GraphState>> => {
@@ -412,38 +393,44 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
       return text;
     };
 
+    /** Send the sources of a finished reply. A passage that it does not cite is not a source. */
+    const cite = (answer: string): Citation[] => {
+      const used = citedIndexes(answer);
+      const citations = toCitations(state.evidence ?? []).filter((c) => used.has(c.index));
+      if (citations.length) deps.emit({ type: 'citations', citations });
+      return citations;
+    };
+
     const prefix =
       state.verdict?.kind === 'allow' && state.verdict.promptInjectionSuspected
-        ? `${MESSAGES.injection[state.language]}\n\n`
+        ? `${messages.injection[state.language]}\n\n`
         : '';
     if (state.presetAnswer) return { answer: streamPlain(prefix + state.presetAnswer), ttft };
 
     const question = input.text ?? '';
-    const results = withoutRepairedFailures(state.results);
+    const results = withoutRepairedFailures(state.results, domain.repairableErrors);
     const mayUseModel =
       !useRules() &&
       !state.degraded &&
-      !results.every((r) => TEMPLATED_TOOLS.has(r.name) || !r.ok) &&
-      hasGroundingForAnswer(results, state.evidence.length, TEMPLATED_TOOLS);
+      !results.every((r) => isTemplated(r.name) || !r.ok) &&
+      hasGroundingForAnswer(results, state.evidence.length, isTemplated);
 
     if (!mayUseModel) {
-      return {
-        answer: streamPlain(
-          prefix + composeTemplateAnswer(question, results, state.evidence, state.language),
-        ),
-        ttft,
-      };
+      const answer = streamPlain(
+        prefix + turn.compose(question, results, state.evidence, state.language),
+      );
+      return { answer, citations: cite(answer), ttft };
     }
 
-    const filter = new CitationFilter(state.citations.length);
+    const filter = new CitationFilter(state.evidence.length);
     let answer = prefix;
     if (prefix) write(prefix);
     try {
       const toolSummary = results
-        .filter((r) => r.ok && r.name !== 'searchKnowledgeBase')
+        .filter((r) => r.ok && r.name !== KNOWLEDGE_TOOL)
         .map((r) => ({ tool: r.name, output: r.ok ? r.modelOutput : null }));
       const generator = deps.provider.stream({
-        system: answerSystemPrompt(state.language),
+        system: turn.answerPrompt(state.language),
         prompt: answerUserPrompt(question, toolSummary, state.evidence),
         signal: withTimeout(deps.llmTimeoutMs, deps.signal),
       });
@@ -457,14 +444,20 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
       const rest = filter.end();
       answer += rest;
       write(rest);
-      return { answer, answeredBy: 'llm', usage: next.value, ttft };
+      return { answer, citations: cite(answer), answeredBy: 'llm', usage: next.value, ttft };
     } catch (error) {
       if (deps.signal?.aborted) throw error;
-      deps.emit({ type: 'notice', kind: 'degraded', message: MESSAGES.degraded[state.language] });
-      const fallback = composeTemplateAnswer(question, results, state.evidence, state.language);
+      deps.emit({
+        type: 'notice',
+        kind: 'degraded',
+        message: COMMON_MESSAGES.degraded[state.language],
+      });
+      const fallback = turn.compose(question, results, state.evidence, state.language);
       const separator = answer.trim() ? '\n\n' : '';
+      const complete = answer + streamPlain(separator + fallback);
       return {
-        answer: answer + streamPlain(separator + fallback),
+        answer: complete,
+        citations: cite(complete),
         degraded: true,
         fallback: 'answer_error',
         errorKind: classifyProviderError(error).kind,
@@ -496,19 +489,21 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
 }
 
 export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<AgentOutcome> {
-  const graph = buildAgentGraph(input, deps);
+  const { state, locale } = input;
+  const turn = await deps.domain.beginTurn({ state, locale, now: deps.tools.now });
+  const graph = buildAgentGraph(input, deps, turn);
   // recursionLimit bounds the plan↔execute loop even if routing logic regresses.
   const final = (await graph.invoke({}, { recursionLimit: 12, signal: deps.signal })) as GraphState;
-  const knowledge = final.results.flatMap((r) =>
-    r.ok && r.name === 'searchKnowledgeBase' ? [r] : [],
-  );
+  const knowledge = final.results.flatMap((r) => (r.ok && r.name === KNOWLEDGE_TOOL ? [r] : []));
+  const language = final.language ?? input.locale;
+  const intent =
+    final.verdict?.kind === 'refuse'
+      ? final.verdict.refusal.intent
+      : (final.intent ?? turn.inferIntent(final.results, input.action));
   return {
     answer: final.answer ?? '',
-    intent:
-      final.verdict?.kind === 'emergency' || final.verdict?.kind === 'medical_advice'
-        ? final.verdict.kind
-        : (final.understanding?.intent ?? inferIntentFromResults(final.results, input.action)),
-    understanding: final.understanding ?? null,
+    intent,
+    nextState: turn.nextState(final.results, intent, language),
     results: final.results,
     citations: final.citations ?? [],
     degraded: final.degraded,
@@ -526,24 +521,6 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
     },
     usage: final.usage,
     timeToFirstTokenMs: final.ttft ?? null,
-    language: final.language ?? input.locale,
+    language,
   };
-}
-
-/** For LLM-planned turns, derive an intent label from the tools that ran. */
-export function inferIntentFromResults(results: ToolResult[], action?: ChatAction): Intent | null {
-  if (action?.type === 'select_slot') return 'book_appointment';
-  if (action?.type === 'show_slots') return 'availability';
-  if (action?.type === 'compare') return 'compare_providers';
-  const names = results.map((r) => r.name);
-  if (names.includes('prepareAppointment')) return 'book_appointment';
-  if (names.includes('prepareCancellation')) return 'cancel_appointment';
-  if (names.includes('compareProviders')) return 'compare_providers';
-  if (names.includes('searchKnowledgeBase')) return 'knowledge_question';
-  if (names.includes('getAvailableSlots')) return 'availability';
-  if (names.includes('getAppointments')) return 'list_appointments';
-  if (names.includes('getProviderDetails')) return 'provider_details';
-  if (names.includes('searchProviders') || names.includes('searchClinics'))
-    return 'provider_search';
-  return null;
 }

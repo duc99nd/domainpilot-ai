@@ -49,12 +49,12 @@ import { fileURLToPath } from 'node:url';
 import {
   ChatService,
   KnowledgeRetriever,
+  createDomainRegistry,
   createLlmProvider,
   type EmbeddingProvider,
   type LlmProvider,
 } from '@careguide/ai';
 import type { Database, Prisma } from '@careguide/database';
-import { BookingService, DirectoryService, ProviderSearchService } from '@careguide/domain';
 import type { RetrievalMode } from '@careguide/shared';
 import {
   measureAgent,
@@ -259,24 +259,14 @@ async function evaluateAgent(run: Run, { split, dataset, selected }: AgentSelect
   const { live, retrievalMode } = options;
   const gateway = live?.gateway;
   const retriever = new KnowledgeRetriever(db, embeddings, { topK: TOP_K, minVectorSimilarity: 0 });
-  const chat = new ChatService(
-    db,
-    {
-      search: new ProviderSearchService(db),
-      directory: new DirectoryService(db),
-      booking: new BookingService(db),
-      retriever,
-    },
-    provider,
-    {
-      maxToolCalls: MAX_TOOL_CALLS,
-      maxInputChars: MAX_INPUT_CHARS,
-      // With a guard, the timeout applies per request; waiting for the rate limit is not a failure.
-      llmTimeoutMs: guard ? 3_600_000 : options.requestTimeoutMs,
-      retrievalMode,
-      topK: TOP_K,
-    },
-  );
+  const chat = new ChatService(db, createDomainRegistry(db), retriever, provider, {
+    maxToolCalls: MAX_TOOL_CALLS,
+    maxInputChars: MAX_INPUT_CHARS,
+    // With a guard, the timeout applies per request; waiting for the rate limit is not a failure.
+    llmTimeoutMs: guard ? 3_600_000 : options.requestTimeoutMs,
+    retrievalMode,
+    topK: TOP_K,
+  });
 
   const config: RunConfig = {
     provider: provider.name,
