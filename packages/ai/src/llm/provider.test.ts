@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { modelTools } from '../agent/tool-runtime.js';
 import { createHealthcareDomain } from '../domains/healthcare/index.js';
 
@@ -63,6 +63,9 @@ async function readAll(stream: AsyncGenerator<string, unknown>) {
   }
   return { text, usage: next.value };
 }
+
+// Loaded on first use. On a busy machine that alone can take longer than one test may.
+beforeAll(() => import('@langchain/google-genai'), 30_000);
 
 afterEach(() => vi.unstubAllGlobals());
 

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelTools } from '../agent/tool-runtime.js';
 import { createHealthcareDomain } from '../domains/healthcare/index.js';
 
@@ -194,6 +194,9 @@ const REPLIES = {
     cacheWrites: 'prompt_tokens_details.cache_write_tokens',
   },
 } as const;
+
+// Loaded on first use. On a busy machine that alone can take longer than one test may.
+beforeAll(() => import('@langchain/openai'), 30_000);
 
 beforeEach(() => {
   // What a developer machine may have set for other tools.
