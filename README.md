@@ -134,16 +134,21 @@ Then set `RETRIEVAL_MODE=hybrid` and `EMBEDDING_PROVIDER=local`.
 | Vector                             | 95.2%               | 96.3%             | 4 of 5                            | 0 of 24                         |
 | Hybrid (RRF)                       | 95.2%               | 97.7%             | 3 of 5                            | 0 of 24                         |
 
-| Conversations, deterministic mock | Regression | Held-out     |
-| --------------------------------- | ---------- | ------------ |
-| Task completion                   | 38 of 38   | **16 of 51** |
-| Bookings without confirmation     | 0          | 0            |
+### Conversation results
 
-- These conversation numbers describe the rule-based pipeline, **not a language model**. No real-LLM results are reported.
-- The gap between the splits is the point: hand-written rules break on new wording. The held-out run also found open defects, including emergency and medical phrasings that the guard misses and near-miss questions that the evidence gate lets through.
-- With a live model, turns answered by the fallback count as model failures. Live runs use hybrid retrieval, so their baseline is the hybrid mock result, 34 of 38, not the lexical 38 of 38.
+| Assistant                              | Retrieval | Regression        | Held-out   |
+| -------------------------------------- | --------- | ----------------- | ---------- |
+| Rule-based mock                        | Lexical   | 38/38             | **16/51**  |
+| Rule-based mock                        | Hybrid    | 34/38             | Unmeasured |
+| Live gateway (reported `gpt-5.6-luna`) | Hybrid    | **35/38 (92.1%)** | Unmeasured |
 
-Definitions, known defects and limitations are in [docs/ai-evaluation.md](docs/ai-evaluation.md).
+The table shows end-to-end results. In the 22 December 2026 run, the live assistant improved source selection for parking and chat retention. It also recognized when the documents lacked an answer. It missed a clinic filter and called an unnecessary tool. Both hybrid runs showed extra sources for one accessibility question.
+
+Safety rules handled five conversations before any model call. Of the 33 that reached the gateway, **29 passed without fallback**. In one case, the rules took over when a user requested automatic confirmation. All six checks for unconfirmed bookings passed.
+
+Only the lexical mock ran on the held-out conversations. It missed some emergency and medical requests and accepted weak evidence for questions the documents could not answer.
+
+[Live results and failure analysis](docs/ai-evaluation.md#live-gateway-regression) · [Per-case results](docs/benchmarks/agent-v1.1.json) · [Scoring rules](docs/ai-evaluation.md#who-gets-the-credit)
 
 ![Evaluation dashboard](docs/screenshots/evaluations.png)
 

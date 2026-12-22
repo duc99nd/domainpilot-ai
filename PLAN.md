@@ -52,7 +52,7 @@ Status legend: `[x]` done and verified · `[~]` partial · `[ ]` not started
 
 - [x] Unit (vitest), integration on Postgres (27), Playwright E2E (12 desktop + 2 mobile)
 - [x] 74 cases (36 retrieval + 38 agent, vi/en); metrics CLI and dashboard; mock results labelled
-- [ ] Real-LLM evaluation run (see phase 11)
+- [x] Live gateway evaluation and [results](docs/ai-evaluation.md#live-gateway-regression) (phase 12)
 
 ## Phase 8 — Verification and docs
 
@@ -99,5 +99,5 @@ Status legend: `[x]` done and verified · `[~]` partial · `[ ]` not started
 - [x] Separate paid-gateway evaluation mode: explicit host, request budget over all invocations, no retries, request ledger
 - [x] Rehearsal of the five smoke cases through the real CLI with a fake gateway
 - [x] Review fixes: one paid run per gateway at a time, billing checks on empty replies, usage per invocation, offline rescoring
-- [ ] Live smoke test with 5 cases and measured credit use
-- [ ] Full run of the 38 regression cases, after approval of its cost
+- [x] Live smoke test with 5 cases and measured credit use
+- [x] Full regression run with 5 saved cases and 33 new cases

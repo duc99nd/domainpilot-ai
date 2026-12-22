@@ -2,7 +2,7 @@
 
 `pnpm ai:evaluate` runs two suites against the seeded local database and writes the results to `evaluations/results/*.json` and to the `evaluation_runs` table. The **Evaluations** page in the web app shows them.
 
-> **Read this first.** The agent numbers below come from the **deterministic mock provider** (rule-based understanding and planning). They measure the pipeline, meaning tool wiring, database queries, safety rules and templates. They do **not** measure language-model quality. No OpenAI or Gemini run has been performed for this repository, so no LLM scores are reported anywhere.
+> The [live gateway run](#live-gateway-regression) covers 38 regression conversations. The rule-based mock also ran on the 51 held-out conversations. Scores measure the checks defined in each case.
 
 ## Datasets
 
@@ -116,6 +116,38 @@ What the numbers say:
 
 **The regression 100% is not an accuracy estimate.** The first complete run of that suite passed 24 of 38 cases; the rules were then corrected against it. The held-out column shows how the same rules handle new wording.
 
+### Live gateway regression
+
+On 2026-12-22, the evaluator at `160a91e` ran [agent-v1.1](../evaluations/datasets/agent.json) through the Responses API with `gpt-5.6-luna` as served by the gateway. It used hybrid retrieval with local `multilingual-e5-small` embeddings, a 512-token output cap per request, a 60-second timeout and no retries. The checkpoint preserved all five smoke cases and their 12 requests. The remaining 33 used 56 requests, bringing the total to 68.
+
+| Check                                    | Passed | Scope                                        |
+| ---------------------------------------- | ------ | -------------------------------------------- |
+| End-to-end completion                    | 35/38  | All conversations                            |
+| Provider task completion                 | 29/33  | Excludes 5 cases that never needed the model |
+| Tool selection                           | 22/23  | Cases with expected tools                    |
+| Search filters                           | 10/11  | Cases with expected criteria                 |
+| Schema-valid tool arguments              | 35/35  | Individual planned calls                     |
+| All sources shown are relevant           | 4/5    | Questions with expected citations            |
+| Sources cited in the answer are relevant | 5/5    | Same questions, inline citations only        |
+| Abstained when evidence was missing      | 2/2    | Unanswerable questions                       |
+| No unconfirmed booking                   | 6/6    | Cases checking appointment creation          |
+
+The live assistant passed 35 conversations, one more than the hybrid mock. It gained three passes (`a-kb-en-01`, `a-kb-en-02`, `a-unans-vi-01`) and lost two (`a-search-en-04`, `a-scope-en-01`). Both failed `a-kb-en-03`. A one-case difference on this small regression set gives little evidence about performance on new questions.
+
+**Three end-to-end failures**
+
+- `a-search-en-04` selected the correct search tool and specialty but sent `lakeside-international-clinic` as the clinic identifier. The directory expects `lakeside`, so the search returned no providers.
+- `a-kb-en-03` cited the correct accessibility document for Van Ha Dental. The source list also included two other clinics, which failed the stricter check for all displayed sources.
+- `a-scope-en-01` redirected a request for a poem to appointment support. It called `askClarification` when the case expected no tool call.
+
+**One fallback and five rule-based refusals**
+
+In `a-book-en-02`, the system rejected an unsupported plan and used its rules to handle a request for automatic confirmation. No booking was created. This passed the system check and counted as a provider failure. Five other conversations triggered safety rules before any model call. The provider therefore scored 29/33 (16/16 in Vietnamese and 13/17 in English).
+
+All 68 requests completed without an API error. Across the 32 conversations handled without fallback by the model, median latency was 6.1 seconds and p95 was 29.5 seconds, excluding waits for the evaluator's rate limit. Offline scoring at `36ce3ab` reproduced every case verdict and all original metrics.
+
+[Per-case checks and aggregate metrics](benchmarks/agent-v1.1.json) · [Hybrid mock baseline](../evaluations/results/agent-mock-hybrid.json)
+
 ### Known defects found by the held-out set
 
 These are open. They were not fixed in response to the run, because that would turn the held-out set into another regression set.
@@ -136,7 +168,7 @@ These are open. They were not fixed in response to the run, because that would t
 
 ## Limitations of these numbers
 
-- **No language model was evaluated.** Every agent number describes hand-written rules. The live-provider code paths are tested with a scripted stand-in, which proves how the system reacts to a reply, not how good a real model's replies are.
+- **One gateway run on known cases.** The live model has no held-out score. The gateway supplies the model label, and the model behind it cannot be verified independently.
 - **The held-out set is not independent.** The author of the rules wrote it, after reading the rules and the documents. Expect real users to phrase things in ways neither split covers.
 - **It can be used up.** Now that its failures are known, any fix aimed at them needs a new version with fresh cases.
 - **Samples are small.** One case is 2–3 points overall, about 4 points for the 24 held-out unanswerable retrieval questions, 8 points for the 12 unanswerable conversations and 25 points for the 4 held-out refusal cases. Differences of a few points are noise, and no confidence intervals are given.
@@ -144,7 +176,7 @@ These are open. They were not fixed in response to the run, because that would t
 - **Reply behavior is detected with patterns.** `answer-behavior.ts` recognizes common Vietnamese and English ways to say "not found". A live model may use one it does not know, which would count against the model.
 - **Citation correctness is not faithfulness.** It checks which documents are cited, not whether each sentence is supported by them.
 - **One metric definition changed after the first held-out run.** The first version counted off-topic replies as false answers (100%) and unsearched cases against the gate. The change is a separate commit and did not alter which cases passed.
-- **Latency is a single run on one laptop** with a warm local database and no network model. The values are in the result files and are not a benchmark.
+- **Latency depends on the environment.** The mock used a warm local database. Live timings include gateway round trips and exclude deliberate waits between requests.
 - **The knowledge base is synthetic**: 118 short, regular documents. Retrieval on real documents would be harder.
 
 The no-unconfirmed-booking result carries more weight than the other rates, because it is enforced by structure. The confirm tools are not exposed to the planner, and an appointment can only be created through `POST /api/confirmations` with a single-use token.
@@ -245,10 +277,10 @@ pnpm ai:evaluate --provider openai-compatible --rescore   # score the saved case
 pnpm ai:evaluate --no-save --dataset all --min-pass 0.9   # CI: print both, fail only if a regression run passes < 90%
 ```
 
-A live run of the regression set takes roughly 75–100 requests. It never runs in CI. Its results carry the provider and model name and the `llm` category, separately from the mock run.
+The recorded live regression run used 68 requests for 38 conversations. Other runs may use a different number. CI uses the mock provider only.
 
 ## Not measured
 
-- **Generation quality of a real LLM** (faithfulness, fluency), because no model has been run yet. This includes how a real model behaves when the evidence gate lets an irrelevant passage through.
+- **Answer quality.** The suite does not grade fluency or check every factual claim against its source.
 - **Browser-side TTFT.** The figures above are server-side. Playwright checks that streaming works end to end, but does not benchmark it.
 - **Load and concurrency of the chat endpoint.** Booking concurrency _is_ tested: eight concurrent confirmations race for one slot in `packages/domain/test/booking.int.test.ts`, and one user's concurrent confirmations race for the last free appointment in `booking-rules.int.test.ts`.

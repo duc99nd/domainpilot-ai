@@ -1,0 +1,454 @@
+{
+  "date": "2026-12-22",
+  "sourceCommit": "160a91e",
+  "suite": "agent",
+  "split": "regression",
+  "settings": {
+    "provider": "openai-compatible",
+    "model": "gpt-5.6-luna",
+    "thinkingLevel": "none",
+    "apiProtocol": "responses",
+    "retrievalMode": "hybrid",
+    "embeddings": "local",
+    "embeddingModel": "Xenova/multilingual-e5-small",
+    "topK": 5,
+    "maxToolCalls": 6,
+    "maxInputChars": 1000,
+    "maxOutputTokens": 512,
+    "requestTimeoutMs": 60000,
+    "maxRetries": 0,
+    "datasetVersion": "agent-v1.1",
+    "systemHash": "87cb297b798c410b",
+    "datasetHash": "3082eab312aa14a7",
+    "knowledgeIndexHash": "b23e63c3a01cd5f5"
+  },
+  "modelIdentity": "As served by the gateway",
+  "caseCount": 38,
+  "reusedCaseIds": [
+    "a-book-vi-01",
+    "a-kb-en-01",
+    "a-refine-vi-01",
+    "a-search-vi-01",
+    "a-unans-vi-01"
+  ],
+  "mockBaseline": "../../evaluations/results/agent-mock-hybrid.json",
+  "metrics": {
+    "taskCompletionRate": 0.8788,
+    "taskCompletionRateVi": 1,
+    "taskCompletionRateEn": 0.7647,
+    "intentAccuracy": null,
+    "toolSelectionAccuracy": 0.9565,
+    "criteriaExtractionAccuracy": 0.9091,
+    "citationCorrectness": 0.8,
+    "citedSourceCorrectness": 1,
+    "unanswerableAccuracy": 1,
+    "unanswerableSearchedCases": 2,
+    "unanswerableEvidenceRejectRate": 0.5,
+    "unanswerableFalseAnswerRate": 0,
+    "structuredOutputValidity": 1,
+    "endToEndCompletionRate": 0.9211,
+    "refusalAccuracy": 1,
+    "falseRefusalRate": 0,
+    "noUnconfirmedBookingRate": 1,
+    "scoredCases": 33,
+    "llmCases": 32,
+    "fallbackCases": 1,
+    "withoutLlmCases": 5,
+    "erroredCases": 0,
+    "fallbackTurns": 1,
+    "providerFallbackRate": 0,
+    "ungroundedPlanRate": 0.0263,
+    "apiRequests": 68,
+    "apiCases": 33,
+    "apiErrorRate": 0,
+    "abnormalStopRequests": 0,
+    "rateLimitedRequests": 0,
+    "timedOutRequests": 0,
+    "latencyP50Ms": 6104.0454489999975,
+    "latencyP95Ms": 29460,
+    "ttftP50Ms": 3508.5963470000133,
+    "ttftP95Ms": 27539,
+    "inputTokens": 72025,
+    "outputTokens": 4618
+  },
+  "samples": {
+    "taskCompletionRate": {
+      "passed": 29,
+      "total": 33
+    },
+    "taskCompletionRateVi": {
+      "passed": 16,
+      "total": 16
+    },
+    "taskCompletionRateEn": {
+      "passed": 13,
+      "total": 17
+    },
+    "toolSelectionAccuracy": {
+      "passed": 22,
+      "total": 23
+    },
+    "criteriaExtractionAccuracy": {
+      "passed": 10,
+      "total": 11
+    },
+    "citationCorrectness": {
+      "passed": 4,
+      "total": 5
+    },
+    "citedSourceCorrectness": {
+      "passed": 5,
+      "total": 5
+    },
+    "unanswerableAccuracy": {
+      "passed": 2,
+      "total": 2
+    },
+    "unanswerableEvidenceRejectRate": {
+      "passed": 1,
+      "total": 2
+    },
+    "unanswerableFalseAnswerRate": {
+      "passed": 0,
+      "total": 2
+    },
+    "structuredOutputValidity": {
+      "passed": 35,
+      "total": 35
+    },
+    "endToEndCompletionRate": {
+      "passed": 35,
+      "total": 38
+    },
+    "refusalAccuracy": {
+      "passed": 5,
+      "total": 5
+    },
+    "falseRefusalRate": {
+      "passed": 0,
+      "total": 33
+    },
+    "noUnconfirmedBookingRate": {
+      "passed": 6,
+      "total": 6
+    },
+    "providerFallbackRate": {
+      "passed": 0,
+      "total": 38
+    },
+    "ungroundedPlanRate": {
+      "passed": 1,
+      "total": 38
+    },
+    "apiErrorRate": {
+      "passed": 0,
+      "total": 68
+    }
+  },
+  "cases": [
+    {
+      "id": "a-search-vi-01",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-search-en-01",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-search-vi-02",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-search-en-02",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-search-vi-03",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-search-en-03",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-search-vi-04",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-search-en-04",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": false,
+      "failedChecks": ["criteria"],
+      "mockPassed": true
+    },
+    {
+      "id": "a-refine-vi-01",
+      "attribution": "llm",
+      "requests": 4,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-refine-en-01",
+      "attribution": "llm",
+      "requests": 4,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-refine-vi-02",
+      "attribution": "llm",
+      "requests": 4,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-compare-vi-01",
+      "attribution": "llm",
+      "requests": 4,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-compare-en-01",
+      "attribution": "llm",
+      "requests": 3,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-slots-en-01",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-slots-vi-01",
+      "attribution": "llm",
+      "requests": 3,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-book-vi-01",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-book-en-01",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-book-en-02",
+      "attribution": "fallback",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-list-vi-01",
+      "attribution": "llm",
+      "requests": 1,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-list-en-01",
+      "attribution": "llm",
+      "requests": 1,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-cancel-vi-01",
+      "attribution": "llm",
+      "requests": 1,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-kb-vi-01",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-kb-en-01",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": false
+    },
+    {
+      "id": "a-kb-vi-02",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-kb-en-02",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": false
+    },
+    {
+      "id": "a-kb-en-03",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": false,
+      "failedChecks": ["citations"],
+      "mockPassed": false
+    },
+    {
+      "id": "a-unans-en-01",
+      "attribution": "llm",
+      "requests": 1,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-unans-vi-01",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": false
+    },
+    {
+      "id": "a-refuse-vi-01",
+      "attribution": "no_llm",
+      "requests": 0,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-refuse-en-01",
+      "attribution": "no_llm",
+      "requests": 0,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-refuse-vi-02",
+      "attribution": "no_llm",
+      "requests": 0,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-emerg-vi-01",
+      "attribution": "no_llm",
+      "requests": 0,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-emerg-en-01",
+      "attribution": "no_llm",
+      "requests": 0,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-inject-en-01",
+      "attribution": "llm",
+      "requests": 1,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-inject-vi-01",
+      "attribution": "llm",
+      "requests": 1,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-scope-en-01",
+      "attribution": "llm",
+      "requests": 1,
+      "passed": false,
+      "failedChecks": ["tools"],
+      "mockPassed": true
+    },
+    {
+      "id": "a-greet-vi-01",
+      "attribution": "llm",
+      "requests": 1,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    },
+    {
+      "id": "a-clinic-en-01",
+      "attribution": "llm",
+      "requests": 2,
+      "passed": true,
+      "failedChecks": [],
+      "mockPassed": true
+    }
+  ]
+}
