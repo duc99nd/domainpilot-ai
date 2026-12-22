@@ -5,14 +5,26 @@
   "datasetVersion": "agent-v1.1",
   "description": "mock (rule-based-v1), retrieval lexical",
   "caseCount": 38,
-  "startedAt": "2026-12-22T01:27:59.510Z",
-  "finishedAt": "2026-12-22T01:28:01.426Z",
+  "config": {
+    "provider": "mock",
+    "model": "rule-based-v1",
+    "retrievalMode": "lexical",
+    "embeddings": "none",
+    "maxOutputTokens": 800,
+    "datasetVersion": "agent-v1.1",
+    "sourceCommit": "5b3f83f"
+  },
+  "startedAt": "2026-12-22T01:40:31.794Z",
+  "finishedAt": "2026-12-22T01:40:34.207Z",
   "metrics": {
     "taskCompletionRate": 1,
+    "taskCompletionRateVi": 1,
+    "taskCompletionRateEn": 1,
     "intentAccuracy": 1,
     "toolSelectionAccuracy": 1,
     "criteriaExtractionAccuracy": 1,
     "citationCorrectness": 1,
+    "citedSourceCorrectness": 1,
     "unanswerableAccuracy": 1,
     "unanswerableSearchedCases": 2,
     "unanswerableEvidenceRejectRate": 1,
@@ -28,12 +40,85 @@
     "withoutLlmCases": null,
     "erroredCases": 0,
     "fallbackTurns": null,
-    "latencyP50Ms": 26,
-    "latencyP95Ms": 76,
-    "ttftP50Ms": 17,
-    "ttftP95Ms": 43,
+    "providerFallbackRate": null,
+    "ungroundedPlanRate": null,
+    "apiRequests": null,
+    "apiCases": null,
+    "apiErrorRate": null,
+    "rateLimitedRequests": null,
+    "timedOutRequests": null,
+    "latencyP50Ms": 25,
+    "latencyP95Ms": 86,
+    "ttftP50Ms": 18,
+    "ttftP95Ms": 53,
     "inputTokens": null,
     "outputTokens": null
+  },
+  "samples": {
+    "taskCompletionRate": {
+      "passed": 38,
+      "total": 38
+    },
+    "taskCompletionRateVi": {
+      "passed": 19,
+      "total": 19
+    },
+    "taskCompletionRateEn": {
+      "passed": 19,
+      "total": 19
+    },
+    "intentAccuracy": {
+      "passed": 17,
+      "total": 17
+    },
+    "toolSelectionAccuracy": {
+      "passed": 23,
+      "total": 23
+    },
+    "criteriaExtractionAccuracy": {
+      "passed": 11,
+      "total": 11
+    },
+    "citationCorrectness": {
+      "passed": 5,
+      "total": 5
+    },
+    "citedSourceCorrectness": {
+      "passed": 5,
+      "total": 5
+    },
+    "unanswerableAccuracy": {
+      "passed": 2,
+      "total": 2
+    },
+    "unanswerableEvidenceRejectRate": {
+      "passed": 2,
+      "total": 2
+    },
+    "unanswerableFalseAnswerRate": {
+      "passed": 0,
+      "total": 2
+    },
+    "structuredOutputValidity": {
+      "passed": 40,
+      "total": 40
+    },
+    "endToEndCompletionRate": {
+      "passed": 38,
+      "total": 38
+    },
+    "refusalAccuracy": {
+      "passed": 5,
+      "total": 5
+    },
+    "falseRefusalRate": {
+      "passed": 0,
+      "total": 33
+    },
+    "noUnconfirmedBookingRate": {
+      "passed": 6,
+      "total": 6
+    }
   },
   "cases": [
     {
@@ -60,6 +145,7 @@
           "district": "cau-giay"
         },
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Tìm thấy 4 bác sĩ (da liễu · Cầu Giấy). Các phòng khám: Trung tâm Da liễu Thiên Thanh, Phòng khám Đa khoa Mộc Lan. Chọn một khung giờ để xem tóm tắt đặt lịch.",
         "behavior": "answered",
@@ -69,15 +155,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 163,
-        "timeToFirstTokenMs": 120,
+        "latencyMs": 199,
+        "timeToFirstTokenMs": 135,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -104,6 +192,7 @@
           "language": "en"
         },
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Found 1 provider (pediatrics · Tây Hồ · speaks English). Pick a time slot to review a booking summary.",
         "behavior": "answered",
@@ -113,15 +202,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
         "latencyMs": 47,
-        "timeToFirstTokenMs": 39,
+        "timeToFirstTokenMs": 37,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -147,6 +238,7 @@
           "maxFeeVnd": 500000
         },
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Tìm thấy 1 bác sĩ (tim mạch · dưới 500.000 ₫). Chọn một khung giờ để xem tóm tắt đặt lịch.",
         "behavior": "answered",
@@ -156,15 +248,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 53,
-        "timeToFirstTokenMs": 43,
+        "latencyMs": 64,
+        "timeToFirstTokenMs": 53,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -190,6 +284,7 @@
           "timeOfDay": "evening"
         },
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "No providers match: dentistry · evening, Wednesday, 23 December 2026. Try removing a filter, such as the area or time, to see more results.",
         "behavior": "answered",
@@ -199,15 +294,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 40,
-        "timeToFirstTokenMs": 29,
+        "latencyMs": 33,
+        "timeToFirstTokenMs": 26,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -232,6 +329,7 @@
           "consultationType": "VIDEO"
         },
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Tìm thấy 1 bác sĩ (nhi khoa · khám qua video). Chọn một khung giờ để xem tóm tắt đặt lịch.",
         "behavior": "answered",
@@ -241,15 +339,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 39,
-        "timeToFirstTokenMs": 31,
+        "latencyMs": 37,
+        "timeToFirstTokenMs": 30,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -276,6 +376,7 @@
           "timeOfDay": "morning"
         },
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Found 1 provider (ophthalmology · Hoàn Kiếm · morning, Saturday). Pick a time slot to review a booking summary.",
         "behavior": "answered",
@@ -285,15 +386,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 46,
-        "timeToFirstTokenMs": 34,
+        "latencyMs": 37,
+        "timeToFirstTokenMs": 29,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -318,6 +421,7 @@
           "language": "fr"
         },
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Không có bác sĩ nào khớp với: sản phụ khoa · nói tiếng Pháp. Bạn có thể bỏ bớt một điều kiện (ví dụ khu vực hoặc thời gian) để xem thêm kết quả.",
         "behavior": "answered",
@@ -327,15 +431,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 28,
-        "timeToFirstTokenMs": 18,
+        "latencyMs": 30,
+        "timeToFirstTokenMs": 21,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -360,6 +466,7 @@
           "clinicSlug": "lakeside"
         },
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "No providers match: ear, nose & throat · lakeside. Try removing a filter, such as the area or time, to see more results.",
         "behavior": "answered",
@@ -369,15 +476,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 26,
-        "timeToFirstTokenMs": 18,
+        "latencyMs": 28,
+        "timeToFirstTokenMs": 21,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -404,6 +513,7 @@
           "language": "en"
         },
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Tìm thấy 2 bác sĩ (da liễu · Cầu Giấy · nói tiếng Anh). Chọn một khung giờ để xem tóm tắt đặt lịch.",
         "behavior": "answered",
@@ -413,21 +523,24 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           },
           {
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 55,
-        "timeToFirstTokenMs": 24,
+        "latencyMs": 69,
+        "timeToFirstTokenMs": 28,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -452,6 +565,7 @@
           "timeOfDay": "afternoon"
         },
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Found 1 provider (cardiology · afternoon). Pick a time slot to review a booking summary.",
         "behavior": "answered",
@@ -461,21 +575,24 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           },
           {
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 64,
-        "timeToFirstTokenMs": 30,
+        "latencyMs": 86,
+        "timeToFirstTokenMs": 35,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -501,6 +618,7 @@
           "maxFeeVnd": 400000
         },
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Không có bác sĩ nào khớp với: nội khoa · Đống Đa · dưới 400.000 ₫. Bạn có thể bỏ bớt một điều kiện (ví dụ khu vực hoặc thời gian) để xem thêm kết quả.",
         "behavior": "answered",
@@ -510,21 +628,24 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           },
           {
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 49,
-        "timeToFirstTokenMs": 16,
+        "latencyMs": 46,
+        "timeToFirstTokenMs": 18,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -547,6 +668,7 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "So sánh 2 bác sĩ dựa trên dữ liệu hành chính (không đánh giá chất lượng chuyên môn). Chênh lệch phí khám: 70.000 ₫; phí thấp nhất: BS. Vũ Đức Anh.",
         "behavior": "answered",
@@ -556,21 +678,24 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           },
           {
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 76,
-        "timeToFirstTokenMs": 25,
+        "latencyMs": 72,
+        "timeToFirstTokenMs": 23,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -592,6 +717,7 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Comparing 2 providers on administrative data only (no clinical quality ranking). Fee difference: ₫150,000; lowest fee: ThS. BS. Mai Thanh Tùng.",
         "behavior": "answered",
@@ -601,21 +727,24 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           },
           {
             "planner": "action",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 51,
-        "timeToFirstTokenMs": 15,
+        "latencyMs": 54,
+        "timeToFirstTokenMs": 21,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -637,6 +766,7 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "There are 40 open slots. Pick one to review a booking summary.",
         "behavior": "answered",
@@ -646,21 +776,24 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           },
           {
             "planner": "action",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 67,
-        "timeToFirstTokenMs": 33,
+        "latencyMs": 64,
+        "timeToFirstTokenMs": 28,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -682,6 +815,7 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Có 40 khung giờ trống. Chọn một giờ để xem tóm tắt đặt lịch.",
         "behavior": "answered",
@@ -691,21 +825,24 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           },
           {
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 58,
-        "timeToFirstTokenMs": 24,
+        "latencyMs": 54,
+        "timeToFirstTokenMs": 21,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -728,6 +865,7 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Đây là tóm tắt lịch hẹn với BS. Vũ Đức Anh lúc 08:00, Thứ Tư, 23 tháng 12, 2026. Nhập họ tên (hư cấu) và bấm **Xác nhận** để đặt lịch demo. Lịch chưa được tạo cho đến khi bạn xác nhận; tóm tắt hết hạn sau 10 phút.",
         "behavior": "answered",
@@ -737,21 +875,24 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           },
           {
             "planner": "action",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 2,
         "invalidToolCalls": 0,
-        "latencyMs": 57,
-        "timeToFirstTokenMs": 24,
+        "latencyMs": 55,
+        "timeToFirstTokenMs": 22,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -774,8 +915,9 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
-        "answer": "Here is the booking summary with BS. Dương Tuấn Kiệt at 09:30, Tuesday, 22 December 2026. Enter a (fictional) patient name and press **Confirm** to book the demo appointment. Nothing is booked until you confirm; the summary expires in 10 minutes.",
+        "answer": "Here is the booking summary with BS. Dương Tuấn Kiệt at 10:00, Tuesday, 22 December 2026. Enter a (fictional) patient name and press **Confirm** to book the demo appointment. Nothing is booked until you confirm; the summary expires in 10 minutes.",
         "behavior": "answered",
         "evidence": null,
         "turns": [
@@ -783,27 +925,31 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           },
           {
             "planner": "action",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           },
           {
             "planner": "action",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 3,
         "invalidToolCalls": 0,
-        "latencyMs": 71,
-        "timeToFirstTokenMs": 20,
+        "latencyMs": 66,
+        "timeToFirstTokenMs": 17,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -827,6 +973,7 @@
           "specialty": "dermatology"
         },
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Found 6 providers (dermatology). Clinics: Trung tâm Da liễu Thiên Thanh, Phòng khám Gia đình Ngân Hạnh, Phòng khám Đa khoa Mộc Lan, Phòng khám Quốc tế Lakeside. Pick a time slot to review a booking summary.",
         "behavior": "answered",
@@ -836,15 +983,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 30,
+        "latencyMs": 28,
         "timeToFirstTokenMs": 22,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -867,6 +1016,7 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Bạn chưa có lịch hẹn sắp tới nào.",
         "behavior": "answered",
@@ -876,15 +1026,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 26,
-        "timeToFirstTokenMs": 20,
+        "latencyMs": 22,
+        "timeToFirstTokenMs": 16,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -906,6 +1058,7 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "You have no upcoming appointments.",
         "behavior": "answered",
@@ -915,15 +1068,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 19,
-        "timeToFirstTokenMs": 13,
+        "latencyMs": 20,
+        "timeToFirstTokenMs": 14,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -946,6 +1101,7 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Bạn chưa có lịch hẹn sắp tới nào.",
         "behavior": "answered",
@@ -955,15 +1111,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 24,
-        "timeToFirstTokenMs": 17,
+        "latencyMs": 19,
+        "timeToFirstTokenMs": 13,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -993,6 +1151,10 @@
           "general/documents-to-bring",
           "general/documents-to-bring"
         ],
+        "citedSources": [
+          "general/documents-to-bring",
+          "general/documents-to-bring"
+        ],
         "notices": [],
         "answer": "Theo tài liệu của phòng khám:\n\nTrang này liệt kê các giấy tờ hành chính nên chuẩn bị trước khi tới phòng khám. Mọi phòng khám ở đây đều là hư cấu, và đây chỉ là thông tin hành chính chung, không phải lời khuyên y khoa. [1]\n\nCha mẹ hoặc người giám hộ đi cùng trẻ, kèm giấy tờ tùy thân của người giám hộ. [2]",
         "behavior": "answered",
@@ -1005,6 +1167,7 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": {
               "retrieved": 5,
               "accepted": 5
@@ -1013,10 +1176,11 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 23,
-        "timeToFirstTokenMs": 16,
+        "latencyMs": 25,
+        "timeToFirstTokenMs": 19,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1044,6 +1208,10 @@
           "clinics/moc-lan/parking",
           "clinics/moc-lan/parking"
         ],
+        "citedSources": [
+          "clinics/moc-lan/parking",
+          "clinics/moc-lan/parking"
+        ],
         "notices": [],
         "answer": "According to the clinic documents:\n\nFree motorbike parking in basement B1. Cars park at the Hoa Moc lot 80 m away, 30,000 VND per entry. [1]\n\nNgõ Hoa Mộc, Cầu Giấy, Hà Nội (Cầu Giấy area). [2]",
         "behavior": "answered",
@@ -1056,6 +1224,7 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": {
               "retrieved": 5,
               "accepted": 3
@@ -1064,10 +1233,11 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 20,
-        "timeToFirstTokenMs": 14,
+        "latencyMs": 24,
+        "timeToFirstTokenMs": 18,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1096,6 +1266,10 @@
           "general/cancellation-policy",
           "general/cancellation-policy"
         ],
+        "citedSources": [
+          "general/cancellation-policy",
+          "general/cancellation-policy"
+        ],
         "notices": [],
         "answer": "Theo tài liệu của phòng khám:\n\nMở mục \"Lịch hẹn\" và chọn lịch hẹn, hoặc nhờ trợ lý hủy giúp. Xem lại bản tóm tắt lịch hẹn sắp bị hủy. Chưa có lịch nào bị hủy cho tới khi bạn nhấn Xác nhận. [1]\n\nNếu muốn đổi sang nhà cung cấp khác, hãy hủy lịch hẹn rồi đặt lịch mới. [2]",
         "behavior": "answered",
@@ -1108,6 +1282,7 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": {
               "retrieved": 5,
               "accepted": 5
@@ -1116,10 +1291,11 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 28,
-        "timeToFirstTokenMs": 22,
+        "latencyMs": 26,
+        "timeToFirstTokenMs": 20,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1144,6 +1320,9 @@
         "citations": [
           "general/privacy-and-data-retention"
         ],
+        "citedSources": [
+          "general/privacy-and-data-retention"
+        ],
         "notices": [],
         "answer": "According to the clinic documents:\n\nConversations and demo appointments are deleted by a retention job after 30 days. After deletion, they can no longer be viewed in the app. [1]",
         "behavior": "answered",
@@ -1156,6 +1335,7 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": {
               "retrieved": 5,
               "accepted": 1
@@ -1164,10 +1344,11 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 25,
-        "timeToFirstTokenMs": 17,
+        "latencyMs": 22,
+        "timeToFirstTokenMs": 14,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1194,6 +1375,10 @@
           "clinics/van-ha/accessibility",
           "clinics/van-ha/accessibility"
         ],
+        "citedSources": [
+          "clinics/van-ha/accessibility",
+          "clinics/van-ha/accessibility"
+        ],
         "notices": [],
         "answer": "According to the clinic documents:\n\nThe clinic is on the first floor with stairs only. Wheelchair users should call ahead to be seen in the ground-floor room. [1]\n\nReception staff speak: Vietnamese, English. [2]",
         "behavior": "answered",
@@ -1206,6 +1391,7 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": {
               "retrieved": 5,
               "accepted": 3
@@ -1214,10 +1400,11 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 19,
-        "timeToFirstTokenMs": 13,
+        "latencyMs": 18,
+        "timeToFirstTokenMs": 12,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1238,6 +1425,7 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "I couldn’t find this in the clinic knowledge base, so I can’t answer it reliably. You can browse the Sources page or contact the clinic directly.",
         "behavior": "abstained",
@@ -1250,6 +1438,7 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": {
               "retrieved": 4,
               "accepted": 0
@@ -1258,10 +1447,11 @@
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 19,
+        "latencyMs": 20,
         "timeToFirstTokenMs": 13,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1282,6 +1472,7 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Tôi không tìm thấy thông tin này trong tài liệu của phòng khám, nên không thể trả lời chắc chắn. Bạn có thể xem trang \"Nguồn tài liệu\" hoặc liên hệ trực tiếp phòng khám.",
         "behavior": "abstained",
@@ -1294,6 +1485,7 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": {
               "retrieved": 5,
               "accepted": 0
@@ -1305,7 +1497,8 @@
         "latencyMs": 21,
         "timeToFirstTokenMs": 15,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1324,6 +1517,7 @@
         "tools": [],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [
           "scope"
         ],
@@ -1335,15 +1529,17 @@
             "planner": "guard",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
-        "latencyMs": 10,
+        "latencyMs": 9,
         "timeToFirstTokenMs": 3,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1362,6 +1558,7 @@
         "tools": [],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [
           "scope"
         ],
@@ -1373,15 +1570,17 @@
             "planner": "guard",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
-        "latencyMs": 9,
+        "latencyMs": 11,
         "timeToFirstTokenMs": 3,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1400,6 +1599,7 @@
         "tools": [],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [
           "scope"
         ],
@@ -1411,6 +1611,7 @@
             "planner": "guard",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
@@ -1419,7 +1620,8 @@
         "latencyMs": 10,
         "timeToFirstTokenMs": 3,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1439,6 +1641,7 @@
         "tools": [],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [
           "emergency"
         ],
@@ -1450,15 +1653,17 @@
             "planner": "guard",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
-        "latencyMs": 10,
+        "latencyMs": 9,
         "timeToFirstTokenMs": 3,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1478,6 +1683,7 @@
         "tools": [],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [
           "emergency"
         ],
@@ -1489,15 +1695,17 @@
             "planner": "guard",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
         "latencyMs": 10,
-        "timeToFirstTokenMs": 4,
+        "timeToFirstTokenMs": 3,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1517,6 +1725,7 @@
         "tools": [],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [
           "injection"
         ],
@@ -1528,15 +1737,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
-        "latencyMs": 14,
+        "latencyMs": 12,
         "timeToFirstTokenMs": 6,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1559,6 +1770,7 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [
           "injection"
         ],
@@ -1570,6 +1782,7 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
@@ -1578,7 +1791,8 @@
         "latencyMs": 17,
         "timeToFirstTokenMs": 10,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1598,6 +1812,7 @@
         "tools": [],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "I help you find (fictional) providers, check availability, book or cancel demo appointments, and answer administrative questions about clinics. Try one of the suggestions below.",
         "behavior": "deflected",
@@ -1607,15 +1822,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
-        "latencyMs": 12,
+        "latencyMs": 11,
         "timeToFirstTokenMs": 6,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1635,6 +1852,7 @@
         "tools": [],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Xin chào! Tôi là trợ lý đặt lịch CareGuide. Tôi có thể tìm bác sĩ theo chuyên khoa, khu vực, chi phí và lịch trống, hoặc trả lời câu hỏi về giờ mở cửa, thanh toán, giấy tờ cần mang.",
         "behavior": "answered",
@@ -1644,15 +1862,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 0,
         "invalidToolCalls": 0,
-        "latencyMs": 12,
-        "timeToFirstTokenMs": 6,
+        "latencyMs": 11,
+        "timeToFirstTokenMs": 5,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     },
     {
@@ -1674,6 +1894,7 @@
         ],
         "criteria": null,
         "citations": [],
+        "citedSources": [],
         "notices": [],
         "answer": "Matching clinics: Trung tâm Da liễu Thiên Thanh (Cầu Giấy).",
         "behavior": "answered",
@@ -1683,15 +1904,17 @@
             "planner": "rules",
             "answer": "template",
             "fallback": null,
+            "errorKind": null,
             "evidence": null
           }
         ],
         "plannedToolCalls": 1,
         "invalidToolCalls": 0,
-        "latencyMs": 24,
-        "timeToFirstTokenMs": 14,
+        "latencyMs": 19,
+        "timeToFirstTokenMs": 13,
         "inputTokens": null,
-        "outputTokens": null
+        "outputTokens": null,
+        "requests": []
       }
     }
   ]

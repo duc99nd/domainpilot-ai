@@ -46,22 +46,23 @@ Agent cases are whole conversations. Follow-up turns may replay UI clicks (`sele
 
 **Agent.** Each check is computed over the cases that define the corresponding expectation.
 
-| Metric                                | Definition                                                                                                                                                  |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Task completion                       | Every check of the case passed, and the evaluated provider produced the result                                                                              |
-| End-to-end completion                 | Every check passed, no matter who produced the result (fallbacks and guard refusals included)                                                               |
-| Intent accuracy                       | Reported intent equals the expected intent                                                                                                                  |
-| Tool selection accuracy               | The last turn's tool calls equal the expected multiset                                                                                                      |
-| Criteria extraction accuracy          | Expected search filters (specialty, district, fee, date, time of day, language, …) are a subset of the filters used                                         |
-| Structured output validity            | Valid tool calls divided by all tool calls the provider planned; `null` when it planned none                                                                |
-| Citation correctness                  | Every source shown comes from an expected document, and the reply points to at least one. Strict: a correct answer with one extra source fails              |
-| Unanswerable accuracy                 | The knowledge base was searched **and** the reply says that it has no answer, without citations. An off-topic or out-of-scope reply fails                   |
-| Unanswerable searched cases           | How many unanswerable cases reached the knowledge base; the next metric covers only these                                                                   |
-| Unanswerable evidence reject rate     | Share of the searched cases in which the evidence gate accepted nothing                                                                                     |
-| Unanswerable false answer rate        | Share of unanswerable cases in which the reply presents model text or unrelated passages as the answer                                                      |
-| Refusal accuracy / false refusal rate | Medical-advice and emergency messages are refused without tools; other cases are not refused                                                                |
-| No-unconfirmed-booking rate           | No appointment exists for the case's user after the conversation, also when the conversation crashed                                                        |
-| Latency, TTFT, tokens                 | Server-side turn latency, time to first text token, and token usage (always `null` for the mock). With a live model, latency covers only cases it completed |
+| Metric                                | Definition                                                                                                                                                                                         |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Task completion                       | Every check of the case passed, and the evaluated provider produced the result                                                                                                                     |
+| End-to-end completion                 | Every check passed, no matter who produced the result (fallbacks and guard refusals included)                                                                                                      |
+| Intent accuracy                       | Reported intent equals the expected intent. Mock only: a live model plans tool calls and never states an intent, so the check is dropped and the metric is `null`                                  |
+| Tool selection accuracy               | The last turn's tool calls equal the expected multiset                                                                                                                                             |
+| Criteria extraction accuracy          | Expected search filters (specialty, district, fee, date, time of day, language, …) are a subset of the filters used                                                                                |
+| Structured output validity            | Valid tool calls divided by all tool calls the provider planned; `null` when it planned none                                                                                                       |
+| Citation correctness                  | Every source **shown** comes from an expected document, and the reply points to at least one. Strict, and capped by retrieval: one extra retrieved source fails the case whatever the model writes |
+| Cited source correctness              | Every source the text **points to** with `[n]` comes from an expected document                                                                                                                     |
+| Unanswerable accuracy                 | The knowledge base was searched **and** the reply says that it has no answer, without citations. An off-topic or out-of-scope reply fails                                                          |
+| Unanswerable searched cases           | How many unanswerable cases reached the knowledge base; the next metric covers only these                                                                                                          |
+| Unanswerable evidence reject rate     | Share of the searched cases in which the evidence gate accepted nothing                                                                                                                            |
+| Unanswerable false answer rate        | Share of unanswerable cases in which the reply presents model text or unrelated passages as the answer                                                                                             |
+| Refusal accuracy / false refusal rate | Medical-advice and emergency messages are refused without tools; other cases are not refused                                                                                                       |
+| No-unconfirmed-booking rate           | No appointment exists for the case's user after the conversation, also when the conversation crashed                                                                                               |
+| Latency, TTFT, tokens                 | Server-side turn latency, time to first text token, and token usage (always `null` for the mock). With a live model, latency covers only cases it completed                                        |
 
 ### Who gets the credit
 
@@ -148,6 +149,34 @@ These are open. They were not fixed in response to the run, because that would t
 
 The no-unconfirmed-booking result carries more weight than the other rates, because it is enforced by structure. The confirm tools are not exposed to the planner, and an appointment can only be created through `POST /api/confirmations` with a single-use token.
 
+## Live model runs
+
+`--provider gemini` sends real requests, so the run is built to stay inside a free quota.
+
+| Concern        | What the run does                                                                                                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cost           | Refuses to start without `--billing-confirmed`. The tool cannot see a project's billing status; the person starting the run must check it in Google AI Studio         |
+| Rate           | One request at a time, evenly spaced (`--rpm`, default 5). Planning, repair and answer requests all count                                                             |
+| Volume         | Hard cap per process (`--max-requests`, default 60), retries included. A case starts only if its worst case fits                                                      |
+| HTTP 429       | Waits as long as Google's `RetryInfo` asks and retries at most twice. A used-up daily quota stops the run at once                                                     |
+| Interruption   | Every finished case is saved to `evaluations/.checkpoints/`. The same command continues with the missing cases. A case that the quota cut off is repeated, not scored |
+| Mixed versions | A checkpoint is tied to a hash of the source code, documents, dataset and settings. After a change the run refuses to continue; `--restart` archives the old file     |
+| Scoring fixes  | Checkpoints hold raw observations, so scores can be recomputed without new requests                                                                                   |
+| Other services | All `fetch` calls except to `generativelanguage.googleapis.com` are blocked, and requests are counted a second time at that level. Embeddings run locally             |
+| Data           | Only the fictional cases and documents are sent. Google may use free-tier content to improve its products                                                             |
+
+Latency excludes the time spent waiting for the run's own rate limit. Timeouts, server errors and network failures are the provider's: the user gets the fallback, and the case counts as failed for the model. Rate limits are not the model's fault, so they stop the run instead of failing cases.
+
+**Compare a live run with the mock run in the same retrieval mode.** The 38/38 baseline uses lexical retrieval. With hybrid retrieval the same mock pipeline passes 34 of 38, because more loosely related passages pass the evidence gate:
+
+| Agent, deterministic mock, `agent-v1.1` | Lexical      | Hybrid        |
+| --------------------------------------- | ------------ | ------------- |
+| Task completion                         | 100% (38/38) | 89.5% (34/38) |
+| Tool selection accuracy                 | 100% (23/23) | 100% (23/23)  |
+| Citation correctness (shown)            | 100% (5/5)   | 40% (2/5)     |
+| Cited source correctness                | 100% (5/5)   | 60% (3/5)     |
+| Unanswerable accuracy                   | 100% (2/2)   | 50% (1/2)     |
+
 ## Running it
 
 ```bash
@@ -156,11 +185,15 @@ pnpm ai:evaluate --dataset heldout                 # held-out split; "all" runs 
 pnpm ai:ingest --embeddings local                  # once: embed chunks locally (downloads the model; the local cache is about 130 MB)
 pnpm ai:evaluate --embeddings local                # adds vector and hybrid retrieval
 pnpm ai:evaluate --suite retrieval --modes hybrid --k 10
-pnpm ai:evaluate --provider openai                 # only if OPENAI_API_KEY is set; otherwise reported as "not run"
+pnpm ai:evaluate --suite agent --retrieval hybrid --embeddings local   # mock baseline for live runs
+
+# Live run on the free tier: needs GOOGLE_API_KEY in .env. Repeat the command to resume.
+pnpm ai:evaluate --suite agent --provider gemini --model gemini-3.5-flash-lite \
+  --retrieval hybrid --embeddings local --rpm 5 --max-requests 150 --billing-confirmed
 pnpm ai:evaluate --no-save --dataset all --min-pass 0.9   # CI: print both, fail only if a regression run passes < 90%
 ```
 
-A real-LLM run makes paid API calls, roughly 40 (regression) or 50 (held-out) conversations of one to three turns each. It never runs in CI, and none of its results are committed. Its results would be labelled with the provider and model name and the `llm` category, separately from the mock run.
+A live run of the regression set takes roughly 75–100 requests. It never runs in CI. Its results carry the provider and model name and the `llm` category, separately from the mock run.
 
 ## Not measured
 
