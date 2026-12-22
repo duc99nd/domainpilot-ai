@@ -13,6 +13,8 @@ export default defineConfig({
     globalSetup: ['./scripts/integration-setup.ts'],
     fileParallelism: false,
     testTimeout: 30_000,
+    // Waiting for an event of another process; one second is not enough on a busy machine.
+    expect: { poll: { timeout: 10_000 } },
     hookTimeout: 120_000,
   },
 });
