@@ -336,6 +336,8 @@ model Conversation {
   /// Assistant domain ("healthcare", "store"); bound when the row is created.
   domain    String    @default("healthcare")
   title     String
+  /// Payer, grant or connection, provider and model of its turns; null for the demo mode.
+  aiRoute   String?   @map("ai_route")
   /// Zod-validated ConversationState (last criteria, last result ids, locale).
   state     Json
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -459,4 +461,104 @@ model EvaluationRun {
 
   @@index([suite, startedAt])
   @@map("evaluation_runs")
+}
+
+/// One invitation and, once redeemed, the grant it became. The code itself is never stored.
+/// The ledger tables have no foreign key to users or conversations on purpose: deleting a chat
+/// or a stale session must not give quota back.
+model AiInvitation {
+  id             String    @id @db.Uuid
+  /// SHA-256 of the code.
+  codeDigest     String    @unique @map("code_digest")
+  /// Note of the owner, to tell invitations apart. Not shown to visitors.
+  label          String?
+  turnLimit      Int       @map("turn_limit")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Last moment at which the code can be redeemed.
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  redeemedAt     DateTime? @map("redeemed_at") @db.Timestamptz(3)
+  redeemedBy     String?   @map("redeemed_by") @db.Uuid
+  redeemedIpId   String?   @map("redeemed_ip_id")
+  grantExpiresAt DateTime? @map("grant_expires_at") @db.Timestamptz(3)
+
+  @@index([redeemedBy])
+  @@index([grantExpiresAt])
+  @@map("ai_invitations")
+}
+
+/// One submission in a paid mode. Counts against the invitation once `counted_at` is set.
+model AiTurn {
+  id             String    @id @db.Uuid
+  payer          String
+  userId         String    @map("user_id") @db.Uuid
+  /// Id chosen by the browser, so that a repeated delivery is recognised.
+  clientTurnId   String    @map("client_turn_id") @db.Uuid
+  /// SHA-256 of what was submitted: the same id cannot be used for different input.
+  inputDigest    String    @map("input_digest")
+  invitationId   String?   @map("invitation_id") @db.Uuid
+  connectionId   String?   @map("connection_id")
+  /// Daily pseudonym of the client address.
+  ipId           String    @map("ip_id")
+  startedAt      DateTime  @map("started_at") @db.Timestamptz(3)
+  /// The turn occupies a slot until it ends or this moment passes.
+  leaseExpiresAt DateTime  @map("lease_expires_at") @db.Timestamptz(3)
+  endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
+  countedAt      DateTime? @map("counted_at") @db.Timestamptz(3)
+
+  @@unique([userId, clientTurnId])
+  @@index([invitationId])
+  @@index([startedAt])
+  @@map("ai_turns")
+}
+
+/// One request to a provider, written before it leaves the server.
+model AiDispatch {
+  id           String    @id @db.Uuid
+  turnId       String    @map("turn_id") @db.Uuid
+  payer        String
+  userId       String    @map("user_id") @db.Uuid
+  ipId         String    @map("ip_id")
+  connectionId String?   @map("connection_id")
+  provider     String
+  model        String
+  /// RESERVED, SETTLED, UNKNOWN or RELEASED. Only RELEASED frees what it reserved.
+  status       String
+  reason       String?
+  /// Nano-dollars (1e-9 USD).
+  reservedNano BigInt    @map("reserved_nano")
+  costNano     BigInt?   @map("cost_nano")
+  inputTokens  Int?      @map("input_tokens")
+  outputTokens Int?      @map("output_tokens")
+  createdAt    DateTime  @map("created_at") @db.Timestamptz(3)
+  settledAt    DateTime? @map("settled_at") @db.Timestamptz(3)
+
+  @@index([payer, createdAt])
+  @@index([turnId])
+  @@index([connectionId])
+  @@map("ai_dispatches")
+}
+
+/// Emergency stops: one row per scope. "all", "owner" and "visitor" are set by the owner,
+/// "owner:auto" by the API after a failure that puts the owner's money at risk.
+model AiSwitch {
+  scope     String    @id
+  reason    String
+  /// Null: until the owner resumes it.
+  until     DateTime? @db.Timestamptz(3)
+  updatedAt DateTime  @map("updated_at") @db.Timestamptz(3)
+
+  @@map("ai_switches")
+}
+
+/// Fixed-window counters that survive a restart and are shared by all API processes.
+model RateWindow {
+  bucket  String
+  startAt DateTime @map("start_at") @db.Timestamptz(3)
+  endsAt  DateTime @map("ends_at") @db.Timestamptz(3)
+  count   Int
+
+  @@id([bucket, startAt])
+  @@index([endsAt])
+  @@map("rate_windows")
 }
