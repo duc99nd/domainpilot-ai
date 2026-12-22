@@ -6,7 +6,12 @@ import {
   type GatewayProtocol,
   type ReasoningEffort,
 } from '@careguide/ai';
-import { RetrievalModeSchema, type RetrievalMode } from '@careguide/shared';
+import {
+  DOMAIN_IDS,
+  RetrievalModeSchema,
+  type DomainId,
+  type RetrievalMode,
+} from '@careguide/shared';
 import {
   DATASET_SPLITS,
   SMOKE_CASES,
@@ -60,6 +65,8 @@ export interface LiveOptions {
 export interface EvaluationOptions {
   suites: Suite[];
   splits: DatasetSplit[];
+  /** Assistants to evaluate. Their datasets and results are never merged. */
+  domains: DomainId[];
   persist: boolean;
   k: number;
   /** Modes of the retrieval suite; null means every mode the embeddings allow. */
@@ -84,6 +91,7 @@ type FlagKinds = Record<string, 'value' | 'switch'>;
 const EVALUATION_FLAGS: FlagKinds = {
   suite: 'value',
   dataset: 'value',
+  domain: 'value',
   modes: 'value',
   k: 'value',
   embeddings: 'value',
@@ -197,6 +205,9 @@ export function parseEvaluationOptions(argv: readonly string[], env: Env): Evalu
   let suites: Suite[] = ['retrieval', 'agent'];
   const suite = flags.get('suite') ?? 'all';
   if (suite !== 'all') suites = [oneOf('--suite', suite, ['retrieval', 'agent'])];
+  const domain = flags.get('domain') ?? 'healthcare';
+  const domains: DomainId[] =
+    domain === 'all' ? [...DOMAIN_IDS] : [oneOf('--domain', domain, DOMAIN_IDS)];
   let splits: DatasetSplit[] = [...DATASET_SPLITS];
   const dataset = flags.get('dataset') ?? 'regression';
   if (dataset !== 'all') splits = [oneOf('--dataset', dataset, DATASET_SPLITS)];
@@ -259,6 +270,7 @@ export function parseEvaluationOptions(argv: readonly string[], env: Env): Evalu
   return {
     suites,
     splits,
+    domains,
     persist: !flags.has('no-save'),
     k: positive('--k', flags.get('k') ?? setting('RETRIEVAL_TOP_K', '5')),
     modes:
@@ -324,13 +336,20 @@ function parseGateway(flags: Map<string, string>, env: Env) {
 }
 
 /** Agent datasets to run, each with the selected cases; splits without a selected case are left out. */
-export function selectAgentCases(options: Pick<EvaluationOptions, 'splits' | 'caseIds'>) {
-  const selections = options.splits.map((split) => {
-    const dataset = loadAgentDataset(split);
+export function selectAgentCases(
+  options: Pick<EvaluationOptions, 'splits' | 'caseIds'> & { domains?: DomainId[] },
+) {
+  const wanted = (options.domains ?? ['healthcare']).flatMap((domain) =>
+    options.splits
+      .filter((split) => domain === 'healthcare' || split === 'regression')
+      .map((split) => ({ domain, split })),
+  );
+  const selections = wanted.map(({ domain, split }) => {
+    const dataset = loadAgentDataset(split, domain);
     const selected: AgentCase[] = options.caseIds
       ? dataset.cases.filter((c) => options.caseIds!.includes(c.id))
       : dataset.cases;
-    return { split, dataset, selected };
+    return { domain, split, dataset, selected };
   });
   const found = new Set(selections.flatMap((s) => s.selected.map((c) => c.id)));
   const unknown = options.caseIds?.filter((id) => !found.has(id)) ?? [];

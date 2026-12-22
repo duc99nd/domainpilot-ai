@@ -1,8 +1,10 @@
+import type { DomainId } from '@careguide/shared';
 import { Badge } from '@/components/ui/badge';
 import type { Dictionary } from '@/lib/i18n/dictionaries';
 
 export interface EvalRun {
   id: string;
+  domain: DomainId;
   suite: string;
   mode: string;
   category: string | null;

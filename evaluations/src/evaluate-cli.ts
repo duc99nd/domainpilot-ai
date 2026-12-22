@@ -2,12 +2,15 @@
  * pnpm ai:evaluate [--suite retrieval|agent|all] [--modes lexical,vector,hybrid]
  *                  [--embeddings local|none] [--retrieval hybrid]
  *                  [--provider mock|gemini|openai-compatible]
+ *                  [--domain healthcare|store|all]
  *                  [--dataset regression|heldout|all] [--k 5] [--no-save] [--min-pass 0.9]
  *
  * Runs the evaluation datasets against the local database and writes results
  * to evaluations/results/*.json and the evaluation_runs table. Mock results
  * describe the deterministic pipeline, never language-model quality.
  *
+ * --domain     assistant to evaluate (default: healthcare). Results of two domains are
+ *              separate files and are never averaged; the store has regression cases only
  * --dataset    regression (default), heldout, or both. Held-out cases must never be
  *              used to change the system; see docs/ai-evaluation.md
  * --no-save    print results only (no JSON files, no database rows), e.g. in CI
@@ -55,14 +58,14 @@ import {
   type LlmProvider,
 } from '@careguide/ai';
 import type { Database, Prisma } from '@careguide/database';
-import type { RetrievalMode } from '@careguide/shared';
+import type { DomainId, RetrievalMode } from '@careguide/shared';
 import {
   measureAgent,
   observeAgentCase,
   scoreAgentCase,
   type AgentObservation,
 } from './agent-suite.js';
-import { RESULTS_DIR, mockBaseline, mockMode } from './baseline.js';
+import { RESULTS_DIR, mockBaseline, mockMode, resultSuffix } from './baseline.js';
 import {
   archiveCheckpoint,
   hashFiles,
@@ -93,6 +96,7 @@ const CHECKPOINT_DIR =
 interface RunRecord {
   suite: 'retrieval' | 'agent';
   split: DatasetSplit;
+  domain: DomainId;
   mode: string;
   category: 'retrieval' | 'deterministic' | 'llm';
   datasetVersion: string;
@@ -115,8 +119,8 @@ async function save(db: Database, run: RunRecord, persist: boolean) {
   const metrics = run.metrics as Record<string, unknown>;
   const rate = metrics['passRate'] ?? metrics['taskCompletionRate'];
   if (typeof rate === 'number' && run.split === 'regression')
-    passRates.push({ name: `${run.suite}:${run.mode}`, rate });
-  const split = run.split === 'heldout' ? '-heldout' : '';
+    passRates.push({ name: `${run.domain}:${run.suite}:${run.mode}`, rate });
+  const split = resultSuffix(run.split, run.domain);
   const partial = run.incompleteOf !== undefined;
   // Incomplete runs are working files, not results: that folder is git-ignored.
   const directory = partial ? join(RESULTS_DIR, 'tmp/') : RESULTS_DIR;
@@ -144,6 +148,7 @@ async function save(db: Database, run: RunRecord, persist: boolean) {
   await db.evaluationRun.create({
     data: {
       id: randomUUID(),
+      domain: run.domain,
       suite: run.suite,
       mode: run.mode,
       category: run.category,
@@ -229,6 +234,7 @@ async function evaluateRetrieval({ db, embeddings, options }: Run, split: Datase
       {
         suite: 'retrieval',
         split,
+        domain: 'healthcare',
         mode,
         category: 'retrieval',
         datasetVersion: dataset.version,
@@ -254,7 +260,8 @@ const TOP_K = 5;
 const MAX_TOOL_CALLS = 6;
 const MAX_INPUT_CHARS = 1000;
 
-async function evaluateAgent(run: Run, { split, dataset, selected }: AgentSelection) {
+async function evaluateAgent(run: Run, selection: AgentSelection) {
+  const { domain, split, dataset, selected } = selection;
   const { db, embeddings, guard, options, provider } = run;
   const { live, retrievalMode } = options;
   const gateway = live?.gateway;
@@ -288,10 +295,10 @@ async function evaluateAgent(run: Run, { split, dataset, selected }: AgentSelect
   const startedAt = new Date();
   const observedRun =
     live && guard
-      ? await observeLive(run, live, guard, chat, { split, dataset, selected }, config)
+      ? await observeLive(run, live, guard, chat, selection, config)
       : live
-        ? savedRun(live, provider, retrievalMode, { split, dataset })
-        : await observeAll(db, chat, selected);
+        ? savedRun(live, provider, retrievalMode, selection)
+        : await observeAll(db, chat, selected, domain);
   const observed = new Map(observedRun.observations.map((o) => [o.id, o]));
   const cases = dataset.cases.filter((c) => observed.has(c.id));
   const results = cases.map((c) => scoreAgentCase(c, observed.get(c.id)!));
@@ -315,6 +322,8 @@ async function evaluateAgent(run: Run, { split, dataset, selected }: AgentSelect
         retrievalMode,
         dataset.version,
         cases.map((c) => c.id),
+        RESULTS_DIR,
+        domain,
       )
     : null;
   const incomplete = cases.length < dataset.cases.length;
@@ -323,6 +332,7 @@ async function evaluateAgent(run: Run, { split, dataset, selected }: AgentSelect
     {
       suite: 'agent',
       split,
+      domain,
       mode,
       category: provider.isMock ? 'deterministic' : 'llm',
       datasetVersion: dataset.version,
@@ -341,7 +351,7 @@ async function evaluateAgent(run: Run, { split, dataset, selected }: AgentSelect
     (provider.isMock ? ' — deterministic mock pipeline, NOT language-model performance' : '') +
     (incomplete ? ' — PARTIAL RUN, not a result for the whole dataset' : '');
   printMetrics(
-    `agent:${mode} [${dataset.version}]${label} — ${cases.length} of ${dataset.cases.length} cases → ${file}`,
+    `${domain} agent:${mode} [${dataset.version}]${label} — ${cases.length} of ${dataset.cases.length} cases → ${file}`,
     metrics,
     samples,
   );
@@ -366,13 +376,16 @@ async function observeAll(
   db: Database,
   chat: ChatService,
   cases: AgentCase[],
+  domain: DomainId,
 ): Promise<ObservedRun> {
   const now = new Date();
   const observations: AgentObservation[] = [];
   for (const c of cases) {
     const userId = randomUUID();
     try {
-      observations.push(await observeAgentCase(db, chat, c, now, userId));
+      observations.push(
+        await observeAgentCase(db, chat, c, now, userId, undefined, c.domain ?? domain),
+      );
     } finally {
       await removeEvaluationUsers(db, [userId]);
     }
@@ -382,13 +395,14 @@ async function observeAll(
 
 /** Where the live cases of one service, model and retrieval mode are kept. */
 function checkpointFile(
-  split: DatasetSplit,
+  { domain, split }: Pick<AgentSelection, 'domain' | 'split'>,
   { gateway }: LiveOptions,
   { name, model }: LlmProvider,
   retrievalMode: RetrievalMode,
 ): string {
   const service = gateway ? `${name}-${gateway.host}` : name;
-  const file = `agent-${split}-${service}-${model}-${retrievalMode}`;
+  const store = domain === 'healthcare' ? '' : `${domain}-`;
+  const file = `agent-${store}${split}-${service}-${model}-${retrievalMode}`;
   return join(CHECKPOINT_DIR, `${file.replace(/[^\w.-]+/g, '_')}.json`);
 }
 
@@ -413,10 +427,10 @@ function savedRun(
   live: LiveOptions,
   provider: LlmProvider,
   retrievalMode: RetrievalMode,
-  { split, dataset }: Pick<AgentSelection, 'split' | 'dataset'>,
+  selection: AgentSelection,
 ): ObservedRun {
-  const file = checkpointFile(split, live, provider, retrievalMode);
-  const checkpoint = readCheckpoint(file, shortHash(dataset.cases));
+  const file = checkpointFile(selection, live, provider, retrievalMode);
+  const checkpoint = readCheckpoint(file, shortHash(selection.dataset.cases));
   console.info(`\nScoring ${checkpoint.observations.length} saved cases again; nothing is sent.`);
   return observedIn(checkpoint);
 }
@@ -433,17 +447,18 @@ async function observeLive(
   live: LiveOptions,
   guard: QuotaGuard,
   chat: ChatService,
-  { split, dataset, selected }: AgentSelection,
+  selection: AgentSelection,
   settings: RunConfig,
 ): Promise<ObservedRun> {
+  const { domain, dataset, selected } = selection;
   const cases = dataset.cases;
   const config: RunConfig = {
     ...settings,
     systemHash: hashFiles(ROOT, SYSTEM_SOURCES),
     datasetHash: shortHash(cases),
-    knowledgeIndexHash: await knowledgeIndexHash(db, embeddings?.model ?? null),
+    knowledgeIndexHash: await knowledgeIndexHash(db, domain, embeddings?.model ?? null),
   };
-  const file = checkpointFile(split, live, guard, options.retrievalMode);
+  const file = checkpointFile(selection, live, guard, options.retrievalMode);
   if (live.restart) {
     const archived = archiveCheckpoint(file);
     if (archived) console.info(`Archived the previous checkpoint as ${archived}`);
@@ -545,14 +560,16 @@ const shortHash = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
 
 /** The indexed text and vectors: another chunk size or model gives other search results. */
-async function knowledgeIndexHash(db: Database, embeddingModel: string | null) {
+/** Only the documents this assistant can read: editing another domain invalidates nothing. */
+async function knowledgeIndexHash(db: Database, domain: DomainId, embeddingModel: string | null) {
   const chunks = await db.documentChunk.findMany({
+    where: { document: { domain } },
     select: { id: true, contentHash: true },
     orderBy: { id: 'asc' },
   });
   const vectors = embeddingModel
     ? await db.chunkEmbedding.findMany({
-        where: { model: embeddingModel },
+        where: { model: embeddingModel, chunk: { document: { domain } } },
         select: { chunkId: true, contentHash: true },
         orderBy: { chunkId: 'asc' },
       })
@@ -663,14 +680,15 @@ async function evaluate(
     if (guard) await embeddings?.embedQuery('warm up');
     if (guard && embeddings) await assertIndexMatches(db, embeddings.model);
     const run: Run = { options, db, embeddings, provider, guard };
-    for (const split of options.splits) {
-      const agentRun = agentRuns.find((r) => r.split === split);
+    // The retrieval datasets label healthcare documents only.
+    if (options.suites.includes('retrieval') && options.domains.includes('healthcare'))
+      for (const split of options.splits) await evaluateRetrieval(run, split);
+    for (const agentRun of agentRuns) {
       if (guard?.stopped) {
-        console.info(`\nThe ${split} dataset was not started.`);
+        console.info(`\nThe ${agentRun.split} dataset was not started (${agentRun.domain}).`);
         continue;
       }
-      if (options.suites.includes('retrieval')) await evaluateRetrieval(run, split);
-      if (agentRun) await evaluateAgent(run, agentRun);
+      await evaluateAgent(run, agentRun);
     }
   } finally {
     await db.$disconnect();

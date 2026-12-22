@@ -307,6 +307,20 @@ export interface StoreUnderstanding {
   catalogue: boolean;
 }
 
+/** Requests for the other demo. The store has no such tool and no such document. */
+const HEALTH_SERVICES = [
+  'bác sĩ',
+  'nha sĩ',
+  'phòng khám',
+  'bệnh viện',
+  'khám bệnh',
+  'đặt lịch khám',
+  'doctor',
+  'dentist',
+  'clinic',
+  'hospital',
+  'specialist',
+];
 export function understand(
   text: string,
   state: StoreState,
@@ -334,7 +348,7 @@ export function understand(
     catalogue: says(CATALOGUE),
   });
 
-  if (isOffTopicTask(folded)) return result('out_of_scope');
+  if (isOffTopicTask(folded) || anyPhrase(folded, HEALTH_SERVICES)) return result('out_of_scope');
   if (says(GREETING) && folded.split(' ').length <= 4) return result('greeting');
 
   if (says(RETURN) && !says(['policy', 'policies', 'chinh sach', 'quy dinh'])) {

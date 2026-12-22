@@ -243,3 +243,23 @@ describe('case selection', () => {
     expect(() => selectAgentCases(live('--cases a-kb-en-01,nope'))).toThrow('nope');
   });
 });
+
+describe('--domain', () => {
+  const parse = (args: string) => parseEvaluationOptions(args.split(' ').filter(Boolean), {});
+
+  it('evaluates healthcare unless asked, so existing results stay comparable', () => {
+    expect(parse('').domains).toEqual(['healthcare']);
+    expect(parse('--domain all').domains).toEqual(['healthcare', 'store']);
+    expect(() => parse('--domain travel')).toThrow('--domain');
+  });
+
+  it('keeps the datasets of two domains apart', () => {
+    const runs = selectAgentCases(parse('--domain all --dataset all'));
+    expect(runs.map((r) => `${r.domain}:${r.split}`)).toEqual([
+      'healthcare:regression',
+      'healthcare:heldout',
+      'store:regression',
+    ]);
+    expect(runs.at(-1)!.dataset.version).toMatch(/^store-/);
+  });
+});

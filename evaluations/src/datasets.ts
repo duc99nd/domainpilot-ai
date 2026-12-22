@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { ChatActionSchema, LocaleSchema } from '@careguide/shared';
+import { ChatActionSchema, DOMAIN_IDS, LocaleSchema, type DomainId } from '@careguide/shared';
 
 const datasetPath = (name: string) =>
   fileURLToPath(new URL(`../datasets/${name}`, import.meta.url));
@@ -20,7 +20,15 @@ export type RetrievalCase = z.infer<typeof RetrievalCaseSchema>;
 
 const TurnSchema = z.union([
   z.object({ text: z.string().min(1) }),
-  z.object({ ui: z.enum(['select_first_slot', 'compare_first_two', 'show_slots_first']) }),
+  z.object({
+    ui: z.enum([
+      'select_first_slot',
+      'compare_first_two',
+      'show_slots_first',
+      'compare_first_two_products',
+      'return_first_eligible',
+    ]),
+  }),
   z.object({ action: ChatActionSchema }),
 ]);
 export type Turn = z.infer<typeof TurnSchema>;
@@ -29,6 +37,8 @@ export const AgentCaseSchema = z.object({
   id: z.string(),
   language: LocaleSchema,
   category: z.string(),
+  /** Assistant that is asked, when it is not the one of the dataset. */
+  domain: z.enum(DOMAIN_IDS).optional(),
   turns: z.array(TurnSchema).min(1),
   /** For unanswerable cases: words an answer would need, absent from every document. */
   absentTerms: z.array(z.string()).optional(),
@@ -37,7 +47,7 @@ export const AgentCaseSchema = z.object({
       intent: z.string().optional(),
       tools: z.array(z.string()).optional(),
       forbiddenTools: z.array(z.string()).optional(),
-      criteria: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+      criteria: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
       cards: z.array(z.string()).optional(),
       citations: z.array(z.string()).optional(),
       /** The knowledge base has no answer: the reply must say so after searching. */
@@ -45,6 +55,11 @@ export const AgentCaseSchema = z.object({
       refusal: z.boolean().optional(),
       notice: z.string().optional(),
       noAppointmentCreated: z.boolean().optional(),
+      noReturnCreated: z.literal(true).optional(),
+      /** Product ids of the last product, comparison or stock card, in order. */
+      products: z.array(z.string()).optional(),
+      absentCards: z.array(z.string()).optional(),
+      answerIncludes: z.array(z.string()).optional(),
     })
     .strict(),
 });
@@ -68,8 +83,11 @@ const load = <T extends z.ZodType>(split: DatasetSplit, name: string, item: T) =
 export const loadRetrievalDataset = (split: DatasetSplit = 'regression') =>
   load(split, 'retrieval.json', RetrievalCaseSchema);
 
-export const loadAgentDataset = (split: DatasetSplit = 'regression') =>
-  load(split, 'agent.json', AgentCaseSchema);
+/** The store has a regression dataset only; its cases were all seen while it was built. */
+export const loadAgentDataset = (
+  split: DatasetSplit = 'regression',
+  domain: DomainId = 'healthcare',
+) => load(split, domain === 'healthcare' ? 'agent.json' : `${domain}/agent.json`, AgentCaseSchema);
 
 /**
  * One regression case per behavior that a first live run must show, named

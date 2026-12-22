@@ -91,7 +91,21 @@ const store: CorpusVocabulary = {
     cost: ['phi', 'fee'],
     'mien phi': ['free'],
   },
-  stopwords: new Set(['cobalt', 'lane', 'shop', 'store', 'cua', 'hang', 'demo', 'product']),
+  // Every store document is a policy, so the word itself says nothing about the topic.
+  stopwords: new Set([
+    'cobalt',
+    'lane',
+    'shop',
+    'store',
+    'cua',
+    'hang',
+    'demo',
+    'product',
+    'chinh',
+    'sach',
+    'policy',
+    'policies',
+  ]),
 };
 
 export const CORPORA = { healthcare, store } as const satisfies Record<DomainId, CorpusVocabulary>;

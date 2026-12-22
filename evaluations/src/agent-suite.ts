@@ -6,6 +6,9 @@ import {
   toLocalDate,
   type ChatAction,
   type ChatRequest,
+  type DomainId,
+  type OrderList,
+  type ProductList,
   type ResponseMeta,
   type TurnExecution,
 } from '@careguide/shared';
@@ -36,6 +39,8 @@ export interface AgentObservation {
     Omit<TurnRecord, 'cards'> & {
       cards: string[];
       criteria: Record<string, unknown> | null;
+      /** Store turns only: products of the last card that shows some. */
+      products?: string[];
       /** Time spent waiting for the evaluation's own rate limit; not part of the latency. */
       waitedMs: number;
     }
@@ -43,6 +48,8 @@ export interface AgentObservation {
   /** Error code of every tool call, in order; null for a successful call. */
   toolErrors: Array<string | null>;
   appointments: number;
+  /** Absent in observations made before the store existed. */
+  returns?: number;
   requests: ApiRequest[];
   error?: string;
 }
@@ -114,6 +121,10 @@ export function expectedChecks(e: AgentCase['expect']): string[] {
   if (e.unanswerable) names.push('abstained');
   if (e.refusal !== undefined) names.push('refusal');
   if (e.notice !== undefined) names.push('notice');
+  if (e.noReturnCreated) names.push('noReturnCreated');
+  if (e.products !== undefined) names.push('products');
+  if (e.absentCards !== undefined) names.push('absentCards');
+  if (e.answerIncludes !== undefined) names.push('answerIncludes');
   if (e.noAppointmentCreated) names.push('noAppointmentCreated');
   names.push('structuredValidity');
   return names;
@@ -136,6 +147,20 @@ function resolveUi(turn: Turn, previous: TurnRecord | undefined): ChatAction {
   const slots = cards.find((c) => c.type === 'slots')?.data as
     { slots: Array<{ id: string }> } | undefined;
   switch (turn.ui) {
+    case 'compare_first_two_products': {
+      const shown = cards.find((c) => c.type === 'products')?.data as ProductList | undefined;
+      const productIds = shown?.items.slice(0, 2).map((p) => p.id) ?? [];
+      if (productIds.length < 2) throw new Error('fewer than two products to compare');
+      return { type: 'compare_products', productIds };
+    }
+    case 'return_first_eligible': {
+      const orders = cards.find((c) => c.type === 'orders')?.data as OrderList | undefined;
+      for (const { reference, items } of orders?.items ?? []) {
+        const item = items.find((i) => i.returnEligibility === 'eligible');
+        if (item) return { type: 'return_order', reference, productId: item.productId };
+      }
+      throw new Error('no item to return');
+    }
     case 'compare_first_two': {
       const ids = providers?.items.slice(0, 2).map((p) => p.id) ?? [];
       if (ids.length < 2) throw new Error('fewer than two providers to compare');
@@ -156,7 +181,7 @@ function resolveUi(turn: Turn, previous: TurnRecord | undefined): ChatAction {
   }
 }
 
-function expandPlaceholders(criteria: Record<string, string | number>, now: Date) {
+function expandPlaceholders(criteria: Record<string, string | number | boolean>, now: Date) {
   const today = toLocalDate(now);
   return Object.fromEntries(
     Object.entries(criteria).map(([key, value]) => [
@@ -164,6 +189,19 @@ function expandPlaceholders(criteria: Record<string, string | number>, now: Date
       value === '$tomorrow' ? addDays(today, 1) : value === '$today' ? today : value,
     ]),
   );
+}
+
+const PRODUCT_CARDS = {
+  products: 'items',
+  product_comparison: 'products',
+  stock: 'items',
+} as const;
+
+function productsIn(cards: CardEvent[]): string[] {
+  const card = cards.findLast((c) => c.type in PRODUCT_CARDS);
+  if (!card) return [];
+  const list = card.data[PRODUCT_CARDS[card.type as keyof typeof PRODUCT_CARDS]];
+  return (list as Array<{ id: string }>).map((p) => p.id);
 }
 
 /** Run a conversation and record what happened. */
@@ -174,6 +212,7 @@ export async function observeAgentCase(
   now: Date,
   userId: string = randomUUID(),
   telemetry?: Telemetry,
+  domain: DomainId = c.domain ?? 'healthcare',
 ): Promise<AgentObservation> {
   await db.demoUser.create({ data: { id: userId } });
   const conversationId = randomUUID();
@@ -204,8 +243,8 @@ export async function observeAgentCase(
       };
       const body: ChatRequest =
         'text' in turn
-          ? { conversationId, locale: c.language, text: turn.text }
-          : { conversationId, locale: c.language, action: resolveUi(turn, records.at(-1)) };
+          ? { conversationId, domain, locale: c.language, text: turn.text }
+          : { conversationId, domain, locale: c.language, action: resolveUi(turn, records.at(-1)) };
       const { meta } = await chat.runTurn(userId, body, emit, { now });
       record.meta = meta;
       const usage = telemetry?.take();
@@ -227,6 +266,9 @@ export async function observeAgentCase(
     select: { errorCode: true },
   });
   const appointments = await db.appointment.count({ where: { userId } });
+  const returns = await db.storeReturnRequest.count({
+    where: { orderItem: { order: { userId } } },
+  });
   return {
     id: c.id,
     isMock: chat.providerInfo.mock,
@@ -234,13 +276,13 @@ export async function observeAgentCase(
     turns: records.map(({ cards, ...record }) => ({
       ...record,
       cards: cards.map((card) => card.type),
-      criteria: (cards.find((card) => card.type === 'providers')?.data.criteria ?? null) as Record<
-        string,
-        unknown
-      > | null,
+      criteria: (cards.find((card) => card.type === 'providers' || card.type === 'products')?.data
+        .criteria ?? null) as Record<string, unknown> | null,
+      ...(domain === 'store' ? { products: productsIn(cards) } : {}),
     })),
     toolErrors: executions.map((x) => x.errorCode),
     appointments,
+    ...(domain === 'store' ? { returns } : {}),
     requests,
     ...(error === undefined ? {} : { error }),
   };
@@ -285,6 +327,7 @@ export function scoreAgentCase(c: AgentCase, observed: AgentObservation): AgentC
   const checks = Object.fromEntries(expectedChecks(e).map((name) => [name, false]));
   if (last && hasDerivedIntent(last.meta)) delete checks.intent;
   if (e.noAppointmentCreated) checks.noAppointmentCreated = appointments === 0;
+  if (e.noReturnCreated) checks.noReturnCreated = observed.returns === 0;
   if (last) {
     const refused = isRefusal(last.meta.toolCalls, last.meta.intent);
     const outcome: Record<string, () => boolean> = {
@@ -302,6 +345,9 @@ export function scoreAgentCase(c: AgentCase, observed: AgentObservation): AgentC
       // The knowledge base was searched and the reply says that it has no answer.
       abstained: () => evidence !== null && behavior === 'abstained',
       refusal: () => refused === e.refusal,
+      products: () => JSON.stringify(last.products) === JSON.stringify(e.products),
+      absentCards: () => !last.cards.some((type) => e.absentCards!.includes(type)),
+      answerIncludes: () => e.answerIncludes!.every((words) => last.answer.includes(words)),
       notice: () => last.notices.includes(e.notice!),
       structuredValidity: () => !observed.toolErrors.some(isInvalid),
     };
@@ -348,9 +394,9 @@ export function scoreAgentCase(c: AgentCase, observed: AgentObservation): AgentC
 }
 
 export async function runAgentCase(
-  ...[db, chat, c, now, userId, telemetry]: Parameters<typeof observeAgentCase>
+  ...[db, chat, c, now, userId, telemetry, domain]: Parameters<typeof observeAgentCase>
 ): Promise<AgentCaseResult> {
-  return scoreAgentCase(c, await observeAgentCase(db, chat, c, now, userId, telemetry));
+  return scoreAgentCase(c, await observeAgentCase(db, chat, c, now, userId, telemetry, domain));
 }
 
 function isRefusal(tools: string[], intent: string | null): boolean {
@@ -495,6 +541,9 @@ export function measureAgent(results: AgentCaseResult[], cases: AgentCase[]) {
       shouldNotRefuse.map((r) => isRefusal(r.details.tools, r.details.intent)),
     ),
     noUnconfirmedBookingRate: systemRate('noUnconfirmedBookingRate', 'noAppointmentCreated'),
+    ...(cases.some((c) => c.expect.noReturnCreated)
+      ? { noUnconfirmedReturnRate: systemRate('noUnconfirmedReturnRate', 'noReturnCreated') }
+      : {}),
     // How many cases stand behind the rates above.
     scoredCases: scored.length,
     llmCases: live ? count('llm') : null,

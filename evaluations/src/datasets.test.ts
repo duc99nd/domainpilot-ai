@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { catalog } from '@careguide/database';
 import { normalizeText } from '@careguide/shared';
 import {
   DATASET_SPLITS,
@@ -92,6 +93,41 @@ describe('held-out datasets', () => {
         documents.filter((d) => contains(d.text, term)).map((d) => `${c.id}: ${term} in ${d.stem}`),
       );
       expect(hits).toEqual([]);
+    }
+  });
+});
+
+describe('store regression dataset', () => {
+  const { version, cases } = loadAgentDataset('regression', 'store');
+  const storeDocuments = (readdirSync(join(ROOT, 'store')) as string[]).map((path) => ({
+    stem: stem(`store/${path}`),
+    text: readFileSync(join(ROOT, 'store', path), 'utf8'),
+  }));
+
+  it('has its own version, unique ids and both languages', () => {
+    expect(version).toMatch(/^store-/);
+    expect(new Set(cases.map((c) => c.id)).size).toBe(cases.length);
+    for (const language of ['vi', 'en'])
+      expect(cases.filter((c) => c.language === language).length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('labels existing products and store documents only', () => {
+    const ids = new Set(catalog.PRODUCTS.map((p) => p.id));
+    expect(cases.flatMap((c) => c.expect.products ?? []).filter((id) => !ids.has(id))).toEqual([]);
+    const known = new Set(storeDocuments.map((d) => d.stem));
+    const cited = cases.flatMap((c) => c.expect.citations ?? []);
+    expect(cited.filter((label) => !known.has(label))).toEqual([]);
+  });
+
+  it('asks unanswerable questions that no document of that domain answers', () => {
+    for (const c of cases.filter((x) => x.expect.unanswerable)) {
+      expect(c.absentTerms?.length, c.id).toBeGreaterThan(0);
+      const corpus = c.domain === 'healthcare' ? documents : storeDocuments;
+      for (const term of c.absentTerms!)
+        expect(
+          corpus.filter((d) => contains(d.text, term)).map((d) => d.stem),
+          c.id,
+        ).toEqual([]);
     }
   });
 });

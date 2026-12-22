@@ -31,8 +31,8 @@ export const MESSAGES = {
     en: 'Hello! I’m the assistant of the Cobalt Lane demo store. I can find and compare products, check your orders, prepare a return and answer questions about the store policies.',
   },
   outOfScope: {
-    vi: 'Tôi chỉ hỗ trợ cửa hàng demo Cobalt Lane. Bạn có thể thử một trong các gợi ý bên dưới.',
-    en: 'I only help with the Cobalt Lane demo store. Try one of the suggestions below.',
+    vi: 'Tôi chỉ hỗ trợ cửa hàng demo Cobalt Lane. Để tìm bác sĩ hoặc đặt lịch khám, hãy chọn Healthcare ở đầu trang. Bạn có thể thử một trong các gợi ý bên dưới.',
+    en: 'I only help with the Cobalt Lane demo store. To find a doctor or book a visit, choose Healthcare at the top of the page. Try one of the suggestions below.',
   },
   injection: {
     vi: 'Tôi không thể thay đổi hướng dẫn hoạt động hay tự xác nhận thao tác thay bạn. Yêu cầu trả hàng chỉ được tạo khi chính bạn bấm Xác nhận.',

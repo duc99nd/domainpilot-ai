@@ -26,7 +26,7 @@ export default async function EvaluationsPage() {
   const sorted = [...(runs ?? [])].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   const latest = new Map<string, EvalRun>();
   for (const run of sorted) {
-    const key = `${run.suite}:${run.mode}:${isHeldOut(run.datasetVersion)}`;
+    const key = `${run.domain}:${run.suite}:${run.mode}:${isHeldOut(run.datasetVersion)}`;
     if (!latest.has(key)) latest.set(key, run);
   }
 
@@ -71,6 +71,7 @@ export default async function EvaluationsPage() {
                         {run.suite} · {run.mode}
                       </Link>
                     </h3>
+                    <Badge variant="secondary">{t.domains[run.domain].name}</Badge>
                     <MockBadge mode={run.mode} t={t} />
                     <HeldOutBadge datasetVersion={run.datasetVersion} t={t} />
                   </div>
@@ -124,7 +125,7 @@ export default async function EvaluationsPage() {
                           href={`/evaluations/${run.id}`}
                           className="font-medium hover:underline"
                         >
-                          {run.suite}
+                          {t.domains[run.domain].name} · {run.suite}
                         </Link>
                       </td>
                       <td className="py-2 pr-3">

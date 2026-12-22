@@ -66,7 +66,7 @@ jobs:
         run: pnpm db:migrate && pnpm db:seed && pnpm ai:ingest
       # The held-out split is printed for information; only regression runs can fail the job.
       - name: Evaluations (lexical retrieval + deterministic mock agent)
-        run: pnpm ai:evaluate --no-save --dataset all --min-pass 0.9
+        run: pnpm ai:evaluate --no-save --domain all --dataset all --min-pass 0.9
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
       - if: failure()
