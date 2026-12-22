@@ -1,6 +1,6 @@
-# Contributing to CareGuide AI
+# Contributing to DomainPilot AI
 
-Thanks for your interest. CareGuide AI is a demo of a bilingual (Vietnamese / English) clinic-appointment assistant. It runs on **fictional data only** and its assistant never diagnoses or advises on treatment. Contributions must keep both properties.
+Thanks for your interest. DomainPilot AI is a demo of a bilingual (English / Vietnamese) assistant for healthcare booking and store support. It runs on **fictional data only** and never diagnoses or advises on treatment. Contributions must keep both properties.
 
 ## Prerequisites
 

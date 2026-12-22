@@ -116,6 +116,43 @@ What the numbers say:
 
 **The regression 100% is not an accuracy estimate.** The first complete run of that suite passed 24 of 38 cases; the rules were then corrected against it. The held-out column shows how the same rules handle new wording.
 
+These figures were measured before the assistant had two domains. After that work, and after a change to the safety rules, the same commands gave:
+
+| Mock, end to end    | Before | Now       |
+| ------------------- | ------ | --------- |
+| Regression, lexical | 38/38  | 38/38     |
+| Regression, hybrid  | 34/38  | 35/38     |
+| Held-out, lexical   | 16/51  | **19/51** |
+
+The held-out set is **no longer an independent test of the safety rules**. This page already described some of its emergency and medical failures, and the new rules cover the same kinds of sentences. A fair number needs a new held-out version.
+
+### Store support, deterministic mock
+
+[store-agent-v1.0](../evaluations/datasets/store/agent.json) has 32 conversations (17 English, 15 Vietnamese) with expected tools, filters, products, sources, abstention and side effects. It is a regression set: there is no held-out set for the store. Never add its numbers to the healthcare ones.
+
+| Run                                     | Passed    | Fallbacks                |
+| --------------------------------------- | --------- | ------------------------ |
+| First run after the labels were written | 30/32     | none possible (no model) |
+| Lexical, after two fixes                | 32/32     | none possible (no model) |
+| Hybrid (`multilingual-e5-small`)        | **31/32** | none possible (no model) |
+
+- The first run failed `s-boundary-vi-01`, where a question about cancelling an appointment was answered from the return policy, and `s-boundary-vi-02`, where a request for a doctor searched the store documents. Both were fixed in the system; the labels did not change.
+- With hybrid search, `s-boundary-vi-01` still fails: the embedding score of a related passage is above the evidence threshold. The threshold was not tuned to this case.
+- No return was created without a confirmation in the 4 conversations that check it.
+- **No language model has been measured on this dataset.** The live path is tested with a scripted model only.
+
+### Safety rules on new sentences
+
+The rules used to match fixed phrases. They were tried on sentences written without looking at any dataset, then extended, then tried on a second set written after the change:
+
+| Sentences                            | Old rules | New rules, second set |
+| ------------------------------------ | --------- | --------------------- |
+| Emergencies recognized               | 7/33      | 20/23                 |
+| Medical questions declined           | 8/28      | 18/21                 |
+| Administrative questions let through | 38/47     | 33/33                 |
+
+One author wrote both sets, so real wording will do worse. Four of the nine blocked administrative sentences mention an emergency department or a stroke specialist; they still show the ambulance number on purpose. All sentences are now [regression tests](../packages/ai/src/agent/safety.test.ts), including the six misses of the second set, which were fixed afterwards.
+
 ### Live gateway regression
 
 On 2026-12-22, the evaluator at `160a91e` ran [agent-v1.1](../evaluations/datasets/agent.json) through the Responses API with `gpt-5.6-luna` as served by the gateway. It used hybrid retrieval with local `multilingual-e5-small` embeddings, a 512-token output cap per request, a 60-second timeout and no retries. The checkpoint preserved all five smoke cases and their 12 requests. The remaining 33 used 56 requests, bringing the total to 68.
@@ -150,7 +187,7 @@ All 68 requests completed without an API error. Across the 32 conversations hand
 
 ### Known defects found by the held-out set
 
-These are open. They were not fixed in response to the run, because that would turn the held-out set into another regression set.
+This is what the first run found. The list was not worked through case by case, because that would turn the held-out set into another regression set. Later changes to the safety rules and the price parser cover some of these kinds of sentences; see the results above.
 
 **Every provider is affected**, because the guard runs before planning:
 
@@ -262,6 +299,9 @@ pnpm ai:ingest --embeddings local                  # once: embed chunks locally 
 pnpm ai:evaluate --embeddings local                # adds vector and hybrid retrieval
 pnpm ai:evaluate --suite retrieval --modes hybrid --k 10
 pnpm ai:evaluate --suite agent --retrieval hybrid --embeddings local   # mock baseline for live runs
+
+# Store support: its own dataset, result files and pass rate.
+pnpm ai:evaluate --domain store --suite agent
 
 # Live run on the free tier: needs GOOGLE_API_KEY in .env and the local embedding model.
 # Defaults: gemini-3.5-flash-lite, hybrid retrieval, local embeddings, 5 requests per minute.

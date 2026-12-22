@@ -81,7 +81,9 @@ If planning throws (timeout, network, auth, unsupported tool calling) the graph 
 
 ## Tool catalogue
 
-Defined in `packages/ai/src/agent/tools.ts`. Each tool has a strict Zod input schema (`ToolInputSchemas`), and `TOOL_PERMISSIONS` records its effect and whether it is exposed to the model. `modelTools()` builds the LangChain tool list from entries with `exposedToModel: true`; the LangChain wrappers do nothing when invoked because execution happens in the graph.
+This table lists the healthcare tools. The store has its own catalogue in `packages/ai/src/domains/store/tools.ts`: `searchProducts`, `compareProducts`, `checkInventory`, `getOrders`, `getOrderStatus`, `prepareReturn`, `searchKnowledgeBase` and `askClarification`.
+
+Defined in `packages/ai/src/domains/healthcare/tools.ts`. Each tool has a strict Zod input schema and an `effect` of `read` or `prepare`. The catalogue of the conversation's domain is the only list a model sees and the only one the graph executes.
 
 | Tool                  | Effect  | Exposed to model | Purpose                                                                                     |
 | --------------------- | ------- | ---------------- | ------------------------------------------------------------------------------------------- |
@@ -120,7 +122,7 @@ Transactional tools are **always templated**, even with a real LLM: `prepareAppo
 
 ## Guardrails
 
-Deterministic checks in `guard.ts` run **before any model call**, so scope holds when the model is down or misbehaving. Inputs are accent-folded and matched as whole phrases.
+Deterministic checks in `guard.ts` run **before any model call**, so scope holds when the model is down or misbehaving. Inputs are accent-folded and matched against phrases and sentence patterns (`safety.ts`).
 
 | Verdict          | Trigger                                                                                              | Behaviour                                                                                                                    |
 | ---------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |

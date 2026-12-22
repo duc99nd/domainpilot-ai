@@ -2,7 +2,7 @@
 
 ## Scope
 
-CareGuide AI is a **demonstration project**. All clinics, providers, appointments, patients and documents are fictional, and the assistant is administrative only: it never diagnoses or gives treatment advice.
+DomainPilot AI is a **demonstration project**. All clinics, providers, appointments, patients, products, orders and documents are fictional, and the assistant is administrative only: it never diagnoses or gives treatment advice.
 
 - **Do not use it with real medical data or real personal data.** It has no authentication, no audit-grade logging and no compliance work for health-data regulations.
 - It is not intended for production use as-is. See "Known limitations" below.

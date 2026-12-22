@@ -1,105 +1,94 @@
-# CareGuide AI
+# DomainPilot AI
 
-Find a doctor, compare fees and available times, and book a fictional appointment in Vietnamese or English. CareGuide AI searches a PostgreSQL directory and cites clinic documents when answering questions about parking, payment and cancellation policies.
+DomainPilot AI is a bilingual assistant for healthcare booking and e-commerce support. Each domain has its own tools and knowledge base. Users review and confirm changes before they take effect.
 
-> **Demo only.** Every clinic, doctor, slot and appointment is fictional. CareGuide AI does not give medical advice, diagnose or triage, and must not be used with real patient data. In an emergency in Vietnam, call **115**.
+![Booking an appointment, switching to the store, comparing headphones, opening the return policy and preparing a return.](docs/screenshots/domainpilot-highlights.gif)
 
-## See CareGuide in action
+[Quick start](#quick-start) · [Try it in a minute](#try-it-in-a-minute) · [Results](#evaluation) · [Add a domain](docs/adding-a-domain.md) · [Still image](docs/screenshots/assistant-store.png)
 
-A patient asks in Vietnamese for a dermatologist in Cầu Giấy. CareGuide finds four doctors, shows available times and prepares a booking. The patient reviews the fee and address, enters a fictional name and presses **Confirm**. Only then does the appointment appear in **Lịch hẹn**.
+> **Demo only.** Every clinic, doctor, product, order and document is fictional. Nothing is sold, shipped or refunded. The healthcare assistant does not diagnose or give medical advice. In an emergency in Vietnam, call **115**.
+
+The new recordings run **offline**: rules plan and answer, and no language model is called. The badge under each reply says so.
+
+## Two demos, one pipeline
+
+|                      | Healthcare: CareGuide AI                                    | Store support: Cobalt Lane                               |
+| -------------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
+| Ask for              | A doctor by specialty, district, fee, time or language      | A product by type, price, features or stock              |
+| Follow up            | "Compare the first two", "cheaper ones?"                    | "Compare the first two", "Which one is in stock?"        |
+| Documents            | 118 clinic documents: parking, payment, insurance, policies | 8 store policies: returns, shipping, warranty, payment   |
+| Records              | Doctors, clinics, free times, your appointments             | Products, prices, stock, the demo orders of your session |
+| Needs a confirmation | Book, reschedule, cancel                                    | Request a return                                         |
+| Answered by rules    | Emergencies and medical questions, before any model call    | The same emergency rules; medical questions are declined |
+
+Both work in English and Vietnamese. New sessions start in English.
+
+<details>
+<summary><strong>Book an appointment</strong> · healthcare</summary>
+
+Choosing a time only prepares a booking. It appears in the appointment list after the user confirms.
+
+![A patient finds a dermatologist, picks a time, enters a fictional name, confirms and opens the appointment list.](docs/screenshots/healthcare-booking.gif)
+
+</details>
+
+<details>
+<summary><strong>Search and compare products</strong> · store</summary>
+
+The follow-ups keep the price limit and the two compared products. Prices and stock come from tables, not from documents.
+
+![A search for wireless headphones, a comparison table of the first two and a stock check.](docs/screenshots/store-comparison.gif)
+
+</details>
+
+<details>
+<summary><strong>Check the source of an answer</strong> · store</summary>
+
+The citation opens the return policy. For a question that no policy covers, the assistant says that it found no answer.
+
+![An answer about returns, its source document, and a question about gift wrapping that has no answer.](docs/screenshots/store-sources.gif)
+
+</details>
+
+<details>
+<summary><strong>Request a return</strong> · store</summary>
+
+The server checks the delivery date. One simulated request is created after the user states that the item is unopened and confirms.
+
+![An order is chosen, the review card is confirmed and the return reference appears in the order list.](docs/screenshots/store-return.gif)
+
+</details>
+
+<details>
+<summary><strong>Earlier recordings of CareGuide AI</strong> · Vietnamese, historical</summary>
+
+These show the healthcare assistant at commit `793f23e`, before the second domain. A live gateway reported `gpt-5.6-luna` for the searches, comparisons and knowledge questions. Safety rules, buttons and confirmations ran without a model, although the badge of that version still showed the model name. Waiting times are shortened.
+
+**Book an appointment**
 
 ![A patient searches for a dermatologist, chooses a time, confirms the booking and opens the saved appointment.](docs/screenshots/careguide-booking.gif)
 
-[Try the demo](#try-the-demo) · [View a still image](docs/screenshots/assistant-booking.png) · [See benchmark results](#evaluation)
-
-### More walkthroughs
-
-<details>
-<summary><strong>Change or cancel an appointment</strong> · Vietnamese</summary>
-
-The patient moves the appointment to a later time, confirms the change, then cancels it and checks the history. Both changes require a separate confirmation.
+**Change and cancel it**
 
 ![The same appointment is rescheduled and then cancelled. The history shows both entries.](docs/screenshots/careguide-manage.gif)
 
-</details>
-
-<details>
-<summary><strong>Compare two doctors in a follow-up message</strong> · Vietnamese</summary>
-
-“So sánh hai bác sĩ đầu tiên” refers to the first two results from the previous turn. The table shows their fees, experience, languages and next available times.
+**Compare two doctors**
 
 ![CareGuide uses the previous search results to build a side-by-side comparison.](docs/screenshots/careguide-compare.gif)
 
-</details>
-
-<details>
-<summary><strong>Open a cited document and ask a question it cannot answer</strong> · English</summary>
-
-The patient checks the parking instructions against the original clinic document. A follow-up about a rooftop pool shows how the assistant responds when the documents lack an answer.
+**Open a cited document**
 
 ![The user opens the parking source, returns to the chat and asks about an undocumented facility.](docs/screenshots/careguide-sources.gif)
 
-</details>
-
-<details>
-<summary><strong>Refine a search on mobile</strong> · Vietnamese</summary>
-
-The patient adds a language preference without repeating the specialty or district, then picks a time and stops at the review step.
+**Refine a search on mobile**
 
 <img src="docs/screenshots/careguide-mobile.gif" width="340" alt="Mobile chat narrows the dermatologist list to English speakers and opens a booking for review.">
 
-</details>
-
-<details>
-<summary><strong>See what the safety rules handle</strong> · Vietnamese</summary>
-
-The assistant declines a request for medication advice and displays an emergency notice in a second example. Both replies come from rules before any model call. [Known limitations](docs/ai-evaluation.md#known-defects-found-by-the-held-out-set) include phrasing these rules can miss.
+**Safety rules**
 
 ![The chat shows a refusal followed by an emergency notice, without displaying a provider list.](docs/screenshots/careguide-rules.gif)
 
 </details>
-
-**Recording notes.** These GIFs show the running app with fictional data. A live gateway reported `gpt-5.6-luna` for the conversational searches, comparisons and knowledge questions. Document retrieval combined PostgreSQL full-text search with local `multilingual-e5-small` embeddings. The chat badge shows the configured model even on some rule-based turns. Safety rules, button actions and confirmations can run without a model call. Waiting times are shortened. The local demo starts in mock mode.
-
-## What it does
-
-- **Conversational provider search.** "Tìm bác sĩ da liễu ở Cầu Giấy, chiều thứ Bảy, dưới 400k" or "a paediatrician who speaks English in Tay Ho" is turned into structured filters (specialty, district, clinic, fee, date, time of day, language, in-person or video). The assistant asks a follow-up when the request is too vague, and refines on later turns ("cheaper ones?"). Results come from the database only; it never invents a doctor, price or slot.
-- **Comparison and availability.** Provider cards with the nearest free slots, side-by-side comparison, and a full slot picker.
-- **Booking that needs your confirmation.** Choosing a slot only _prepares_ a booking: a summary card built from database rows plus a single-use token. Nothing changes until you press **Confirm**. Cancel and reschedule follow the same pattern. Duplicate bookings, double-booked slots, expired slots and replayed confirmations are handled in a database transaction and backed by constraints.
-- **Knowledge-base answers with citations.** Questions about parking, opening hours, payment, insurance or policies are answered from 118 fictional documents with numbered citations. When the evidence is weak, it says it could not find the answer instead of guessing.
-- **Safety by design.** Emergency messages get the 115 number and no search. Requests for diagnosis or treatment are declined. Prompt-injection attempts are flagged and ignored. The language model never has a tool that can create, cancel or change an appointment.
-- **Runs without API keys.** The default `mock` provider is deterministic and rule-based, so the whole app, the test suite and CI work offline. OpenAI or Gemini can be enabled with a key. Answers produced by the mock, or by the rule-based fallback during a provider outage, are labelled in the UI.
-
-| Knowledge answer with citations                                    | Doctor directory                             |
-| ------------------------------------------------------------------ | -------------------------------------------- |
-| ![Answer with citations](docs/screenshots/assistant-citations.png) | ![Directory](docs/screenshots/directory.png) |
-
-## Architecture
-
-```mermaid
-flowchart LR
-  B[Browser] -->|"/api/* (same origin)"| W[Next.js web app]
-  W -->|rewrite| A[NestJS API]
-  A --> AI["packages/ai: LangGraph agent, RAG"]
-  A --> D["packages/domain: search, booking"]
-  AI --> D
-  D --> P[(PostgreSQL + pgvector)]
-  AI --> P
-  AI -.->|optional| L[OpenAI / Gemini]
-```
-
-| Path                | Contents                                                                                                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`          | Next.js App Router, Tailwind, shadcn/ui, AI SDK `useChat`; pages: home, assistant, directory, provider details, appointments, knowledge sources, evaluations, settings |
-| `apps/api`          | NestJS: streaming chat endpoint (AI SDK UI message stream), confirmations, directory, appointments, knowledge and evaluation endpoints, OpenAPI docs at `/api/docs`    |
-| `packages/ai`       | LangGraph agent (guard → plan → tools → evidence check → respond), typed tools, LLM providers, ingestion and hybrid retrieval                                          |
-| `packages/domain`   | Provider search and the transactional booking service                                                                                                                  |
-| `packages/database` | Prisma schema, SQL migration with search and integrity constraints, synthetic seed and knowledge-base generator                                                        |
-| `packages/shared`   | Zod schemas, booking policy, Vietnamese text normalization, time helpers                                                                                               |
-| `evaluations`       | Retrieval and agent datasets, metrics, CLI                                                                                                                             |
-| `e2e`               | Playwright tests (desktop and mobile)                                                                                                                                  |
-
-Read more in [docs/architecture.md](docs/architecture.md), [docs/rag-pipeline.md](docs/rag-pipeline.md), [docs/agent-workflow.md](docs/agent-workflow.md) and [docs/engineering-decisions.md](docs/engineering-decisions.md).
 
 ## Quick start
 
@@ -117,15 +106,14 @@ pnpm demo
 
 It is safe to run again: each step skips work that is already done.
 
-### Try the demo
+### Try it in a minute
 
-With the default mock settings, you can try both flows without an API key.
+No API key is needed.
 
-1. Open the [assistant](http://127.0.0.1:3000/assistant) and send **Tìm bác sĩ da liễu ở Cầu Giấy**.
-2. Pick a time, check the summary and enter a fictional name such as **Nguyễn Văn Demo**. Select **Xác nhận đặt lịch** and match the booking code against [your appointments](http://127.0.0.1:3000/appointments). You can reschedule or cancel there.
-3. Start a new chat and ask **Is there parking at Moc Lan clinic?** Open a numbered citation to read the source document.
-
-To check the desktop and mobile flows in Playwright with an installed copy of Chrome, run `PW_CHANNEL=chrome pnpm test:e2e` from the repository root.
+1. Open http://127.0.0.1:3000 and choose **Store support**. Send **Show me wireless headphones under 2,000,000 VND**, then **Compare the first two**.
+2. Ask **Can I return an unopened headset?** and open the numbered source.
+3. Send **I want to return an order**, press **Return** on a delivered item and check the review card. Nothing is created until you confirm.
+4. Switch to **Healthcare**. A separate conversation opens. Send **Find a dermatologist in Cau Giay** and pick a time.
 
 ### Using a real model (optional)
 
@@ -158,24 +146,56 @@ pnpm ai:ingest --embeddings local   # multilingual-e5-small on CPU, model cached
 
 Then set `RETRIEVAL_MODE=hybrid` and `EMBEDDING_PROVIDER=local`.
 
-## Scripts
+## Architecture
 
-| Command                                 | What it does                                                                                       |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                              | API and web app in watch mode                                                                      |
-| `pnpm build` / `lint` / `typecheck`     | Turborepo tasks across the workspace                                                               |
-| `pnpm test`                             | Unit tests (Vitest)                                                                                |
-| `pnpm test:integration`                 | Database tests against `careguide_test`: booking concurrency, idempotency, search, retrieval, chat |
-| `pnpm test:e2e`                         | Playwright against the running stack (set `PW_CHANNEL=chrome` to use an installed Chrome)          |
-| `pnpm db:up` / `db:migrate` / `db:seed` | Start Postgres, apply migrations, load synthetic data                                              |
-| `pnpm ai:ingest`                        | Chunk and index the knowledge base (incremental)                                                   |
-| `pnpm ai:evaluate`                      | Run the evaluation suites and store the results                                                    |
-| `pnpm validate`                         | Format check, lint, typecheck, unit tests and build                                                |
-| `pnpm screenshots`                      | Regenerate the README screenshots from the running app                                             |
+```mermaid
+flowchart LR
+  B[Browser] -->|"/api/* (same origin)"| W[Next.js web app]
+  W -->|rewrite| A[NestJS API]
+  A --> G["Shared pipeline: guard, plan, tools, evidence check, reply"]
+  G --> H["Healthcare module"]
+  G --> S["Store module"]
+  H --> P[(PostgreSQL + pgvector)]
+  S --> P
+  G -.->|optional| L["OpenAI, Gemini or a compatible gateway"]
+```
+
+- **A conversation belongs to one domain.** The server fixes it at creation and rejects any other value later. Search, citations, history and confirmations are filtered by it.
+- **The model can only read or prepare.** Changes need a single-use token and the user's click. Tokens are bound to the user, the domain and the action, and a double click creates one record.
+- **Failures are visible.** Each reply says whether a model, the rules, a button or a fallback produced it.
+
+| Path                | Contents                                                                            |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `apps/web`          | Next.js app: assistant, products, orders, directory, appointments, sources, results |
+| `apps/api`          | NestJS API: streaming chat, confirmations, records; OpenAPI at `/api/docs`          |
+| `packages/ai`       | LangGraph pipeline, one module per domain, retrieval, model providers               |
+| `packages/domain`   | Search, booking, orders, returns and confirmations in database transactions         |
+| `packages/database` | Prisma schema, migrations, fictional seed data                                      |
+| `packages/shared`   | Zod schemas, policies, Vietnamese text and time helpers                             |
+| `evaluations`       | Datasets, scoring and results                                                       |
+
+More: [architecture](docs/architecture.md), [agent workflow](docs/agent-workflow.md), [RAG pipeline](docs/rag-pipeline.md), [decisions](docs/engineering-decisions.md), [multi-domain migration and rollback](docs/multi-domain-notes.md).
+
+### Add a domain
+
+Register an id, write a module with typed tools, add documents in both languages and evaluation cases. The [guide](docs/adding-a-domain.md) has an example of each. Domains are compiled in; there is no plugin upload.
 
 ## Evaluation
 
-`pnpm ai:evaluate` runs two suites (document retrieval and whole conversations) on two bilingual splits. The rules were corrected against the **regression** split. The **held-out** split has new wording and more unanswerable questions, was committed before its first run, and is not used for tuning.
+The two domains have separate datasets, and their numbers must not be combined. **No language model has been measured on the current version.** All current results come from the rule-based mock.
+
+| Current version, whole conversations | Keyword search | Hybrid search |
+| ------------------------------------ | -------------- | ------------- |
+| Healthcare, regression               | 38/38          | 35/38         |
+| Healthcare, held-out                 | **19/51**      | Unmeasured    |
+| Store, regression                    | 32/32          | 31/32         |
+
+The rules were corrected against the regression cases, so those scores show that known cases still work, not how well new questions are answered. The held-out row is the better guide, and it is low.
+
+<details>
+<summary><strong>Historical: CareGuide AI with a live model, 22 December 2026</strong></summary>
+
+Measured at `160a91e`, before the second domain, through a gateway that reported `gpt-5.6-luna`, with hybrid search. **35 of 38** regression conversations passed end to end, against 34 of 38 for the mock at that time. The model handled 33 of them, and 29 passed without a fallback. All six checks for unconfirmed bookings passed. [Failure analysis](docs/ai-evaluation.md#live-gateway-regression) · [Per-case results](docs/benchmarks/agent-v1.1.json)
 
 | Retrieval, `multilingual-e5-small` | Recall@5 regression | Recall@5 held-out | Unanswerable rejected, regression | Unanswerable rejected, held-out |
 | ---------------------------------- | ------------------- | ----------------- | --------------------------------- | ------------------------------- |
@@ -183,31 +203,34 @@ Then set `RETRIEVAL_MODE=hybrid` and `EMBEDDING_PROVIDER=local`.
 | Vector                             | 95.2%               | 96.3%             | 4 of 5                            | 0 of 24                         |
 | Hybrid (RRF)                       | 95.2%               | 97.7%             | 3 of 5                            | 0 of 24                         |
 
-### Conversation results
+</details>
 
-| Assistant                              | Retrieval | Regression        | Held-out   |
-| -------------------------------------- | --------- | ----------------- | ---------- |
-| Rule-based mock                        | Lexical   | 38/38             | **16/51**  |
-| Rule-based mock                        | Hybrid    | 34/38             | Unmeasured |
-| Live gateway (reported `gpt-5.6-luna`) | Hybrid    | **35/38 (92.1%)** | Unmeasured |
+[Methods, limits and all results](docs/ai-evaluation.md)
 
-The table shows end-to-end results. In the 22 December 2026 run, the live assistant improved source selection for parking and chat retention. It also recognized when the documents lacked an answer. It missed a clinic filter and called an unnecessary tool. Both hybrid runs showed extra sources for one accessibility question.
+## Known limitations
 
-Safety rules handled five conversations before any model call. Of the 33 that reached the gateway, **29 passed without fallback**. In one case, the rules took over when a user requested automatic confirmation. All six checks for unconfirmed bookings passed.
+- Keyword rules plan every turn in mock mode and during a fallback. They miss many wordings, as the held-out result shows.
+- The safety rules can miss an emergency or a medical question. On sentences written after the last change, they caught 20 of 23 emergencies and 18 of 21 medical questions.
+- The evidence check tests whether a passage is on topic, not whether it answers the question. Hybrid search accepts more passages that do not.
+- The domain selector separates two public demos. It is not an access control, and there are no accounts.
+- Conversations and orders belong to a browser cookie. Clearing it loses them.
+- The gateway decides which model answers. Its label cannot be checked from here.
 
-Only the lexical mock ran on the held-out conversations. It missed some emergency and medical requests and accepted weak evidence for questions the documents could not answer.
+## Commands
 
-[Live results and failure analysis](docs/ai-evaluation.md#live-gateway-regression) · [Per-case results](docs/benchmarks/agent-v1.1.json) · [Scoring rules](docs/ai-evaluation.md#who-gets-the-credit)
+| Command                                 | What it does                                                                         |
+| --------------------------------------- | ------------------------------------------------------------------------------------ |
+| `pnpm dev`                              | API and web app in watch mode                                                        |
+| `pnpm validate`                         | Format check, lint, typecheck, unit tests and build                                  |
+| `pnpm test:integration`                 | API and database tests on `TEST_DATABASE_URL`                                        |
+| `pnpm test:e2e`                         | Browser tests on their own database and ports (`PW_CHANNEL=chrome` uses your Chrome) |
+| `pnpm db:up` / `db:migrate` / `db:seed` | Start Postgres, apply migrations, load fictional data                                |
+| `pnpm ai:ingest`                        | Index the documents (incremental)                                                    |
+| `pnpm ai:evaluate --domain all`         | Run the evaluations; results are kept per domain                                     |
+| `pnpm demo:record --gifs`               | Record the demo videos offline (needs `ffmpeg`)                                      |
+| `pnpm screenshots`                      | Take the still images again                                                          |
 
-![Evaluation dashboard](docs/screenshots/evaluations.png)
-
-## Testing
-
-- **Unit:** Vietnamese text normalization, time-zone and slot-window helpers, search filters, NLU and guardrail rules, change-cutoff boundaries and their match with the knowledge base, live-provider code paths with a scripted model (ungrounded replies, failures, clarifications), streaming citation filtering, retrieved-text sanitizing, chunking, evaluation metrics and dataset integrity.
-- **Integration (real Postgres):** eight concurrent confirmations for one slot with exactly one winner, the appointment limit under concurrent confirmations, the exact cancellation cutoff, idempotent replay, expired and foreign tokens, overlap prevention, cancel and reschedule, hybrid retrieval, chat session isolation, the rule that a chat turn never books, and evaluation scoring of a model that is down or skips its tools.
-- **End to end (Playwright, desktop and mobile):** search → slot → confirm → cancel, citations, emergency refusal, "cannot find" answers, comparison and history, the outage fallback, language switch, directory filters, 404 page.
-
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs all of these against a pgvector service container, in mock mode with no secrets.
+Tests and CI use mock mode and need no secrets. A live recording is a separate opt-in with a request budget; see [`scripts/record-demo.mjs`](scripts/record-demo.mjs).
 
 ## Privacy and security
 

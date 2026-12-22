@@ -1,8 +1,8 @@
 # Architecture
 
-CareGuide AI is a bilingual (Vietnamese / English) clinic-appointment assistant demo. All clinics, providers, patients and documents are **fictional**. The assistant is administrative only: it finds providers, checks availability, answers questions from a clinic knowledge base and prepares bookings. It never diagnoses or gives treatment advice. By default it runs in **mock mode** (a deterministic rule-based provider, no API keys, no network calls).
+DomainPilot AI runs two bilingual (English / Vietnamese) assistants on one pipeline: **CareGuide AI** for clinic appointments and **Cobalt Lane** store support. All clinics, providers, products, orders and documents are **fictional**. The healthcare assistant is administrative only and never diagnoses or gives treatment advice. No payment, refund or shipment exists in the store. By default it runs in **mock mode** (a deterministic rule-based provider, no API keys, no network calls).
 
-Related documents: [RAG pipeline](rag-pipeline.md) and [agent workflow](agent-workflow.md). Evaluation results live in `ai-evaluation.md`.
+Related documents: [how to add a domain](adding-a-domain.md), [notes on the multi-domain change](multi-domain-notes.md), [RAG pipeline](rag-pipeline.md) and [agent workflow](agent-workflow.md). Evaluation results live in `ai-evaluation.md`.
 
 ## System overview
 
@@ -37,26 +37,43 @@ flowchart LR
 
 Public, session-independent pages (directory, knowledge sources, evaluations) are rendered on the Next.js server, which calls the API directly through `serverApi` in `apps/web/src/lib/api.ts`. Interactive calls from the browser use `api()` against the same-origin `/api` proxy.
 
+## Domains
+
+```mermaid
+flowchart LR
+  C["Conversation (domain fixed at creation)"] --> R["Domain registry"]
+  R --> H["healthcare: provider and booking tools"]
+  R --> S["store: product, order and return tools"]
+  H --> K1[("Clinic documents and records")]
+  S --> K2[("Store policies and records")]
+```
+
+- The server reads the domain from the stored conversation. A different value from a client is rejected, and so is an unknown domain.
+- The module's tool catalogue decides what a model sees and what the server runs. Tools read or prepare; none of them changes data.
+- Every retrieval query filters by domain before ranking, in all three modes. Document pages and source lists use the same filter.
+- Confirmation tokens are bound to user, domain and action. `POST /api/confirmations` and `POST /api/store/confirmations` reject each other's tokens.
+- Orders are found by owner. A reference of another session gets the same answer as one that does not exist.
+
 ## Packages and dependency direction
 
 Dependencies point one way: apps depend on packages; `ai` depends on `domain`; `domain` and `ai` depend on `database` and `shared`; `shared` depends on nothing in the workspace. This is visible in each `package.json`.
 
-| Workspace           | Responsibility                                                                                                                                                                                 |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/shared`   | Zod schemas and types for every boundary (`schemas.ts`), booking policy constants (`policy.ts`), accent folding and tokenizing (`text.ts`), Asia/Ho_Chi_Minh time helpers (`time.ts`).         |
-| `packages/database` | Prisma schema, the single migration with hand-written SQL, deterministic seed (`seed.ts`, `catalog/`), retention purge (`purge.ts`), Prisma client factory.                                    |
-| `packages/domain`   | Deterministic business logic with no model involved: provider search (`search.ts`), directory (`directory.ts`), booking workflow (`booking.ts`), typed `DomainError`s (`errors.ts`).           |
-| `packages/ai`       | RAG (`rag/`: documents, embeddings, ingest, retrieval), LangGraph agent (`agent/`), LLM provider abstraction (`llm/provider.ts`), and `ChatService` that persists a turn.                      |
-| `apps/api`          | NestJS HTTP layer: session middleware, throttling, Zod validation pipes, chat streaming controller, appointments and confirmations, directory, knowledge, evaluations, OpenAPI at `/api/docs`. |
-| `apps/web`          | Next.js App Router UI: landing, assistant, directory, provider details, appointments, sources, evaluations, settings. Vietnamese by default, English available.                                |
-| `evaluations`       | CLIs for ingestion and evaluation, datasets in `datasets/*.json`, metric functions, saved results in `results/`.                                                                               |
-| `packages/config`   | Shared `tsconfig` bases and ESLint flat config.                                                                                                                                                |
-| `e2e`, `scripts`    | Playwright specs; demo, dev and integration-test helper scripts.                                                                                                                               |
+| Workspace           | Responsibility                                                                                                                                                                                                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/shared`   | Zod schemas and types for every boundary (`schemas.ts`), booking policy constants (`policy.ts`), accent folding and tokenizing (`text.ts`), Asia/Ho_Chi_Minh time helpers (`time.ts`).                                                                                                        |
+| `packages/database` | Prisma schema, the migrations with hand-written SQL, deterministic seed (`seed.ts`, `catalog/`), retention purge (`purge.ts`), Prisma client factory.                                                                                                                                         |
+| `packages/domain`   | Deterministic business logic with no model involved: provider search (`search.ts`), directory (`directory.ts`), booking workflow (`booking.ts`), products, orders and returns (`store.ts`), single-use confirmations shared by both (`confirmations.ts`), typed `DomainError`s (`errors.ts`). |
+| `packages/ai`       | RAG (`rag/`: documents, embeddings, ingest, retrieval), LangGraph agent (`agent/`), one module per domain (`domains/`), LLM provider abstraction (`llm/provider.ts`), and `ChatService` that persists a turn.                                                                                 |
+| `apps/api`          | NestJS HTTP layer: session middleware, throttling, Zod validation pipes, chat streaming controller, appointments and confirmations, directory, knowledge, evaluations, OpenAPI at `/api/docs`.                                                                                                |
+| `apps/web`          | Next.js App Router UI: landing, assistant, directory, provider details, appointments, sources, evaluations, settings. English by default, Vietnamese available.                                                                                                                               |
+| `evaluations`       | CLIs for ingestion and evaluation, datasets in `datasets/*.json`, metric functions, saved results in `results/`.                                                                                                                                                                              |
+| `packages/config`   | Shared `tsconfig` bases and ESLint flat config.                                                                                                                                                                                                                                               |
+| `e2e`, `scripts`    | Playwright specs; demo, dev and integration-test helper scripts.                                                                                                                                                                                                                              |
 
 Rules that keep the layering honest:
 
 - The model never touches the database directly. It can only request tools; the graph validates arguments with Zod and executes them through `domain` services.
-- Confirm operations are **not** tools. `BookingService.confirm` is reachable only from `POST /api/confirmations`.
+- Confirm operations are **not** tools. `BookingService.confirm` is reachable only from `POST /api/confirmations`, and `OrderService.confirmReturn` only from `POST /api/store/confirmations`.
 - `apps/web` imports only `@careguide/shared` (types and Zod schemas), never server packages.
 
 ## Request lifecycle of one chat turn
