@@ -21,12 +21,14 @@
     "@careguide/database": "workspace:*",
     "@careguide/domain": "workspace:*",
     "@careguide/shared": "workspace:*",
-    "@huggingface/transformers": "4.3.2",
     "@langchain/core": "1.5.6",
     "@langchain/google-genai": "2.3.11",
     "@langchain/langgraph": "1.8.1",
     "@langchain/openai": "1.9.0",
     "zod": "4.6.7"
+  },
+  "optionalDependencies": {
+    "@huggingface/transformers": "4.3.2"
   },
   "devDependencies": {
     "@careguide/config": "workspace:*"

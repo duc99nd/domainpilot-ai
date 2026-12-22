@@ -36,6 +36,21 @@ jobs:
       - run: cp .env.example .env
       - run: pnpm validate
 
+  image:
+    name: Production image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: docker build -t domainpilot:ci .
+      # Starts its own database, fills it with the release command and uses the running image.
+      - run: node scripts/test-image.mjs domainpilot:ci --cpus 0.5
+
   integration:
     name: Integration tests, evaluations and E2E
     runs-on: ubuntu-latest

@@ -26,6 +26,8 @@ const config: NextConfig = {
     // seconds by itself, so it decides, and the visitor gets a proper message.
     proxyTimeout: 90_000,
   },
+  // No page uses resized images, and the public address for them could fill a small host's memory.
+  images: { unoptimized: true },
   transpilePackages: ['@careguide/shared'],
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${apiOrigin}/api/:path*` }];

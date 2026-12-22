@@ -1,0 +1,44 @@
+# Blueprint for Render (https://render.com/docs/blueprint-spec). Steps: docs/deployment.md.
+# The host name is an example. Nothing here starts a paid mode or a second service.
+services:
+  - type: web
+    name: domainpilot
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    branch: main
+    # A deployment is a decision of the owner, never a side effect of a push.
+    autoDeployTrigger: 'off'
+    # Answers without reading the database, so probes do not keep it awake.
+    healthCheckPath: /api/health
+    domains:
+      - demo.example.com
+    envVars:
+      - key: PUBLIC_MODE
+        value: 'true'
+      - key: WEB_ORIGIN
+        value: https://demo.example.com
+      # Pooled address with ?sslmode=verify-full. Entered in the dashboard.
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      # Unknown until it has been checked on the running service. 0 trusts no address.
+      - key: TRUSTED_PROXY_HOPS
+        value: '0'
+      - key: CHAT_RATE_LIMIT_PER_MINUTE
+        value: '5'
+      - key: LLM_PROVIDER
+        value: mock
+      - key: EMBEDDING_PROVIDER
+        value: none
+      - key: RETRIEVAL_MODE
+        value: lexical
+      - key: ALLOW_FAILURE_SIMULATION
+        value: 'false'
+      - key: AI_SPONSORED_ENABLED
+        value: 'false'
+      - key: AI_BYOK_ENABLED
+        value: 'false'

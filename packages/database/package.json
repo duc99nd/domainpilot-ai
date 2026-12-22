@@ -8,12 +8,12 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "dotenv": "^18.0.10",
-    "pg": "8.23.1",
-    "prisma": "7.10.1"
+    "pg": "8.23.1"
   },
   "devDependencies": {
     "@careguide/config": "workspace:*",
-    "@types/pg": "^8.23.1"
+    "@types/pg": "^8.23.1",
+    "prisma": "7.10.1"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

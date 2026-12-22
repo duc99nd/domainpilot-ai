@@ -1,0 +1,29 @@
+# Everything is left out unless it is listed here, so a new private file cannot slip in.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!turbo.json
+!apps
+!packages
+!evaluations/package.json
+!scripts/start-production.mjs
+# Inside the folders above:
+**/node_modules
+**/dist
+**/.next*
+**/.turbo
+**/*.tsbuildinfo
+**/.env*
+**/.cache
+**/.private
+**/.agents
+**/.claude
+**/*.log
+**/test
+**/*.test.ts
+**/test-results
+**/playwright-report
+packages/database/src/generated
+packages/database/prisma7.config.ts
+**/skills-lock.json
