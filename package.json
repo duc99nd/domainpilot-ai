@@ -23,6 +23,7 @@
     "db:migrate": "pnpm --filter @careguide/database db:migrate",
     "db:seed": "pnpm --filter @careguide/database db:seed",
     "ai:ingest": "pnpm --filter @careguide/evaluations exec tsx src/ingest-cli.ts",
+    "ai:access": "turbo run build --filter=@careguide/api... --output-logs=none && node apps/api/dist/cli/ai-access.js",
     "ai:evaluate": "pnpm --filter @careguide/evaluations exec tsx src/evaluate-cli.ts",
     "demo": "node scripts/demo.mjs",
     "validate": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",

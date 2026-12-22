@@ -10,3 +10,5 @@ export const SEARCH = Symbol('SEARCH');
 export const USERS = Symbol('USERS');
 export const KNOWLEDGE = Symbol('KNOWLEDGE');
 export const AGENT = Symbol('AGENT');
+export const ACCESS = Symbol('ACCESS');
+export const RATE_LIMITER = Symbol('RATE_LIMITER');

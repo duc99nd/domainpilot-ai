@@ -5,7 +5,11 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { loadRootEnv } from '@careguide/database';
 
-loadRootEnv();
+// Tests and deployments pass their whole configuration; a developer's .env must not fill gaps.
+if (!['test', 'production'].includes(process.env['NODE_ENV'] ?? '')) loadRootEnv();
+// These would make the LangChain packages send conversations to a third party.
+for (const name of Object.keys(process.env))
+  if (/^LANG(SMITH|CHAIN|FUSE)_/.test(name)) delete process.env[name];
 // Import after env is loaded: the module reads configuration at import time.
 const { AppModule } = await import('./app.module.js');
 const { ErrorsFilter } = await import('./common/errors.filter.js');

@@ -1,6 +1,6 @@
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { createPrismaClient, type Database } from '@careguide/database';
 import {
   BookingService,
@@ -10,14 +10,21 @@ import {
   ProductService,
   ProviderSearchService,
 } from '@careguide/domain';
+import { AccessController } from './access/access.controller.js';
+import { AiAccess } from './access/access.service.js';
+import { RateLimiter } from './access/rate-limiter.js';
+import { OriginMiddleware } from './common/origin.js';
 import { SessionMiddleware } from './common/session.js';
+import { ClientThrottlerGuard, RouteLimitMiddleware } from './common/throttle.js';
 import {
+  ACCESS,
   BOOKING,
   CONFIG,
   DATABASE,
   DIRECTORY,
   ORDERS,
   PRODUCTS,
+  RATE_LIMITER,
   SEARCH,
   USERS,
 } from './common/tokens.js';
@@ -36,8 +43,7 @@ const config = loadConfig();
 
 @Module({
   imports: [
-    // In-memory rate limiting is sufficient for a single-instance demo; a
-    // multi-instance deployment would back this with Redis.
+    // A coarse limit per process. The limits that matter are in the database; see throttle.ts.
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 300 }]),
   ],
   controllers: [
@@ -46,6 +52,7 @@ const config = loadConfig();
     AppointmentsController,
     StoreController,
     ChatController,
+    AccessController,
     KnowledgeController,
     EvaluationsController,
   ],
@@ -75,13 +82,28 @@ const config = loadConfig();
     { provide: ORDERS, useFactory: (db: Database) => new OrderService(db), inject: [DATABASE] },
     { provide: USERS, useFactory: (db: Database) => new DemoUserService(db), inject: [DATABASE] },
     ...aiProviders,
+    {
+      provide: RATE_LIMITER,
+      useFactory: (db: Database) => new RateLimiter(db),
+      inject: [DATABASE],
+    },
+    {
+      provide: ACCESS,
+      useFactory: (cfg: AppConfig, db: Database) => AiAccess.create(cfg, db),
+      inject: [CONFIG, DATABASE],
+    },
     ConversationLog,
+    OriginMiddleware,
     SessionMiddleware,
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    RouteLimitMiddleware,
+    { provide: APP_GUARD, useClass: ClientThrottlerGuard },
   ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(SessionMiddleware).exclude('health', 'ready').forRoutes('*path');
+    consumer
+      .apply(OriginMiddleware, SessionMiddleware, RouteLimitMiddleware)
+      .exclude('health', 'ready')
+      .forRoutes('*path');
   }
 }

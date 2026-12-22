@@ -50,6 +50,13 @@ export function isolatedEnv() {
     EMBEDDING_PROVIDER: 'none',
     RETRIEVAL_MODE: 'lexical',
     ALLOW_FAILURE_SIMULATION: 'true',
+    // Empty, not missing: a value in .env must not fill the gap.
+    AI_SPONSORED_ENABLED: '',
+    AI_BYOK_ENABLED: '',
+    SPONSORED_API_KEY: '',
+    TURNSTILE_SITE_KEY: '',
+    TURNSTILE_SECRET_KEY: '',
+    PUBLIC_MODE: '',
     CHAT_RATE_LIMIT_PER_MINUTE: '1000',
   };
 }

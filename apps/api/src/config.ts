@@ -1,10 +1,16 @@
-import { GATEWAY_PROTOCOLS, REASONING_EFFORTS, parseGatewayUrl } from '@careguide/ai';
+import { GATEWAY_PROTOCOLS, REASONING_EFFORTS, catalogRoute, parseGatewayUrl } from '@careguide/ai';
 import { z } from 'zod';
 
 const bool = z
   .enum(['true', 'false', '1', '0', ''])
   .optional()
   .transform((v) => v === 'true' || v === '1');
+const text = z
+  .string()
+  .optional()
+  .transform((v) => v?.trim() || undefined);
+/** A limit that can be lowered but not raised above its ceiling. */
+const upTo = (ceiling: number) => z.coerce.number().int().min(0).max(ceiling).default(ceiling);
 
 /** Validated server configuration. Secrets never leave the server process. */
 export const ConfigSchema = z.object({
@@ -56,6 +62,53 @@ export const ConfigSchema = z.object({
   CHAT_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(20),
   /** Lets the settings page simulate an LLM outage (for demos and E2E tests). */
   ALLOW_FAILURE_SIMULATION: bool.default(true),
+
+  /**
+   * For a site that anyone can open. Demands safe settings, answers only on WEB_ORIGIN and
+   * hides everything that is meant for developers.
+   */
+  PUBLIC_MODE: bool,
+  /**
+   * Proxies in front of the web app that each append to X-Forwarded-For. With 0 the address of
+   * a visitor is unknown, and all visitors share the limits that apply per address.
+   */
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+
+  /** The two modes in which somebody pays. Both are off unless switched on here. */
+  AI_SPONSORED_ENABLED: bool,
+  AI_BYOK_ENABLED: bool,
+  /** Lets visitors paste a key. Only for an installation that its own users run. */
+  AI_BYOK_MANUAL_KEYS: bool,
+  AI_CALL_TIMEOUT_MS: z.coerce.number().int().min(1000).max(25_000).default(20_000),
+
+  /** The owner's provider: an entry of the catalog, or an OpenAI-compatible gateway. */
+  SPONSORED_PROVIDER: z.enum(['', 'openrouter', 'gateway']).optional(),
+  SPONSORED_MODEL: text,
+  SPONSORED_API_KEY: text,
+  /** Nothing is spent until this is raised. */
+  SPONSORED_MONTHLY_BUDGET_USD: z.coerce.number().min(0).max(100).default(0),
+  /** Only for `gateway`. The API cannot look these up, so the owner states and dates them. */
+  SPONSORED_BASE_URL: text,
+  SPONSORED_INPUT_USD_PER_MTOK: z.coerce.number().positive().max(1000).optional(),
+  SPONSORED_OUTPUT_USD_PER_MTOK: z.coerce.number().positive().max(1000).optional(),
+  SPONSORED_PRICE_REVIEWED_ON: text,
+  /** The owner confirms that the account is prepaid or capped by the provider. */
+  SPONSORED_HARD_CAP_CONFIRMED: bool,
+
+  AI_SPONSORED_TURNS: upTo(5).pipe(z.number().min(1)),
+  AI_SPONSORED_MINUTES: upTo(15).pipe(z.number().min(1)),
+  AI_SPONSORED_TURNS_PER_IP_DAY: upTo(10),
+  AI_SPONSORED_CALLS_PER_DAY: upTo(50),
+  AI_SPONSORED_CALLS_PER_MONTH: upTo(500),
+  AI_BYOK_CALLS_PER_CONNECTION: upTo(20),
+  AI_BYOK_CALLS_PER_DAY: upTo(40),
+  /** The highest limit a visitor can confirm for one connection. */
+  AI_BYOK_MAX_COST_USD: z.coerce.number().min(0).max(5).default(1),
+
+  TURNSTILE_SITE_KEY: text,
+  TURNSTILE_SECRET_KEY: text,
+  /** Tests only: a local server that stands in for every provider, OAuth and Turnstile. */
+  AI_TEST_UPSTREAM: text,
 });
 export type AppConfig = z.infer<typeof ConfigSchema>;
 
@@ -74,5 +127,56 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (parsed.data.NODE_ENV === 'production' && parsed.data.SESSION_SECRET.startsWith('change-me')) {
     throw new Error('SESSION_SECRET must be changed in production');
   }
+  checkAccess(parsed.data);
   return parsed.data;
+}
+
+const LOOPBACK = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;
+
+/** Combinations that would be unsafe stop the start. Messages name settings, never values. */
+function checkAccess(config: AppConfig): void {
+  const fail = (message: string): never => {
+    throw new Error(`Invalid configuration: ${message}`);
+  };
+  const paid = config.AI_SPONSORED_ENABLED || config.AI_BYOK_ENABLED;
+  if (config.AI_TEST_UPSTREAM) {
+    if (config.NODE_ENV !== 'test') fail('AI_TEST_UPSTREAM needs NODE_ENV=test');
+    if (!LOOPBACK.test(config.AI_TEST_UPSTREAM)) fail('AI_TEST_UPSTREAM must be on this machine');
+  }
+  // Otherwise the mode that promises "no request leaves the server" could make paid requests.
+  if ((paid || config.PUBLIC_MODE) && config.LLM_PROVIDER !== 'mock')
+    fail('LLM_PROVIDER must be mock when PUBLIC_MODE or an AI_*_ENABLED mode is on');
+  if (config.AI_SPONSORED_ENABLED) {
+    if (!config.SPONSORED_PROVIDER) fail('AI_SPONSORED_ENABLED needs SPONSORED_PROVIDER');
+    if (!config.SPONSORED_API_KEY) fail('AI_SPONSORED_ENABLED needs SPONSORED_API_KEY');
+    if (!config.SPONSORED_MODEL) fail('AI_SPONSORED_ENABLED needs SPONSORED_MODEL');
+    if (config.SPONSORED_PROVIDER === 'openrouter') {
+      if (!catalogRoute('openrouter', config.SPONSORED_MODEL!))
+        fail('SPONSORED_MODEL is not in the catalog');
+    } else {
+      try {
+        parseGatewayUrl(config.SPONSORED_BASE_URL);
+      } catch {
+        fail('SPONSORED_BASE_URL must be an https address without credentials or query');
+      }
+      if (
+        !config.SPONSORED_INPUT_USD_PER_MTOK ||
+        !config.SPONSORED_OUTPUT_USD_PER_MTOK ||
+        !config.SPONSORED_PRICE_REVIEWED_ON
+      )
+        fail('SPONSORED_PROVIDER=gateway needs both prices and SPONSORED_PRICE_REVIEWED_ON');
+    }
+  }
+  if (!config.PUBLIC_MODE) return;
+  const local = config.NODE_ENV === 'test' && LOOPBACK.test(config.WEB_ORIGIN);
+  if (!local && !/^https:\/\/[a-z0-9.-]+$/.test(config.WEB_ORIGIN))
+    fail('PUBLIC_MODE needs WEB_ORIGIN as https://host without a path');
+  if (config.SESSION_SECRET.length < 32 || config.SESSION_SECRET.startsWith('change-me'))
+    fail('PUBLIC_MODE needs a random SESSION_SECRET of at least 32 characters');
+  if (config.EMBEDDING_PROVIDER !== 'none' || config.RETRIEVAL_MODE !== 'lexical')
+    fail('PUBLIC_MODE needs EMBEDDING_PROVIDER=none and RETRIEVAL_MODE=lexical');
+  if (config.ALLOW_FAILURE_SIMULATION) fail('PUBLIC_MODE needs ALLOW_FAILURE_SIMULATION=false');
+  if (config.AI_BYOK_MANUAL_KEYS) fail('PUBLIC_MODE does not allow AI_BYOK_MANUAL_KEYS');
+  if (paid && !(config.TURNSTILE_SITE_KEY && config.TURNSTILE_SECRET_KEY))
+    fail('PUBLIC_MODE with a paid mode needs TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY');
 }

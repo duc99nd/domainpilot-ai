@@ -15,25 +15,25 @@ import {
   Res,
 } from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import { createUIMessageStream, pipeUIMessageStreamToResponse } from 'ai';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import type { AgentEvent, ChatService } from '@careguide/ai';
+import { CallRefusedError, type AgentEvent, type ChatService } from '@careguide/ai';
 import { isDomainError } from '@careguide/domain';
 import { ChatRequestSchema, DomainIdSchema, type DomainId } from '@careguide/shared';
+import type { AiAccess, StartedTurn } from '../access/access.service.js';
+import { clientId } from '../access/client.js';
+import type { RateLimiter } from '../access/rate-limiter.js';
 import { UserId } from '../common/session.js';
-import { AGENT, CONFIG } from '../common/tokens.js';
+import { ACCESS, AGENT, CONFIG, RATE_LIMITER } from '../common/tokens.js';
 import { ZodPipe, jsonSchema } from '../common/zod.js';
-import { loadConfig, type AppConfig } from '../config.js';
+import type { AppConfig } from '../config.js';
 
 const ChatBodySchema = ChatRequestSchema.and(z.object({ simulateOutage: z.boolean().optional() }));
 type ChatBody = z.infer<typeof ChatBodySchema>;
 
 /** Requests without a domain come from clients older than the store example. */
 const DomainQuerySchema = z.object({ domain: DomainIdSchema.default('healthcare') });
-
-const chatLimit = loadConfig().CHAT_RATE_LIMIT_PER_MINUTE;
 
 @ApiTags('chat')
 @Controller()
@@ -43,6 +43,8 @@ export class ChatController {
   constructor(
     @Inject(AGENT) private readonly chat: ChatService,
     @Inject(CONFIG) private readonly config: AppConfig,
+    @Inject(ACCESS) private readonly access: AiAccess,
+    @Inject(RATE_LIMITER) private readonly limiter: RateLimiter,
   ) {}
 
   @Get('assistant/info')
@@ -62,7 +64,6 @@ export class ChatController {
    * citations, transient status parts and message metadata.
    */
   @Post('chat')
-  @Throttle({ default: { limit: chatLimit, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Send a message or UI action; streams the reply (AI SDK UI message stream)',
   })
@@ -73,12 +74,17 @@ export class ChatController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
+    // Everything that can refuse a paid turn happens here, while a real status can be sent.
+    const turn = await this.begin(userId, body, req);
     const abort = new AbortController();
+    const signal = turn?.signal ? AbortSignal.any([abort.signal, turn.signal]) : abort.signal;
     // "Stop generation" in the browser closes the connection.
     res.on('close', () => {
       if (!res.writableFinished) abort.abort();
     });
-    const simulateOutage = this.config.ALLOW_FAILURE_SIMULATION && body.simulateOutage === true;
+    if (res.destroyed) abort.abort();
+    const simulateOutage =
+      this.config.ALLOW_FAILURE_SIMULATION && body.simulateOutage === true && !turn;
 
     const stream = createUIMessageStream({
       execute: async ({ writer }) => {
@@ -117,19 +123,24 @@ export class ChatController {
         };
         try {
           const { messageId, meta } = await this.chat.runTurn(userId, body, emit, {
-            signal: abort.signal,
+            signal,
             simulateOutage,
+            ...(turn ? { execution: turn.execution } : {}),
           });
           if (textOpen) writer.write({ type: 'text-end', id: textId });
           writer.write({ type: 'message-metadata', messageMetadata: { ...meta, messageId } });
         } catch (error) {
           if (textOpen) writer.write({ type: 'text-end', id: textId });
           throw error;
+        } finally {
+          await turn?.end().catch(() => undefined);
         }
       },
       onError: (error) => {
         if (abort.signal.aborted) return 'aborted';
-        if (isDomainError(error)) return error.code;
+        if (isDomainError(error) || error instanceof CallRefusedError) return error.code;
+        // The credential was removed, or the turn took too long.
+        if (turn?.signal?.aborted) return 'PROVIDER_UNREACHABLE';
         // Log error type only; never the conversation content.
         this.logger.error(
           error instanceof Error
@@ -139,7 +150,26 @@ export class ChatController {
         return 'INTERNAL_ERROR';
       },
     });
-    pipeUIMessageStreamToResponse({ response: res, stream });
+    pipeUIMessageStreamToResponse({
+      response: res,
+      stream,
+      headers: { 'Cache-Control': 'no-store, no-transform' },
+    });
+  }
+
+  private async begin(userId: string, body: ChatBody, req: Request): Promise<StartedTurn | null> {
+    const { TRUSTED_PROXY_HOPS, SESSION_SECRET } = this.config;
+    const client = clientId(req, TRUSTED_PROXY_HOPS, SESSION_SECRET);
+    const paid = body.ai !== undefined && body.ai.mode !== 'demo';
+    const minute = 60_000;
+    if (paid)
+      await this.limiter.hit('AI_RATE_LIMITED', [
+        { bucket: `turn:s:${userId}`, limit: 5, windowMs: minute },
+        { bucket: `turn:c:${client.ipId}`, limit: 10, windowMs: minute },
+      ]);
+    return this.access.begin({ userId, client }, body, (route) =>
+      this.chat.checkConversation(userId, body, route),
+    );
   }
 
   @Get('conversations')

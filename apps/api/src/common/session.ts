@@ -9,9 +9,18 @@ import {
 import type { NextFunction, Request, Response } from 'express';
 import type { DemoUserService } from '@careguide/domain';
 import type { AppConfig } from '../config.js';
-import { CONFIG, USERS } from './tokens.js';
+import { clientId } from '../access/client.js';
+import type { RateLimiter } from '../access/rate-limiter.js';
+import { CallRefusedError } from '@careguide/ai';
+import { CONFIG, RATE_LIMITER, USERS } from './tokens.js';
 
-export const SESSION_COOKIE = 'cg_session';
+/** The prefix makes browsers insist on HTTPS, this exact host and the root path. */
+export const sessionCookieName = (config: Pick<AppConfig, 'PUBLIC_MODE'>) =>
+  config.PUBLIC_MODE ? '__Host-cg_session' : 'cg_session';
+
+const MINUTE = 60_000;
+/** New sessions per minute that this process accepts before it asks the database. */
+const MAX_NEW_SESSIONS = 600;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export function signSession(userId: string, secret: string): string {
@@ -45,21 +54,38 @@ declare global {
  */
 @Injectable()
 export class SessionMiddleware implements NestMiddleware {
+  private window = { start: 0, count: 0 };
+
   constructor(
     @Inject(CONFIG) private readonly config: AppConfig,
     @Inject(USERS) private readonly users: DemoUserService,
+    @Inject(RATE_LIMITER) private readonly limiter: RateLimiter,
   ) {}
+
+  /** A new session writes to the database, so it is limited before that. */
+  private async admitNewSession(req: Request): Promise<void> {
+    const now = Date.now();
+    if (now - this.window.start >= MINUTE) this.window = { start: now, count: 0 };
+    if ((this.window.count += 1) > MAX_NEW_SESSIONS)
+      throw new CallRefusedError('RATE_LIMITED', MINUTE);
+    const client = clientId(req, this.config.TRUSTED_PROXY_HOPS, this.config.SESSION_SECRET);
+    await this.limiter.hit('RATE_LIMITED', [
+      { bucket: `session:c:${client.ipId}`, limit: client.verified ? 30 : 300, windowMs: MINUTE },
+    ]);
+  }
 
   async use(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const cookies = (req as Request & { cookies?: Record<string, string> }).cookies ?? {};
-      let userId = verifySession(cookies[SESSION_COOKIE], this.config.SESSION_SECRET);
+      const cookie = sessionCookieName(this.config);
+      let userId = verifySession(cookies[cookie], this.config.SESSION_SECRET);
       if (!userId) {
+        await this.admitNewSession(req);
         userId = randomUUID();
-        res.cookie(SESSION_COOKIE, signSession(userId, this.config.SESSION_SECRET), {
+        res.cookie(cookie, signSession(userId, this.config.SESSION_SECRET), {
           httpOnly: true,
           sameSite: 'lax',
-          secure: this.config.NODE_ENV === 'production',
+          secure: this.config.PUBLIC_MODE || this.config.NODE_ENV === 'production',
           maxAge: 30 * 86_400_000,
           path: '/',
         });

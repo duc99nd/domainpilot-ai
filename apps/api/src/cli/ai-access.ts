@@ -1,0 +1,98 @@
+/**
+ * Command line of the owner: invitations and emergency stops. It talks to the database only,
+ * so it works from the owner's own machine and there is no administration page to protect.
+ *
+ *   pnpm ai:access issue [--label text] [--days 7]
+ *   pnpm ai:access revoke <id>
+ *   pnpm ai:access list
+ *   pnpm ai:access stop [all|owner|visitor]
+ *   pnpm ai:access resume [all|owner|visitor]
+ *   pnpm ai:access report
+ */
+import { parseArgs } from 'node:util';
+import { createPrismaClient, loadRootEnv } from '@careguide/database';
+import { accessLimits } from '../access/access.service.js';
+import { AiLedger } from '../access/ledger.js';
+import { loadConfig } from '../config.js';
+
+const USAGE = `Usage: ai:access issue [--label text] [--days 7]
+       ai:access revoke <id> | list | report
+       ai:access stop|resume [all|owner|visitor]`;
+
+export async function run(argv: string[], print: (line: string) => void): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: { label: { type: 'string' }, days: { type: 'string', default: '7' } },
+  });
+  const [command, argument] = positionals;
+  const scope = argument ?? 'all';
+  const days = Number(values.days);
+  const config = loadConfig({
+    ...process.env,
+    // Only the database and the limits matter here; the secret of the site is not needed.
+    SESSION_SECRET: process.env['SESSION_SECRET'] || 'not-used-by-this-command',
+  });
+  const db = createPrismaClient(config.DATABASE_URL);
+  const ledger = new AiLedger(db, accessLimits(config));
+  try {
+    switch (command) {
+      case 'issue': {
+        if (!(days > 0 && days <= 90)) break;
+        const { id, code, expiresAt } = await ledger.issue({
+          ...(values.label ? { label: values.label.slice(0, 80) } : {}),
+          validForMs: days * 86_400_000,
+        });
+        print(`Invitation ${id}, to be used before ${expiresAt.toISOString()}`);
+        print('The code is shown only now. Send it privately:');
+        print(`  ${code}`);
+        return 0;
+      }
+      case 'revoke': {
+        if (!argument || !/^[0-9a-f-]{36}$/.test(argument)) break;
+        const done = await ledger.revoke(argument);
+        print(done ? 'Revoked. Its next request is refused.' : 'No such open invitation.');
+        return done ? 0 : 1;
+      }
+      case 'list': {
+        const invitations = await db.aiInvitation.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        });
+        for (const i of invitations) {
+          const used = await db.aiTurn.count({
+            where: { invitationId: i.id, countedAt: { not: null } },
+          });
+          const state = i.revokedAt
+            ? 'revoked'
+            : i.redeemedAt
+              ? `redeemed ${i.redeemedAt.toISOString()}`
+              : i.expiresAt < new Date()
+                ? 'expired'
+                : `open until ${i.expiresAt.toISOString()}`;
+          print(`${i.id}  ${used}/${i.turnLimit} turns  ${state}  ${i.label ?? ''}`.trimEnd());
+        }
+        return 0;
+      }
+      case 'stop':
+      case 'resume':
+        if (scope !== 'all' && scope !== 'owner' && scope !== 'visitor') break;
+        if (command === 'stop') await ledger.pause(scope, 'stopped by the owner');
+        else await ledger.resume(scope);
+        print(command === 'stop' ? `Stopped: ${scope}` : `Resumed: ${scope}`);
+        return 0;
+      case 'report':
+        print(JSON.stringify(await ledger.report(), null, 2));
+        return 0;
+    }
+    print(USAGE);
+    return 2;
+  } finally {
+    await db.$disconnect();
+  }
+}
+
+if (process.argv[1]?.endsWith('ai-access.js')) {
+  loadRootEnv();
+  process.exitCode = await run(process.argv.slice(2), console.log);
+}

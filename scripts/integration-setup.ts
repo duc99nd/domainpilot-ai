@@ -3,12 +3,11 @@ import { existsSync, readFileSync } from 'node:fs';
 
 /** Migrate and seed the dedicated test database before integration tests. */
 export default function setup(): void {
-  if (existsSync('.env')) {
-    for (const line of readFileSync('.env', 'utf8').split('\n')) {
-      const match = /^([A-Z_]+)=(.*)$/.exec(line.trim());
-      if (match && process.env[match[1]!] === undefined) process.env[match[1]!] = match[2];
-    }
-  }
+  // Only the database: a key in .env must never reach a test.
+  if (!process.env['TEST_DATABASE_URL'] && existsSync('.env'))
+    process.env['TEST_DATABASE_URL'] = /^TEST_DATABASE_URL=(.+)$/m
+      .exec(readFileSync('.env', 'utf8'))?.[1]
+      ?.trim();
   const url = process.env['TEST_DATABASE_URL'];
   if (!url) throw new Error('TEST_DATABASE_URL is required for integration tests');
   if (!/_test\b/.test(url))
