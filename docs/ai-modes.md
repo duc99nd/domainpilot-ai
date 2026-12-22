@@ -81,7 +81,7 @@ An invitation belongs to the session that redeemed it. Reloading, other tabs, an
 | `pnpm ai:access resume [all\|owner\|visitor]` | Ends the stop, also one that the server set by itself      |
 | `pnpm ai:access report`                       | Requests and costs by payer, open stops                    |
 
-The commands talk to the database in `DATABASE_URL`. They need a built checkout; the first call builds it if necessary. There is no administration page that somebody could find.
+The commands talk to the database in `DATABASE_URL`. The first line of the output names it: **check that it is the one of the site**, because a checkout also reads its own `.env`. They need a built checkout; the first call builds it if necessary. There is no administration page that somebody could find.
 
 **The server stops Live AI by itself** when the provider refuses the key or the payment, reports no usage, answers with another model, or charges more than the reservation. It then waits for `resume`. After an overload it pauses for a short time only. A failure of a visitor's account affects that connection alone.
 

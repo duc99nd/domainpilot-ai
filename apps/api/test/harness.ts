@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { createPrismaClient, maintainDemo } from '@careguide/database';
+import { createPrismaClient, maintainDemo, type Database } from '@careguide/database';
 import type { AiStatus, AiTurnMeta, ChatAction, ChatAi, DomainId, Locale } from '@careguide/shared';
 
 const MAIN = fileURLToPath(new URL('../dist/main.js', import.meta.url));
@@ -140,6 +140,10 @@ export interface RunningApi {
   output(): string;
   stop(): Promise<void>;
 }
+
+/** Empties the counters. Without the mark of the daily upkeep a server would start it now. */
+export const forgetLimits = (db: Database) =>
+  db.$executeRaw`DELETE FROM rate_windows WHERE bucket <> 'maintenance'`;
 
 export async function startApi(
   env: Record<string, string> = {},

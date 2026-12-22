@@ -19,7 +19,8 @@ let outside: string[];
 test.beforeAll(async () => {
   // Earlier runs of today count towards the limits of the owner.
   const db = createPrismaClient(process.env['DATABASE_URL']);
-  await db.$executeRaw`TRUNCATE ai_dispatches, ai_turns, ai_invitations, ai_switches, rate_windows`;
+  await db.$executeRaw`TRUNCATE ai_dispatches, ai_turns, ai_invitations, ai_switches`;
+  await db.$executeRaw`DELETE FROM rate_windows WHERE bucket <> 'maintenance'`;
   await db.$disconnect();
   fake = await startFakeUpstream(Number(process.env['E2E_UPSTREAM_PORT'] ?? 4998));
 });

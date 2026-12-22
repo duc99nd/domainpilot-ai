@@ -38,6 +38,9 @@ export async function run(argv: string[], print: (line: string) => void): Promis
   });
   const db = createPrismaClient(config.DATABASE_URL);
   const ledger = new AiLedger(db, accessLimits(config));
+  // The settings of a checkout may name another database than the one of the site.
+  const { hostname, pathname } = new URL(config.DATABASE_URL);
+  print(`Database: ${pathname.slice(1)} on ${hostname}`);
   try {
     switch (command) {
       case 'issue': {

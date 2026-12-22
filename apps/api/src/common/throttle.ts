@@ -8,6 +8,8 @@ import { routePath } from './session.js';
 import { CONFIG, RATE_LIMITER } from './tokens.js';
 
 const MINUTE = 60_000;
+/** Room for several visitors when their addresses cannot be told apart. */
+const SHARED_FACTOR = 6;
 
 /**
  * Coarse limit in memory. Behind the web app every request has the same peer address, so it
@@ -56,10 +58,13 @@ export class RouteLimitMiddleware implements NestMiddleware {
     const limits: RateLimit[] = [];
     if (req.userId)
       limits.push({ bucket: `${name}:s:${req.userId}`, limit: perSession, windowMs: MINUTE });
-    // An address that is not known must not let one visitor use up the demo of all others,
-    // but a request without a session has nothing else to be counted by.
-    if (client.verified || !req.userId)
-      limits.push({ bucket: `${name}:c:${client.ipId}`, limit: perClient, windowMs: MINUTE });
+    // Without a verified address all visitors share this one, with more room. It comes second,
+    // so a session that has reached its own limit does not use it up for the others.
+    limits.push({
+      bucket: `${name}:c:${client.ipId}`,
+      limit: client.verified ? perClient : perClient * SHARED_FACTOR,
+      windowMs: MINUTE,
+    });
     try {
       await this.limiter.hit('RATE_LIMITED', limits);
       next();

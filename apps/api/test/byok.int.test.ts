@@ -6,7 +6,14 @@ import { createPrismaClient, type Database } from '@careguide/database';
 import type { AiConnectionInfo, ChatAi } from '@careguide/shared';
 import { AiLedger, type AccessLimits } from '../src/access/ledger.js';
 import { startFakeUpstream, type FakeUpstream } from './fake-upstream.js';
-import { Browser, WEB_ORIGIN, newConversation, startApi, type RunningApi } from './harness.js';
+import {
+  Browser,
+  WEB_ORIGIN,
+  forgetLimits,
+  newConversation,
+  startApi,
+  type RunningApi,
+} from './harness.js';
 
 const KB_ROOT = fileURLToPath(new URL('../../../data/knowledge-base', import.meta.url));
 const PARKING = 'Is there parking at Moc Lan clinic?';
@@ -100,7 +107,8 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   fake.reset();
-  await db.$executeRaw`TRUNCATE ai_dispatches, ai_turns, ai_invitations, ai_switches, rate_windows`;
+  await db.$executeRaw`TRUNCATE ai_dispatches, ai_turns, ai_invitations, ai_switches`;
+  await forgetLimits(db);
 });
 
 describe('sign-in at the provider', () => {
@@ -416,7 +424,7 @@ describe('secrecy', () => {
     replies.push(opened, consented);
     fake.onChat = (call) => (call.streaming ? { errorAfter: 2 } : {});
     replies.push(await ask(browser, connection));
-    await db.$executeRaw`TRUNCATE rate_windows`;
+    await forgetLimits(db);
     // Long enough for the pause after the first failure is not needed: a new connection.
     const second = await browser.aiPost('byok/key', { provider: 'openrouter', key });
     const accepted = await browser.aiPost('byok/consent', {

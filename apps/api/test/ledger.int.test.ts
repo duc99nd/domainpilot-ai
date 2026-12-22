@@ -8,6 +8,7 @@ import {
   type TurnRequest,
 } from '../src/access/ledger.js';
 import { RateLimiter } from '../src/access/rate-limiter.js';
+import { forgetLimits } from './harness.js';
 
 /** The limits of the public site. One sponsored request costs at most one cent here. */
 const CENT = 10_000_000;
@@ -49,7 +50,8 @@ afterAll(() => Promise.all([db.$disconnect(), db2.$disconnect()]));
 beforeEach(async () => {
   now = new Date(NOON);
   ledger = withLimits({});
-  await db.$executeRaw`TRUNCATE ai_dispatches, ai_turns, ai_invitations, ai_switches, rate_windows`;
+  await db.$executeRaw`TRUNCATE ai_dispatches, ai_turns, ai_invitations, ai_switches`;
+  await forgetLimits(db);
 });
 
 async function invited(l = ledger, ipId: string = randomUUID()) {

@@ -87,7 +87,7 @@ read -rs RELEASE_DATABASE_URL && export RELEASE_DATABASE_URL
 pnpm db:release --confirm <host of the direct address>
 ```
 
-It applies the migrations, loads the fictional data, indexes the documents and checks the result. It can be repeated and never touches conversations or bookings. It is not part of the start of the container, so a wake-up does no such work.
+It insists on a valid certificate, also for the migrations, where Prisma ignores `verify-full` on its own. It applies the migrations, loads the fictional data, indexes the documents and checks the result. It can be repeated and never touches conversations or bookings. It is not part of the start of the container, so a wake-up does no such work.
 
 ### 4. Web service
 
@@ -126,7 +126,7 @@ curl -s https://<host>/api/ready
 
 ### Client addresses
 
-Limits per address need the real address of a visitor. Render does not document what it puts into `X-Forwarded-For`, so the first release trusts nothing (`TRUSTED_PROXY_HOPS=0`), and all visitors share those limits. For the demo mode that is harmless. **Settle it before you switch on a paid mode.** Set the value to `1` and send 31 requests, each with another forged address:
+Limits per address need the real address of a visitor. Render does not document what it puts into `X-Forwarded-For`, so the first release trusts nothing (`TRUSTED_PROXY_HOPS=0`). All visitors then share one limit with more room: 60 messages per minute together, besides 5 per session. A single busy visitor can use that up for the others, which costs nothing, but blocks the chat for a minute. **Settle it before you switch on a paid mode.** Set the value to `1` and send 31 requests, each with another forged address:
 
 ```bash
 for i in $(seq 1 31); do curl -s -o /dev/null -w '%{http_code} ' -H "X-Forwarded-For: 198.51.100.$i" https://<host>/api/ai/status; done

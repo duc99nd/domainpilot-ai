@@ -2,7 +2,8 @@ import { Inject, Injectable, Logger, type NestMiddleware } from '@nestjs/common'
 import { maintainDemo, type Database } from '@careguide/database';
 import { toLocalDate } from '@careguide/shared';
 import type { NextFunction, Request, Response } from 'express';
-import { DATABASE } from '../common/tokens.js';
+import type { AppConfig } from '../config.js';
+import { CONFIG, DATABASE } from '../common/tokens.js';
 
 const RETRY_MS = 10 * 60_000;
 
@@ -17,7 +18,10 @@ export class UpkeepMiddleware implements NestMiddleware {
   private doneFor = '';
   private nextTry = 0;
 
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(CONFIG) private readonly config: AppConfig,
+  ) {}
 
   use(_req: Request, _res: Response, next: NextFunction): void {
     next();
@@ -30,7 +34,10 @@ export class UpkeepMiddleware implements NestMiddleware {
     // Also keeps parallel requests out while this one is working.
     this.nextTry = now.getTime() + RETRY_MS;
     try {
-      const report = await maintainDemo(this.db, { now });
+      const report = await maintainDemo(this.db, {
+        now,
+        retentionDays: this.config.RETENTION_DAYS,
+      });
       this.doneFor = today;
       if (report) this.logger.log(`Upkeep done: ${JSON.stringify(report)}`);
     } catch {

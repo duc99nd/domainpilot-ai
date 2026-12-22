@@ -5,7 +5,7 @@ import { ingestKnowledgeBase } from '@careguide/ai';
 import { createPrismaClient, type Database } from '@careguide/database';
 import { AiLedger, type AccessLimits } from '../src/access/ledger.js';
 import { startFakeUpstream, type FakeUpstream } from './fake-upstream.js';
-import { Browser, newConversation, startApi, type RunningApi } from './harness.js';
+import { Browser, forgetLimits, newConversation, startApi, type RunningApi } from './harness.js';
 
 const KB_ROOT = fileURLToPath(new URL('../../../data/knowledge-base', import.meta.url));
 const OWNER_KEY = 'sk-fake-owner-7f3a';
@@ -56,7 +56,8 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   fake.reset();
-  await db.$executeRaw`TRUNCATE ai_dispatches, ai_turns, ai_invitations, ai_switches, rate_windows`;
+  await db.$executeRaw`TRUNCATE ai_dispatches, ai_turns, ai_invitations, ai_switches`;
+  await forgetLimits(db);
 });
 
 describe('invitation', () => {
@@ -254,7 +255,7 @@ describe('sponsored turns', () => {
       expect((await browser.ai()).sponsored.grant!.turnsLeft).toBe(5 - turn);
     }
     expect(ownerCalls()).toBe(11);
-    await db.$executeRaw`TRUNCATE rate_windows`;
+    await forgetLimits(db);
     const sixth = await browser.chat(id, { text: PARKING, ai: paid() });
     expect(sixth.status).toBe(403);
     expect(sixth.error).toContain('GRANT_EXHAUSTED');

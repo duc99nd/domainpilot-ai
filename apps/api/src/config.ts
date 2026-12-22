@@ -71,9 +71,12 @@ export const ConfigSchema = z.object({
   PUBLIC_MODE: bool,
   /**
    * Proxies in front of the web app that each append to X-Forwarded-For. With 0 the address of
-   * a visitor is unknown, and all visitors share the limits that apply per address.
+   * a visitor is unknown, and all visitors share one limit with more room.
    */
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+
+  /** Conversations and visitors without activity are deleted after this time. */
+  RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
 
   /** The two modes in which somebody pays. Both are off unless switched on here. */
   AI_SPONSORED_ENABLED: bool,

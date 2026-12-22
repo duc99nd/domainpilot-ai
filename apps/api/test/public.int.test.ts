@@ -9,7 +9,7 @@ import {
   seedDatabase,
   type Database,
 } from '@careguide/database';
-import { startApi, type RunningApi } from './harness.js';
+import { forgetLimits, startApi, type RunningApi } from './harness.js';
 
 /** The API as on a public site, and the daily upkeep of its database. */
 const KB_ROOT = fileURLToPath(new URL('../../../data/knowledge-base', import.meta.url));
@@ -39,7 +39,7 @@ afterAll(async () => {
   await api?.stop();
   await db.$disconnect();
 });
-beforeEach(() => db.$executeRaw`DELETE FROM rate_windows`);
+beforeEach(() => forgetLimits(db));
 
 /** A request as it arrives from the web app. */
 const send = (path: string, init: RequestInit & { headers?: Record<string, string> } = {}) =>
@@ -144,6 +144,45 @@ describe('public mode', () => {
     const elsewhere = await cookieOf('198.51.100.9');
     expect((await chat(elsewhere, { 'x-forwarded-for': '198.51.100.9' })).status).toBe(200);
   }, 60_000);
+
+  it('limits messages without trusting any address, as in render.yaml', async () => {
+    const other = await startApi(
+      {
+        PUBLIC_MODE: 'true',
+        WEB_ORIGIN: ORIGIN,
+        SESSION_SECRET: 'public-tests-only-session-secret-0123456789',
+        ALLOW_FAILURE_SIMULATION: 'false',
+        TRUSTED_PROXY_HOPS: '0',
+        CHAT_RATE_LIMIT_PER_MINUTE: '1',
+      },
+      4189,
+    );
+    try {
+      const elapsed = (Date.now() / 1000) % 60;
+      if (elapsed > 35) await new Promise((resolve) => setTimeout(resolve, (60 - elapsed) * 1000));
+      const statuses = [];
+      for (let i = 0; i < 13; i++) {
+        // A new cookie and a forged address for every message.
+        const headers = {
+          'x-forwarded-host': HOST,
+          'x-forwarded-for': `198.51.100.${i}`,
+          'content-type': 'application/json',
+          origin: ORIGIN,
+        };
+        const session = await fetch(`${other.base}/ai/status`, { headers });
+        const reply = await fetch(`${other.base}/chat`, {
+          method: 'POST',
+          headers: { ...headers, cookie: session.headers.get('set-cookie')!.split(';')[0]! },
+          body: JSON.stringify({ conversationId: randomUUID(), locale: 'en', text: 'Hello' }),
+        });
+        statuses.push(reply.status);
+        await reply.text();
+      }
+      expect(statuses).toEqual([...Array<number>(12).fill(200), 429]);
+    } finally {
+      await other.stop();
+    }
+  }, 90_000);
 
   it('limits new sessions, but creates none for public data', async () => {
     const users = await db.demoUser.count();
