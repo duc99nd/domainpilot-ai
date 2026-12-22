@@ -98,5 +98,6 @@ Status legend: `[x]` done and verified · `[~]` partial · `[ ]` not started
 - [x] Generic provider for both OpenAI protocols, with base URL validation, its own key and tests against mocked HTTP
 - [x] Separate paid-gateway evaluation mode: explicit host, request budget over all invocations, no retries, request ledger
 - [x] Rehearsal of the five smoke cases through the real CLI with a fake gateway
+- [x] Review fixes: one paid run per gateway at a time, billing checks on empty replies, usage per invocation, offline rescoring
 - [ ] Live smoke test with 5 cases and measured credit use
 - [ ] Full run of the 38 regression cases, after approval of its cost
