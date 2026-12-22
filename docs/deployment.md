@@ -214,15 +214,15 @@ Open http://localhost:10000. The database is the one of `pnpm demo`. `NODE_ENV=d
 
 Measured on 22 and 23 December 2026 with [`scripts/test-image.mjs`](../scripts/test-image.mjs) in Docker on an Intel Mac: 512 MB without swap, 0.1 of a processor, a new database, public mode. **This is a local test, not a deployment.** Processors and network of the real host differ.
 
-| Measurement                                     | Result                          |
-| ----------------------------------------------- | ------------------------------- |
-| Image                                           | 130 MB, compressed              |
-| Start until ready                               | 86 to 126 seconds in three runs |
-| Memory when idle                                | 219 to 240 MB                   |
-| Highest memory, with two chats at the same time | **269 MB** of 512 MB            |
-| First page after the start, then again          | 5 to 6 s, then 0.3 to 0.5 s     |
-| Chat: first part, whole answer                  | 1.6 to 3 s, 2.9 to 4.9 s        |
-| Two chats at the same time: whole answers       | 2.2 to 3.2 s                    |
+| Measurement                                     | Result                         |
+| ----------------------------------------------- | ------------------------------ |
+| Image                                           | 130 MB, compressed             |
+| Start until ready                               | 86 to 126 seconds in five runs |
+| Memory when idle                                | 219 to 240 MB                  |
+| Highest memory, with two chats at the same time | **269 MB** of 512 MB           |
+| First page after the start, then again          | 5 to 8 s, then 0.3 to 0.5 s    |
+| Chat: first part, whole answer                  | 1.6 to 3.2 s, 2.9 to 4.9 s     |
+| Two chats at the same time: whole answers       | 1.6 to 3.2 s                   |
 
 After a sleep, a visitor may therefore wait for one to two minutes. A larger plan mainly buys a site that is always on.
 
