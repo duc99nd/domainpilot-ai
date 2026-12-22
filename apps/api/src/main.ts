@@ -22,9 +22,9 @@ app.enableShutdownHooks();
 const document = SwaggerModule.createDocument(
   app,
   new DocumentBuilder()
-    .setTitle('CareGuide AI API')
+    .setTitle('DomainPilot AI API')
     .setDescription(
-      'Demo API for a bilingual healthcare appointment assistant. All data is fictional.',
+      'Demo API for bilingual healthcare booking and store support assistants. All data is fictional.',
     )
     .setVersion('0.1.0')
     .build(),

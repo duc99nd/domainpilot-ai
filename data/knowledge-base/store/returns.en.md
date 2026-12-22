@@ -20,8 +20,8 @@ An item with a broken seal cannot be returned because you changed your mind. If 
 ## How to request a return
 
 1. Open "Orders" and choose the delivered order, or ask the assistant to prepare the return.
-2. Tell us whether the item is still sealed.
-3. Check the item and the reason on the review card.
+2. Check the item on the review card.
+3. State that the item is unopened and still sealed.
 4. Press Confirm to create the return request.
 
 The assistant can prepare a return, but it never confirms on your behalf. Nothing changes until you press Confirm. A prepared return expires after 10 minutes. Each item can have one return request.

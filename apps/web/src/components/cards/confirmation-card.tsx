@@ -7,7 +7,7 @@ import type { ConfirmActionResult, ConfirmationSummary } from '@careguide/shared
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { api, errorMessage } from '@/lib/api';
+import { api, dismissConfirmation, errorMessage } from '@/lib/api';
 import { formatDateTime, formatSlot, formatVnd } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
 
@@ -49,6 +49,18 @@ export function ConfirmationCard({ summary, onDone }: Props) {
       setError(errorMessage(err, t.errors));
     } finally {
       setState((s) => (s === 'submitting' ? 'idle' : s));
+    }
+  }
+
+  async function dismiss() {
+    setState('submitting');
+    setError(null);
+    try {
+      await dismissConfirmation('/confirmations/cancel', summary.token);
+      setState('dismissed');
+    } catch (err) {
+      setError(errorMessage(err, t.errors));
+      setState('idle');
     }
   }
 
@@ -126,7 +138,7 @@ export function ConfirmationCard({ summary, onDone }: Props) {
                 maxLength={80}
                 autoComplete="off"
                 onChange={(e) => setPatientName(e.target.value)}
-                placeholder="Nguyễn Văn Demo"
+                placeholder={t.confirm.patientNameExample}
                 aria-describedby={`patient-hint-${summary.slot.id}`}
                 data-testid="patient-name"
               />
@@ -150,7 +162,12 @@ export function ConfirmationCard({ summary, onDone }: Props) {
               <ShieldCheck aria-hidden />
               {t.confirm.confirmButton[kind]}
             </Button>
-            <Button type="button" variant="ghost" onClick={() => setState('dismissed')}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={state === 'submitting'}
+              onClick={() => void dismiss()}
+            >
               {t.confirm.dismiss}
             </Button>
             <span className="ml-auto text-xs text-muted-foreground">

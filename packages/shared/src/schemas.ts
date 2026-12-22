@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OrderReferenceSchema } from './store.js';
+import { OrderReferenceSchema, ProductIdSchema } from './store.js';
 import { isLocalDate, isLocalTime } from './time.js';
 
 /**
@@ -180,6 +180,7 @@ export const AppointmentViewSchema = z.object({
 });
 export type AppointmentView = z.infer<typeof AppointmentViewSchema>;
 
+/** Actions on appointments. Other domains confirm through their own schema and endpoint. */
 export const PendingActionKindSchema = z.enum(['BOOK', 'CANCEL', 'RESCHEDULE']);
 export type PendingActionKind = z.infer<typeof PendingActionKindSchema>;
 
@@ -366,7 +367,12 @@ export const ChatActionSchema = z.discriminatedUnion('type', [
     productIds: z.array(z.string().max(80)).min(2).max(4),
   }),
   z.object({ type: z.literal('track_order'), reference: OrderReferenceSchema }),
-  z.object({ type: z.literal('return_order'), reference: OrderReferenceSchema }),
+  z.object({
+    type: z.literal('return_order'),
+    reference: OrderReferenceSchema,
+    /** One item of an order with several. */
+    productId: ProductIdSchema.optional(),
+  }),
 ]);
 export type ChatAction = z.infer<typeof ChatActionSchema>;
 

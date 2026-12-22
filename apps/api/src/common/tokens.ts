@@ -3,6 +3,8 @@
 export const CONFIG = Symbol('CONFIG');
 export const DATABASE = Symbol('DATABASE');
 export const BOOKING = Symbol('BOOKING');
+export const PRODUCTS = Symbol('PRODUCTS');
+export const ORDERS = Symbol('ORDERS');
 export const DIRECTORY = Symbol('DIRECTORY');
 export const SEARCH = Symbol('SEARCH');
 export const USERS = Symbol('USERS');

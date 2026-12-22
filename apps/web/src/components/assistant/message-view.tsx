@@ -6,6 +6,14 @@ import type { Citation } from '@careguide/shared';
 import { CitationsList } from '@/components/cards/citations-list';
 import { ComparisonCard } from '@/components/cards/comparison-card';
 import { ConfirmationCard, ConfirmationResult } from '@/components/cards/confirmation-card';
+import { ReturnCard, ReturnResultCard } from '@/components/cards/return-card';
+import {
+  ChatOrder,
+  OrdersCard,
+  ProductComparisonCard,
+  ProductsCard,
+  StockCard,
+} from '@/components/cards/store-cards';
 import { Notice } from '@/components/cards/notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -86,6 +94,20 @@ export function MessageView({ message, actions, isLast, streaming, onRetry }: Pr
               return <ProviderBrief key={key} data={part.data} actions={actions} />;
             case 'data-clinics':
               return <ClinicsCard key={key} data={part.data} />;
+            case 'data-products':
+              return <ProductsCard key={key} data={part.data} actions={actions} />;
+            case 'data-product_comparison':
+              return <ProductComparisonCard key={key} data={part.data} />;
+            case 'data-stock':
+              return <StockCard key={key} data={part.data} />;
+            case 'data-orders':
+              return <OrdersCard key={key} data={part.data} actions={actions} />;
+            case 'data-order':
+              return <ChatOrder key={key} order={part.data} actions={actions} />;
+            case 'data-return':
+              return <ReturnCard key={key} summary={part.data} />;
+            case 'data-return_result':
+              return <ReturnResultCard key={key} result={part.data} />;
             default:
               return null;
           }

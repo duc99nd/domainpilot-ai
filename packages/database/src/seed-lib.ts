@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   BOOKING_POLICY,
+  STORE_POLICY,
   HANOI_DISTRICTS,
   addDays,
   isoWeekday,
@@ -10,6 +11,7 @@ import {
 } from '@careguide/shared';
 import {
   CLINICS,
+  PRODUCTS,
   PROVIDERS,
   SERVICES,
   SPECIALTY_SEEDS,
@@ -159,6 +161,17 @@ export async function seedDatabase(db: PrismaClient, now: Date = new Date()): Pr
     };
     const id = `svc_${service.clinicSlug}_${service.code}`;
     await db.service.upsert({ where: { id }, create: { id, ...data }, update: data });
+  }
+
+  for (const [position, product] of PRODUCTS.entries()) {
+    const { id, ...fields } = product;
+    const { warrantyMonths } = STORE_POLICY;
+    const data = {
+      ...fields,
+      position,
+      warrantyMonths: product.category === 'cable' ? warrantyMonths.cable : warrantyMonths.default,
+    };
+    await db.storeProduct.upsert({ where: { id }, create: { id, ...data }, update: data });
   }
 
   let slotsCreated = 0;

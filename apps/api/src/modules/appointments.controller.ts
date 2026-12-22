@@ -23,6 +23,8 @@ import { BOOKING } from '../common/tokens.js';
 import { ZodPipe, jsonSchema } from '../common/zod.js';
 import { ConversationLog } from './conversation-log.js';
 
+export const CancelConfirmationSchema = ConfirmActionInputSchema.pick({ token: true });
+
 const ScopeSchema = z.object({ scope: z.enum(['upcoming', 'past', 'all']).default('all') });
 
 /**
@@ -103,7 +105,22 @@ export class AppointmentsController {
     @Body(new ZodPipe(ConfirmActionInputSchema)) body: z.infer<typeof ConfirmActionInputSchema>,
   ) {
     const result = await this.booking.confirm(userId, body.token, body.patientName);
-    if (!result.replayed) await this.log.recordConfirmation(userId, body.token, result);
+    if (!result.replayed)
+      await this.log.recordConfirmation(userId, body.token, {
+        type: 'data-appointment',
+        data: result,
+      });
     return result;
+  }
+
+  @Post('confirmations/cancel')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Dismiss a prepared action so that it can no longer be confirmed' })
+  @ApiBody({ schema: jsonSchema(CancelConfirmationSchema) })
+  async cancel(
+    @UserId() userId: string,
+    @Body(new ZodPipe(CancelConfirmationSchema)) body: z.infer<typeof CancelConfirmationSchema>,
+  ) {
+    await this.booking.cancelConfirmation(userId, body.token);
   }
 }

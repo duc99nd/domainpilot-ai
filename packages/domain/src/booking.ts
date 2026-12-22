@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { Database, Prisma } from '@careguide/database';
 import {
   BOOKING_POLICY,
@@ -11,10 +11,15 @@ import {
   type ConfirmationSummary,
   type PendingActionKind,
 } from '@careguide/shared';
+import {
+  Confirmations,
+  randomReference,
+  systemClock,
+  type Clock,
+  type Tx,
+} from './confirmations.js';
 import { DomainError, isExclusionViolation, isUniqueViolation } from './errors.js';
 import { appointmentInclude, toAppointmentView, toSlotView } from './mappers.js';
-
-type Tx = Prisma.TransactionClient;
 
 interface BookPayload {
   kind: 'BOOK';
@@ -29,46 +34,31 @@ interface ReschedulePayload {
   appointmentId: string;
   newSlotId: string;
 }
-type ActionPayload = (BookPayload | CancelPayload | ReschedulePayload) & {
-  /** Set when the action has been executed; enables idempotent replays. */
-  resultAppointmentId?: string;
-};
-
-const REFERENCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-export function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
-}
-
-function newReferenceCode(): string {
-  const bytes = randomBytes(6);
-  let code = '';
-  for (const byte of bytes) code += REFERENCE_ALPHABET[byte % REFERENCE_ALPHABET.length];
-  return `CG-${code}`;
-}
-
-export interface Clock {
-  now(): Date;
-}
-const systemClock: Clock = { now: () => new Date() };
+type ActionPayload = BookPayload | CancelPayload | ReschedulePayload;
 
 /**
  * Appointment workflow. The database is the source of truth:
- *  - prepare* validates and stores a short-lived, single-use confirmation whose
- *    token is returned once and only its SHA-256 hash is persisted;
+ *  - prepare* validates and stores a confirmation (see `Confirmations`);
  *  - confirm executes the action in one transaction using conditional updates,
  *    so concurrent requests for the same slot cannot both succeed;
- *  - confirmations of one user run one after another (row lock on the user), so
- *    the upcoming-appointment limit also holds under concurrency;
  *  - a partial unique index and an exclusion constraint back this up in SQL.
  * No method trusts identifiers without re-reading the rows they point to, and
  * every query is scoped to the caller's user id.
  */
 export class BookingService {
+  private readonly confirmations: Confirmations;
+
   constructor(
     private readonly db: Database,
     private readonly clock: Clock = systemClock,
-  ) {}
+  ) {
+    this.confirmations = new Confirmations(
+      db,
+      'healthcare',
+      BOOKING_POLICY.confirmationTtlMinutes,
+      clock,
+    );
+  }
 
   // -------------------------------------------------------------------------
   // Prepare
@@ -88,7 +78,7 @@ export class BookingService {
     this.assertSlotBookable(slot, now);
     await this.assertUserCanHold(this.db, userId, slot.startsAt, slot.endsAt, now);
 
-    const { token, expiresAt } = await this.createPendingAction(
+    const { token, expiresAt } = await this.confirmations.create<ActionPayload>(
       userId,
       { kind: 'BOOK', slotId },
       conversationId,
@@ -121,7 +111,7 @@ export class BookingService {
     const now = this.clock.now();
     const appointment = await this.getOwnedAppointmentRow(userId, appointmentId);
     this.assertChangeable(appointment, now);
-    const { token, expiresAt } = await this.createPendingAction(
+    const { token, expiresAt } = await this.confirmations.create<ActionPayload>(
       userId,
       { kind: 'CANCEL', appointmentId },
       conversationId,
@@ -155,7 +145,7 @@ export class BookingService {
       now,
       appointment.id,
     );
-    const { token, expiresAt } = await this.createPendingAction(
+    const { token, expiresAt } = await this.confirmations.create<ActionPayload>(
       userId,
       { kind: 'RESCHEDULE', appointmentId, newSlotId },
       conversationId,
@@ -178,63 +168,42 @@ export class BookingService {
     token: string,
     patientNameInput?: string,
   ): Promise<ConfirmActionResult> {
-    const now = this.clock.now();
-    const action = await this.db.pendingAction.findUnique({
-      where: { tokenHash: hashToken(token) },
-    });
-    // A token owned by someone else is indistinguishable from an unknown one.
-    if (!action || action.userId !== userId)
-      throw new DomainError('CONFIRMATION_INVALID', 'Confirmation not found');
-    const payload = action.payload as unknown as ActionPayload;
-
-    if (action.consumedAt) return this.replay(userId, action.kind, payload);
-    if (action.expiresAt <= now)
-      throw new DomainError('CONFIRMATION_EXPIRED', 'This confirmation has expired');
-
-    let patientName: string | undefined;
-    if (payload.kind === 'BOOK') {
-      const parsed = PatientNameSchema.safeParse(patientNameInput ?? '');
-      if (!parsed.success)
-        throw new DomainError(
-          'PATIENT_NAME_REQUIRED',
-          'Enter a (fictional) patient name to confirm',
-        );
-      patientName = parsed.data;
-    }
-
+    let patientName = '';
     try {
-      const appointmentId = await this.db.$transaction(async (tx) => {
-        await this.lockUser(tx, userId);
-        // Claim the confirmation. Only one concurrent request can win this update.
-        const claimed = await tx.pendingAction.updateMany({
-          where: { id: action.id, consumedAt: null },
-          data: { consumedAt: now },
-        });
-        if (claimed.count === 0) throw new ReplaySignal();
-
-        let resultId: string;
-        if (payload.kind === 'BOOK')
-          resultId = await this.executeBook(tx, userId, payload, action.id, patientName!, now);
-        else if (payload.kind === 'CANCEL')
-          resultId = await this.executeCancel(tx, userId, payload, now);
-        else resultId = await this.executeReschedule(tx, userId, payload, action.id, now);
-
-        await tx.pendingAction.update({
-          where: { id: action.id },
-          data: { payload: { ...payload, resultAppointmentId: resultId } },
-        });
-        return resultId;
-      });
+      const { payload, resultId, replayed } = await this.confirmations.confirm<ActionPayload>(
+        userId,
+        token,
+        {
+          validate(payload) {
+            if (payload.kind !== 'BOOK') return;
+            const parsed = PatientNameSchema.safeParse(patientNameInput ?? '');
+            if (!parsed.success)
+              throw new DomainError(
+                'PATIENT_NAME_REQUIRED',
+                'Enter a (fictional) patient name to confirm',
+              );
+            patientName = parsed.data;
+          },
+          execute: (tx, payload, actionId, now) => {
+            switch (payload.kind) {
+              case 'BOOK':
+                return this.executeBook(tx, userId, payload, actionId, patientName, now);
+              case 'CANCEL':
+                return this.executeCancel(tx, userId, payload, now);
+              case 'RESCHEDULE':
+                return this.executeReschedule(tx, userId, payload, actionId, now);
+              default:
+                throw new DomainError('CONFIRMATION_INVALID', 'Unknown action');
+            }
+          },
+        },
+      );
       return {
-        kind: action.kind,
-        appointment: await this.getAppointment(userId, appointmentId),
-        replayed: false,
+        kind: payload.kind,
+        appointment: await this.getAppointment(userId, resultId),
+        replayed,
       };
     } catch (error) {
-      if (error instanceof ReplaySignal) {
-        const fresh = await this.db.pendingAction.findUniqueOrThrow({ where: { id: action.id } });
-        return this.replay(userId, fresh.kind, fresh.payload as unknown as ActionPayload);
-      }
       if (isExclusionViolation(error)) {
         throw new DomainError(
           'APPOINTMENT_OVERLAP',
@@ -248,19 +217,9 @@ export class BookingService {
     }
   }
 
-  private async replay(
-    userId: string,
-    kind: PendingActionKind,
-    payload: ActionPayload,
-  ): Promise<ConfirmActionResult> {
-    if (!payload.resultAppointmentId) {
-      throw new DomainError('CONFIRMATION_USED', 'This confirmation is already being processed');
-    }
-    return {
-      kind,
-      appointment: await this.getAppointment(userId, payload.resultAppointmentId),
-      replayed: true,
-    };
+  /** Dismiss a prepared action, so that its token cannot be used later. */
+  async cancelConfirmation(userId: string, token: string): Promise<void> {
+    await this.confirmations.cancel(userId, token);
   }
 
   private async executeBook(
@@ -288,7 +247,7 @@ export class BookingService {
     const created = await tx.appointment.create({
       data: {
         id: randomUUID(),
-        referenceCode: newReferenceCode(),
+        referenceCode: randomReference('CG', 6),
         userId,
         providerId: slot.providerId,
         slotId: slot.id,
@@ -371,7 +330,7 @@ export class BookingService {
     const created = await tx.appointment.create({
       data: {
         id: randomUUID(),
-        referenceCode: newReferenceCode(),
+        referenceCode: randomReference('CG', 6),
         userId,
         providerId: old.providerId,
         slotId: slot.id,
@@ -454,18 +413,6 @@ export class BookingService {
     throw new DomainError('APPOINTMENT_NOT_ACTIVE', 'This appointment can no longer be changed');
   }
 
-  /**
-   * Serialize all confirmations of one user. The per-user limit is a count over
-   * several rows, so no unique or exclusion constraint can express it: without
-   * this lock two transactions could both count two appointments and both add a
-   * third. Under READ COMMITTED every statement after the lock sees what the
-   * previous holder committed. NO KEY UPDATE does not block foreign-key checks,
-   * so chat messages of the same user are unaffected; other users never wait.
-   */
-  private async lockUser(tx: Tx, userId: string): Promise<void> {
-    await tx.$queryRaw`SELECT 1 FROM "demo_users" WHERE "id" = ${userId}::uuid FOR NO KEY UPDATE`;
-  }
-
   private async assertUserCanHold(
     db: Tx | Database,
     userId: string,
@@ -495,29 +442,6 @@ export class BookingService {
         `A demo user can hold at most ${BOOKING_POLICY.maxUpcomingAppointments} upcoming appointments`,
       );
     }
-  }
-
-  private async createPendingAction(
-    userId: string,
-    payload: BookPayload | CancelPayload | ReschedulePayload,
-    conversationId?: string,
-  ): Promise<{ token: string; expiresAt: Date }> {
-    const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(
-      this.clock.now().getTime() + BOOKING_POLICY.confirmationTtlMinutes * 60_000,
-    );
-    await this.db.pendingAction.create({
-      data: {
-        id: randomUUID(),
-        userId,
-        conversationId: conversationId ?? null,
-        kind: payload.kind,
-        payload: payload as unknown as Prisma.InputJsonValue,
-        tokenHash: hashToken(token),
-        expiresAt,
-      },
-    });
-    return { token, expiresAt };
   }
 
   private summaryForExisting(
@@ -554,8 +478,6 @@ export class BookingService {
     };
   }
 }
-
-class ReplaySignal extends Error {}
 
 export class DemoUserService {
   constructor(private readonly db: Database) {}

@@ -25,7 +25,10 @@ const OWN_PAGES: Record<DomainId, NavLink[]> = {
     { href: '/providers', key: 'providers' },
     { href: '/appointments', key: 'appointments' },
   ],
-  store: [],
+  store: [
+    { href: '/store/products', key: 'products' },
+    { href: '/store/orders', key: 'orders' },
+  ],
 };
 
 const linksOf = (domain: DomainId): NavLink[] => [

@@ -20,8 +20,8 @@ Sản phẩm đã rách tem niêm phong không được trả vì đổi ý. N�
 ## Cách yêu cầu trả hàng
 
 1. Mở mục "Đơn hàng" và chọn đơn đã giao, hoặc nhờ trợ lý chuẩn bị yêu cầu trả hàng.
-2. Cho biết sản phẩm còn nguyên niêm phong hay không.
-3. Kiểm tra sản phẩm và lý do trên thẻ xem lại.
+2. Kiểm tra sản phẩm trên thẻ xem lại.
+3. Xác nhận sản phẩm chưa mở và còn nguyên niêm phong.
 4. Nhấn Xác nhận để tạo yêu cầu trả hàng.
 
 Trợ lý có thể chuẩn bị yêu cầu trả hàng nhưng không bao giờ tự xác nhận thay bạn. Chưa có gì thay đổi cho tới khi bạn nhấn Xác nhận. Yêu cầu đã chuẩn bị hết hạn sau 10 phút. Mỗi sản phẩm chỉ có một yêu cầu trả hàng.

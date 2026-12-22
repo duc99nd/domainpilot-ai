@@ -33,6 +33,17 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return parse<T>(response);
 }
 
+/** The user declined a prepared action: its token stops working on the server too. */
+export async function dismissConfirmation(path: string, token: string): Promise<void> {
+  const response = await fetch(`/api${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+  if (!response.ok) await parse(response);
+}
+
 /** Server-side call for public, session-independent data (directory, knowledge, evaluations). */
 export async function serverApi<T>(path: string): Promise<T> {
   const origin = process.env['API_ORIGIN'] ?? 'http://127.0.0.1:4000';

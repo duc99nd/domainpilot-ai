@@ -10,7 +10,7 @@ const FEATURE_ICONS = [Split, FileSearch, ShieldCheck, Languages];
 
 const BROWSE: Record<DomainId, string> = {
   healthcare: '/providers',
-  store: '/sources?domain=store',
+  store: '/store/products',
 };
 
 export default async function HomePage() {

@@ -8,12 +8,19 @@ import type {
   Comparison,
   ConfirmationSummary,
   DomainId,
+  Order,
+  OrderList,
+  ProductComparison,
+  ProductList,
   ProviderDetails,
   ProviderSummary,
   ResponseMeta,
+  ReturnResult,
+  ReturnSummary,
   SearchCriteria,
   SlotView,
   StatusStep,
+  Stock,
 } from '@careguide/shared';
 
 export interface ProvidersCardData {
@@ -47,6 +54,14 @@ export type CareDataTypes = {
   appointments: { scope: string; purpose?: string; items: AppointmentView[] };
   provider: ProviderDetails;
   clinics: { filter: unknown; items: ClinicSummary[] };
+  products: ProductList;
+  product_comparison: ProductComparison;
+  stock: Stock;
+  orders: OrderList;
+  order: Order;
+  return: ReturnSummary;
+  /** Written by the API after the user confirms a return. */
+  return_result: ReturnResult;
   suggestions: { items: string[] };
   notice: NoticeData;
   status: { step: StatusStep };

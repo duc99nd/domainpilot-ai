@@ -6,10 +6,21 @@ import {
   BookingService,
   DemoUserService,
   DirectoryService,
+  OrderService,
+  ProductService,
   ProviderSearchService,
 } from '@careguide/domain';
 import { SessionMiddleware } from './common/session.js';
-import { BOOKING, CONFIG, DATABASE, DIRECTORY, SEARCH, USERS } from './common/tokens.js';
+import {
+  BOOKING,
+  CONFIG,
+  DATABASE,
+  DIRECTORY,
+  ORDERS,
+  PRODUCTS,
+  SEARCH,
+  USERS,
+} from './common/tokens.js';
 import { loadConfig, type AppConfig } from './config.js';
 import { AppointmentsController } from './modules/appointments.controller.js';
 import { ConversationLog } from './modules/conversation-log.js';
@@ -18,6 +29,7 @@ import { HealthController } from './modules/health.controller.js';
 import { aiProviders } from './modules/ai.providers.js';
 import { ChatController } from './modules/chat.controller.js';
 import { KnowledgeController } from './modules/knowledge.controller.js';
+import { StoreController } from './modules/store.controller.js';
 import { EvaluationsController } from './modules/evaluations.controller.js';
 
 const config = loadConfig();
@@ -32,6 +44,7 @@ const config = loadConfig();
     HealthController,
     DirectoryController,
     AppointmentsController,
+    StoreController,
     ChatController,
     KnowledgeController,
     EvaluationsController,
@@ -54,6 +67,12 @@ const config = loadConfig();
       inject: [DATABASE],
     },
     { provide: BOOKING, useFactory: (db: Database) => new BookingService(db), inject: [DATABASE] },
+    {
+      provide: PRODUCTS,
+      useFactory: (db: Database) => new ProductService(db),
+      inject: [DATABASE],
+    },
+    { provide: ORDERS, useFactory: (db: Database) => new OrderService(db), inject: [DATABASE] },
     { provide: USERS, useFactory: (db: Database) => new DemoUserService(db), inject: [DATABASE] },
     ...aiProviders,
     ConversationLog,

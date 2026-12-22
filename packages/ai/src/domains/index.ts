@@ -1,5 +1,11 @@
 import type { Database } from '@careguide/database';
-import { BookingService, DirectoryService, ProviderSearchService } from '@careguide/domain';
+import {
+  BookingService,
+  DirectoryService,
+  OrderService,
+  ProductService,
+  ProviderSearchService,
+} from '@careguide/domain';
 import { DomainRegistry } from '../agent/domain.js';
 import { createHealthcareDomain } from './healthcare/index.js';
 import { createStoreDomain } from './store/index.js';
@@ -17,6 +23,6 @@ export function createDomainRegistry(db: Database): DomainRegistry {
       directory: new DirectoryService(db),
       booking: new BookingService(db),
     }),
-    createStoreDomain(),
+    createStoreDomain({ db, products: new ProductService(db), orders: new OrderService(db) }),
   ]);
 }

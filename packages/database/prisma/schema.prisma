@@ -36,6 +36,13 @@ enum PendingActionKind {
   BOOK
   CANCEL
   RESCHEDULE
+  RETURN
+}
+
+enum StoreOrderStatus {
+  PROCESSING
+  SHIPPED
+  DELIVERED
 }
 
 enum MessageRole {
@@ -194,6 +201,7 @@ model DemoUser {
   appointments   Appointment[]
   conversations  Conversation[]
   pendingActions PendingAction[]
+  storeOrders    StoreOrder[]
 
   @@map("demo_users")
 }
@@ -242,6 +250,79 @@ model PendingAction {
 
   @@index([userId, createdAt])
   @@map("pending_actions")
+}
+
+// ---------------------------------------------------------------------------
+// Store support
+// ---------------------------------------------------------------------------
+
+model StoreProduct {
+  id              String           @id
+  position        Int
+  name            String
+  category        String
+  descriptionVi   String           @map("description_vi")
+  descriptionEn   String           @map("description_en")
+  priceVnd        Int              @map("price_vnd")
+  wireless        Boolean?
+  noiseCancelling Boolean?         @map("noise_cancelling")
+  batteryHours    Int?             @map("battery_hours")
+  weightGrams     Int              @map("weight_grams")
+  warrantyMonths  Int              @map("warranty_months")
+  /// Null means that the stock record is missing, not that the product is sold out.
+  stock           Int?
+  orderItems      StoreOrderItem[]
+
+  @@map("store_products")
+}
+
+/// Fictional order owned by one demo session. Never part of the knowledge base.
+model StoreOrder {
+  id                String           @id @db.Uuid
+  reference         String           @unique
+  userId            String           @map("user_id") @db.Uuid
+  user              DemoUser         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateKey       String           @map("template_key")
+  status            StoreOrderStatus
+  placedAt          DateTime         @map("placed_at") @db.Timestamptz(3)
+  shippedAt         DateTime?        @map("shipped_at") @db.Timestamptz(3)
+  /// Local date (YYYY-MM-DD).
+  estimatedDelivery String?          @map("estimated_delivery")
+  deliveredAt       DateTime?        @map("delivered_at") @db.Timestamptz(3)
+  carrier           String?
+  lastUpdateVi      String           @map("last_update_vi")
+  lastUpdateEn      String           @map("last_update_en")
+  items             StoreOrderItem[]
+
+  @@unique([userId, templateKey])
+  @@map("store_orders")
+}
+
+model StoreOrderItem {
+  id            String              @id @db.Uuid
+  orderId       String              @map("order_id") @db.Uuid
+  order         StoreOrder          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId     String              @map("product_id")
+  product       StoreProduct        @relation(fields: [productId], references: [id])
+  quantity      Int
+  unitPriceVnd  Int                 @map("unit_price_vnd")
+  returnRequest StoreReturnRequest?
+
+  @@unique([orderId, productId])
+  @@map("store_order_items")
+}
+
+model StoreReturnRequest {
+  id             String         @id @db.Uuid
+  reference      String         @unique
+  /// One request per item, enforced by the database.
+  orderItemId    String         @unique @map("order_item_id") @db.Uuid
+  orderItem      StoreOrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  /// Id of the pending action that created it.
+  idempotencyKey String         @unique @map("idempotency_key") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("store_return_requests")
 }
 
 // ---------------------------------------------------------------------------
