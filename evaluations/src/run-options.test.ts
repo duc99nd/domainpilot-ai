@@ -78,8 +78,86 @@ describe('free-tier mode', () => {
       model: 'gemini-3.5-flash-lite',
       requestsPerMinute: 5,
       maxRequests: 60,
+      maxRetries: 2,
+      gateway: null,
       restart: false,
     });
+  });
+});
+
+describe('paid gateway mode', () => {
+  const GATEWAY = {
+    LLM_BASE_URL: 'https://gw.example/v1',
+    LLM_API_KEY: 'not-a-real-key',
+    LLM_MODEL: 'some-model',
+  };
+  const gateway = (args = '', env: Record<string, string> = GATEWAY) =>
+    parse(`--provider openai-compatible ${args}`, env);
+  const ALLOWED = '--paid-gateway gw.example';
+
+  it('needs the host on the command line, not only in .env', () => {
+    expect(() => gateway('--smoke')).toThrow('--paid-gateway gw.example');
+    expect(() => gateway('--smoke --paid-gateway other.example')).toThrow('gw.example');
+    expect(() => gateway('--smoke --paid-gateway')).toThrow('needs a value');
+  });
+
+  it('is not enabled by the free-tier confirmation, and does not loosen the free tier', () => {
+    expect(() => gateway('--smoke --billing-confirmed')).toThrow('--paid-gateway');
+    expect(() => parse(`--provider gemini ${ALLOWED}`, KEY)).toThrow('openai-compatible');
+    expect(() => parse('--full-run-approved')).toThrow('openai-compatible');
+    expect(() => live('--model gpt-5.6-luna')).toThrow('not allowed');
+  });
+
+  it('is limited to the smoke test without retries until more is approved', () => {
+    expect(gateway(`--smoke ${ALLOWED}`)).toMatchObject({
+      caseIds: SMOKE_CASES,
+      embeddings: 'local',
+      retrievalMode: 'hybrid',
+      maxOutputTokens: 512,
+      requestTimeoutMs: 60_000,
+      live: {
+        provider: 'openai-compatible',
+        model: 'some-model',
+        maxRequests: 15,
+        maxRetries: 0,
+        gateway: { host: 'gw.example', protocol: 'chat-completions', reasoningEffort: null },
+      },
+    });
+    for (const args of [
+      '',
+      '--cases a-kb-en-01',
+      '--smoke --max-requests 16',
+      '--smoke --max-output-tokens 513',
+    ])
+      expect(() => gateway(`${args} ${ALLOWED}`)).toThrow('--full-run-approved');
+    // A larger limit in .env, meant for the app, does not apply.
+    const env = { ...GATEWAY, LLM_MAX_OUTPUT_TOKENS: '4000' };
+    expect(gateway(`--smoke ${ALLOWED}`, env).maxOutputTokens).toBe(512);
+  });
+
+  it('needs an explicit budget for a full run', () => {
+    expect(() => gateway(`--full-run-approved ${ALLOWED}`)).toThrow('--max-requests');
+    const options = gateway(`--full-run-approved --max-requests 100 ${ALLOWED}`);
+    expect(options.live!.maxRequests).toBe(100);
+    expect(options.caseIds).toBeNull();
+  });
+
+  it.each([
+    ['LLM_API_KEY', ''],
+    ['LLM_MODEL', ''],
+    ['LLM_BASE_URL', ''],
+    ['LLM_BASE_URL', 'http://gw.example/v1'],
+    ['LLM_API_PROTOCOL', 'soap'],
+    ['LLM_REASONING_EFFORT', 'extreme'],
+  ])('rejects %s="%s"', (name, value) => {
+    expect(() => gateway(`--smoke ${ALLOWED}`, { ...GATEWAY, [name]: value })).toThrow(name);
+  });
+
+  it('never uses remote embeddings', () => {
+    for (const provider of ['openai', 'gemini'])
+      expect(() => gateway(`--smoke ${ALLOWED} --embeddings ${provider}`)).toThrow('remote');
+    const env = { ...GATEWAY, EMBEDDING_PROVIDER: 'openai' };
+    expect(gateway(`--smoke ${ALLOWED}`, env).embeddings).toBe('local');
   });
 });
 

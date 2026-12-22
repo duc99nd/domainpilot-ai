@@ -83,7 +83,11 @@ describe('Gemini adapter', () => {
     expect(result.calls).toMatchObject([
       { name: 'searchProviders', args: { specialty: 'dermatology' } },
     ]);
-    expect(result.usage).toEqual({ inputTokens: 100, outputTokens: 12, finishReason: 'STOP' });
+    expect(result.usage).toMatchObject({
+      inputTokens: 100,
+      outputTokens: 12,
+      finishReason: 'STOP',
+    });
     expect(requests).toHaveLength(1);
   });
 
@@ -105,7 +109,7 @@ describe('Gemini adapter', () => {
     respondWith(() => sse([payload([{ text: 'One ' }], 2, 4), payload([{ text: 'two.' }], 9, 4)]));
     const { text, usage } = await readAll((await gemini()).stream({ system: 'S', prompt: 'P' }));
     expect(text).toBe('One two.');
-    expect(usage).toEqual({ inputTokens: 100, outputTokens: 13, finishReason: 'STOP' });
+    expect(usage).toMatchObject({ inputTokens: 100, outputTokens: 13, finishReason: 'STOP' });
   });
 
   it('treats a reply without text and tool calls as a failure, not as an answer', async () => {

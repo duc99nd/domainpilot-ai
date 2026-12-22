@@ -1,6 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ProviderUnavailableError, ScriptedProvider, type ScriptedPlan } from '@careguide/ai';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ProviderUnavailableError,
+  ScriptedProvider,
+  type ScriptedPlan,
+  type Usage,
+} from '@careguide/ai';
+import { RequestLedger } from './ledger.js';
 import { QuotaGuard, RunStoppedError, installNetworkGuard, type QuotaOptions } from './quota.js';
+import { summarizeUsage } from './usage-report.js';
 
 /** Time passes only while the guard sleeps, so tests are instant and exact. */
 function fakeClock() {
@@ -65,7 +75,7 @@ describe('QuotaGuard', () => {
     const { guard } = setup([{ text: 'hi' }]);
     await guard.plan(PLAN);
     await readAll(guard.stream(ANSWER));
-    expect(guard.take()).toEqual({
+    expect(guard.take()).toMatchObject({
       waitedMs: 10_000,
       requests: [
         {
@@ -190,6 +200,130 @@ describe('QuotaGuard', () => {
     });
     await expect(readAll(guard.stream(ANSWER))).rejects.toThrow(ProviderUnavailableError);
     expect(calls).toBe(1);
+  });
+});
+
+describe('QuotaGuard for a provider that charges', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'careguide-ledger-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  let ledger: RequestLedger;
+  beforeEach(() => {
+    ledger = new RequestLedger(join(dir, `${Math.random()}.jsonl`));
+  });
+  const SECRET = 'short-key';
+  const paid = (plans: ScriptedPlan[], options: Partial<QuotaOptions> = {}) =>
+    setup(plans, {
+      strictBilling: true,
+      maxRetries: 0,
+      maxOutputTokens: 512,
+      ledger,
+      secrets: [SECRET],
+      ...options,
+    });
+  const reply = (usage: Partial<Usage>) => ({
+    calls: [{ id: '1', name: 'searchProviders', args: {} }],
+    text: '',
+    usage: { inputTokens: 100, outputTokens: 10, model: 'scripted-test-double', ...usage },
+  });
+
+  it.each([
+    [402, '', 'insufficient_credit'],
+    [429, 'insufficient_quota', 'insufficient_credit'],
+    [429, 'rate_limit_exceeded', 'rate_limit'],
+    [401, '', 'auth'],
+    [404, 'model_not_found', 'invalid_request'],
+    [503, 'no_channel', 'provider_unavailable'],
+  ])('stops after one request on HTTP %i %s', async (status, code, reason) => {
+    const cause = Object.assign(new Error('refused'), { status, code });
+    const { guard, inner } = paid([new ProviderUnavailableError('planning failed', cause)]);
+    await expect(guard.plan(PLAN)).rejects.toThrow(RunStoppedError);
+    await expect(guard.plan(PLAN)).rejects.toThrow(RunStoppedError);
+    expect(guard.stopped).toBe(reason);
+    expect(inner.planRequests).toHaveLength(1);
+    expect(ledger.sent).toBe(1);
+  });
+
+  it('stops on a rejected request even after a success', async () => {
+    const { guard } = paid([{ text: 'hi' }, httpError(400)]);
+    await guard.plan(PLAN);
+    await expect(guard.plan(PLAN)).rejects.toThrow('invalid_request');
+  });
+
+  it('leaves a server error after a success to its case, without a retry', async () => {
+    const { guard, inner } = paid([{ text: 'hi' }, httpError(500)]);
+    await guard.plan(PLAN);
+    await expect(guard.plan(PLAN)).rejects.toThrow(ProviderUnavailableError);
+    expect(guard.stopped).toBeNull();
+    expect(inner.planRequests).toHaveLength(2);
+  });
+
+  it.each([
+    [{ model: 'another-model' }, 'came from another-model'],
+    [{ inputTokens: null, outputTokens: null }, 'no token counts'],
+    [{ outputTokens: 513 }, 'limit was 512'],
+  ])('stops when the reply is not what was agreed: %o', async (usage, detail) => {
+    const { guard, inner } = paid([{ text: 'hi' }]);
+    vi.spyOn(inner, 'plan').mockResolvedValue(reply(usage));
+    await expect(guard.plan(PLAN)).rejects.toThrow('unexpected_billing');
+    expect(guard.stopDetail).toContain(detail);
+    // The request was paid, so it is recorded once and as answered.
+    expect(ledger.entries).toMatchObject([{ outcome: 'ok' }]);
+    expect(ledger.sent).toBe(1);
+  });
+
+  it('accepts a dated snapshot of the requested model', async () => {
+    const { guard, inner } = paid([{ text: 'hi' }]);
+    vi.spyOn(inner, 'plan').mockResolvedValue(reply({ model: 'scripted-test-double-2026-02-16' }));
+    await guard.plan(PLAN);
+    expect(guard.stopped).toBeNull();
+  });
+
+  it('records details of every request with its case', async () => {
+    const { guard, inner } = paid([{ text: 'hi' }]);
+    vi.spyOn(inner, 'plan').mockResolvedValue(
+      reply({ cachedInputTokens: 64, reasoningTokens: 3, finishReason: 'completed' }),
+    );
+    guard.caseId = 'a-kb-en-01';
+    await guard.plan(PLAN);
+    await expect(readAll(guard.stream(ANSWER))).resolves.toBeTruthy();
+    expect(ledger.entries).toMatchObject([
+      {
+        caseId: 'a-kb-en-01',
+        purpose: 'plan',
+        toolCalls: ['searchProviders'],
+        requestedModel: 'scripted-test-double',
+        returnedModel: 'scripted-test-double',
+        inputTokens: 100,
+        cachedInputTokens: 64,
+        reasoningTokens: 3,
+        ttftMs: null,
+        reportedCost: null,
+      },
+      { caseId: 'a-kb-en-01', purpose: 'answer', ttftMs: 0 },
+    ]);
+  });
+
+  it('keeps counting after a restart of the process', async () => {
+    const file = join(dir, 'restart.jsonl');
+    const { guard } = paid([{ text: 'hi' }], { ledger: new RequestLedger(file) });
+    await guard.plan(PLAN);
+    // A crash after sending leaves a request without a result. It still counts.
+    new RequestLedger(file).start({ id: 'x', caseId: null, purpose: 'plan' });
+    const reopened = new RequestLedger(file);
+    expect(reopened.sent).toBe(2);
+    expect(summarizeUsage(reopened.entries).total).toMatchObject({
+      requests: 1,
+      inputTokens: 100,
+      reportedCost: null,
+    });
+  });
+
+  it('never prints the key, however short', async () => {
+    const cause = Object.assign(new Error(`Incorrect key ${SECRET}`), { status: 401 });
+    const { guard } = paid([new ProviderUnavailableError('planning failed', cause)]);
+    await expect(guard.plan(PLAN)).rejects.toThrow('auth');
+    expect(guard.stopDetail).toContain('[redacted]');
+    expect(guard.stopDetail).not.toContain(SECRET);
   });
 });
 

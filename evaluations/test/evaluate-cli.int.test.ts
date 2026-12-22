@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,13 +35,13 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function run(args: string[], env: Record<string, string> = {}) {
+function run(args: string[], env: Record<string, string> = {}, fake = 'fake-gemini') {
   const log = join(dir, 'fetch.log');
   rmSync(log, { force: true });
   return new Promise<{ code: number; output: string; hosts: string[] }>((resolve) => {
     execFile(
       process.execPath,
-      ['--import', './test/fixtures/fake-gemini.mjs', '--import', 'tsx']
+      ['--import', `./test/fixtures/${fake}.mjs`, '--import', 'tsx']
         .concat('src/evaluate-cli.ts', '--no-save')
         .concat(args),
       {
@@ -147,5 +147,113 @@ describe('pnpm ai:evaluate with a live provider', () => {
     expect(result.output).toContain('PARTIAL RUN');
     expect(new Set(result.hosts)).toEqual(new Set([GEMINI]));
     expect(result.output).toContain(`${GEMINI}: ${result.hosts.length}`);
+  });
+});
+
+describe('pnpm ai:evaluate with a paid gateway', () => {
+  const HOST = 'gw.example';
+  const KEY = 'gateway-key-0123456789';
+  const GATEWAY = {
+    GOOGLE_API_KEY: '',
+    LLM_BASE_URL: `https://${HOST}/v1`,
+    LLM_API_KEY: KEY,
+    LLM_MODEL: 'some-model',
+    LLM_API_PROTOCOL: 'responses',
+    LLM_REASONING_EFFORT: 'none',
+  };
+  const PAID = ['--provider', 'openai-compatible', '--paid-gateway', HOST, ...LEXICAL];
+  const pay = (args: string[], env: Record<string, string> = {}) =>
+    run([...PAID, ...args], { ...GATEWAY, ...env }, 'fake-gateway');
+  const ledger = () =>
+    readFileSync(join(dir, `ledger-${HOST}.jsonl`), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+
+  it('sends nothing without the explicit activation, the key, or an approval', async () => {
+    const attempts = await Promise.all([
+      run(['--provider', 'openai-compatible', '--smoke'], GATEWAY, 'fake-gateway'),
+      pay(['--smoke'], { LLM_API_KEY: '' }),
+      pay([]),
+      pay(['--smoke'], { LLM_BASE_URL: 'http://gw.example/v1' }),
+      run([...PAID.slice(0, 4), '--smoke', '--embeddings', 'openai'], GATEWAY, 'fake-gateway'),
+    ]);
+    const expected = [
+      `--paid-gateway ${HOST}`,
+      'LLM_API_KEY',
+      '--full-run-approved',
+      'https',
+      'remote',
+    ];
+    for (const [i, result] of attempts.entries()) {
+      expect(result.output).toContain(expected[i]);
+      expect(result.code).toBe(1);
+      expect(result.hosts).toEqual([]);
+    }
+  });
+
+  it('runs the smoke cases within the budget and accounts for every request', async () => {
+    const result = await pay(['--smoke']);
+    const saved = checkpoint('regression')!;
+    expect(saved.observations).toHaveLength(5);
+    expect(result.hosts.length).toBeLessThanOrEqual(15);
+    expect(new Set(result.hosts)).toEqual(new Set([HOST]));
+    // The search finds a slot, so the booking case reaches the confirmation card.
+    const booking = saved.observations.find((o) => o.id === 'a-book-vi-01')!;
+    expect(booking.turns.at(-1)!.cards).toContain('confirmation');
+    expect(booking.appointments).toBe(0);
+
+    const lines = ledger();
+    expect(lines.filter((l) => l['event'] === 'sent')).toHaveLength(result.hosts.length);
+    const done = lines.filter((l) => l['event'] === 'done');
+    expect(done).toHaveLength(result.hosts.length);
+    expect(new Set(done.map((l) => l['caseId']))).toEqual(
+      new Set(saved.observations.map((o) => o.id)),
+    );
+    expect(result.output).toContain('reported cost unknown');
+    expect(result.output + JSON.stringify([lines, saved])).not.toContain(KEY);
+
+    // Finished cases are reused, and earlier requests still count, even with --restart.
+    const again = await pay(['--smoke']);
+    expect(again.hosts).toEqual([]);
+    const restarted = await pay(['--smoke', '--restart']);
+    expect(result.hosts.length + restarted.hosts.length).toBeLessThanOrEqual(15);
+  }, 60_000);
+
+  it.each([
+    ['401 invalid_api_key', 'auth'],
+    ['402 payment_required', 'insufficient_credit'],
+    ['429 insufficient_quota', 'insufficient_credit'],
+    ['429 rate_limit_exceeded', 'rate_limit'],
+    ['404 model_not_found', 'invalid_request'],
+    ['503 no_channel', 'provider_unavailable'],
+  ])('stops after one request on %s', async (error, reason) => {
+    const result = await pay(['--smoke'], { FAKE_ERROR: error });
+    expect(result.hosts).toEqual([HOST]);
+    expect(result.output).toContain(`Stopped early: ${reason}`);
+    expect(result.output).not.toContain(KEY);
+    expect(checkpoint('regression')!.observations).toHaveLength(0);
+    expect(ledger()).toHaveLength(2);
+  });
+
+  it('stops when another model answers or tools are not supported', async () => {
+    const other = await pay(['--smoke'], { FAKE_MODEL: 'cheaper-model' });
+    expect(other.hosts).toEqual([HOST]);
+    expect(other.output).toContain('Stopped early: unexpected_billing');
+    rmSync(dir, { recursive: true });
+    mkdirSync(dir);
+    const noTools = await pay(['--smoke'], { FAKE_NO_TOOLS: '1' });
+    expect(noTools.output).toContain('Stopped early: no_tool_calls');
+    // The case itself is a finished, failed case and stays recorded.
+    expect(checkpoint('regression')!.observations).toHaveLength(1);
+  });
+
+  it('continues with the full dataset after the smoke test', async () => {
+    const smoke = await pay(['--smoke']);
+    const approved = ['--full-run-approved', '--max-requests', String(smoke.hosts.length + 3)];
+    const full = await pay(['--suite', 'agent', ...approved]);
+    expect(full.hosts.length).toBeGreaterThan(0);
+    expect(full.hosts.length).toBeLessThanOrEqual(3);
+    expect(checkpoint('regression')!.observations.length).toBeGreaterThan(5);
   });
 });

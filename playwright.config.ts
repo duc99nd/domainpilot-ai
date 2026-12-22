@@ -11,6 +11,7 @@ const browser = channel ? { channel } : {};
 
 export default defineConfig({
   testDir: 'e2e',
+  globalSetup: './e2e/global-setup.ts',
   fullyParallel: false,
   workers: 1,
   retries: process.env['CI'] ? 1 : 0,
@@ -31,6 +32,8 @@ export default defineConfig({
   webServer: [
     {
       command: 'pnpm --filter @careguide/api start',
+      // Never call a paid model from tests, whatever .env says.
+      env: { LLM_PROVIDER: 'mock' },
       url: 'http://127.0.0.1:4000/api/health',
       reuseExistingServer: !process.env['CI'],
       timeout: 60_000,
