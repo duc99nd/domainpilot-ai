@@ -53,6 +53,8 @@ export interface LiveOptions {
   /** Set for a paid OpenAI-compatible gateway, null for the free tier. */
   gateway: GatewayOptions | null;
   restart: boolean;
+  /** Score the saved cases again. Sends nothing, so it needs no key, approval or budget. */
+  rescore: boolean;
 }
 
 export interface EvaluationOptions {
@@ -96,6 +98,7 @@ const EVALUATION_FLAGS: FlagKinds = {
   limit: 'value',
   smoke: 'switch',
   restart: 'switch',
+  rescore: 'switch',
   'no-save': 'switch',
   'billing-confirmed': 'switch',
   'paid-gateway': 'value',
@@ -162,16 +165,20 @@ export function parseEvaluationOptions(argv: readonly string[], env: Env): Evalu
     );
   const isGateway = provider === 'openai-compatible';
   const isLive = provider !== 'mock';
+  const rescore = flags.has('rescore');
+  if (rescore && !isLive) throw new Error('--rescore needs the --provider of a live run');
+  if (rescore && flags.has('restart'))
+    throw new Error('--rescore reads the checkpoint that --restart would archive');
   if (!isGateway)
     for (const name of ['paid-gateway', 'full-run-approved'])
       if (flags.has(name)) throw new Error(`--${name} needs --provider openai-compatible`);
   // Checked before the key: having a key says nothing about what it may cost.
-  if (provider === 'gemini' && !flags.has('billing-confirmed'))
+  if (provider === 'gemini' && !rescore && !flags.has('billing-confirmed'))
     throw new Error(
       'Not run: a live evaluation sends real API requests. Check in Google AI Studio that the ' +
         'project that owns the key is on the free tier without billing, then add --billing-confirmed.',
     );
-  if (provider === 'gemini' && !env['GOOGLE_API_KEY'])
+  if (provider === 'gemini' && !rescore && !env['GOOGLE_API_KEY'])
     throw new Error('Not run: GOOGLE_API_KEY is not set. No results are reported.');
   const gateway = isGateway ? parseGateway(flags, env) : null;
 
@@ -210,6 +217,10 @@ export function parseEvaluationOptions(argv: readonly string[], env: Env): Evalu
     if (suite === 'retrieval') throw new Error('--smoke and --cases select agent cases');
     suites = ['agent'];
   }
+  if (rescore) {
+    if (suite === 'retrieval') throw new Error('--rescore scores agent cases');
+    suites = ['agent'];
+  }
   if (suites.includes('agent') && retrievalMode !== 'lexical' && embeddings === 'none')
     throw new Error(`Retrieval mode "${retrievalMode}" needs embeddings; pass --embeddings local`);
 
@@ -229,7 +240,9 @@ export function parseEvaluationOptions(argv: readonly string[], env: Env): Evalu
         ? String(UNAPPROVED_LIMITS.maxOutputTokens)
         : setting('LLM_MAX_OUTPUT_TOKENS', '800')),
   );
-  if (isGateway && !flags.has('full-run-approved')) {
+  if (rescore) {
+    // No request is possible, so no limit applies.
+  } else if (isGateway && !flags.has('full-run-approved')) {
     if (
       !flags.has('smoke') ||
       maxRequests > UNAPPROVED_LIMITS.maxRequests ||
@@ -274,6 +287,7 @@ export function parseEvaluationOptions(argv: readonly string[], env: Env): Evalu
           // Every attempt at a gateway is paid, so none is made without a decision.
           maxRetries: isGateway ? 0 : 2,
           restart: flags.has('restart'),
+          rescore,
           gateway: gateway?.options ?? null,
         }
       : null,
@@ -285,11 +299,12 @@ function parseGateway(flags: Map<string, string>, env: Env) {
   if (flags.has('billing-confirmed'))
     throw new Error('--billing-confirmed is about the free tier; a gateway needs --paid-gateway');
   const url = parseGatewayUrl(env['LLM_BASE_URL']);
-  if (flags.get('paid-gateway') !== url.host)
+  const sends = !flags.has('rescore');
+  if (sends && flags.get('paid-gateway') !== url.host)
     throw new Error(
       `Not run: a gateway charges for every request. To allow it, add --paid-gateway ${url.host}`,
     );
-  if (!env['LLM_API_KEY'])
+  if (sends && !env['LLM_API_KEY'])
     throw new Error('Not run: LLM_API_KEY is not set. No results are reported.');
   const model = flags.get('model') ?? env['LLM_MODEL'];
   if (!model) throw new Error('Not run: name the model with --model or LLM_MODEL');

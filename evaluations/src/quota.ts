@@ -126,6 +126,10 @@ export class QuotaGuard implements LlmProvider {
   totalRequests = 0;
   /** Case that the next requests belong to. */
   caseId: string | null = null;
+  /** Identifies this invocation in the ledger. */
+  readonly runId = randomUUID();
+  /** Called whenever a request has been counted, before it is sent. */
+  onRequest: (() => void) | null = null;
 
   private requests: ApiRequest[] = [];
   private waitedMs = 0;
@@ -167,7 +171,12 @@ export class QuotaGuard implements LlmProvider {
       const { signal, timeout } = this.limit(input.signal);
       try {
         const result = await this.inner.plan({ ...input, signal });
-        request.finish('ok', { usage: result.usage, toolCalls: result.calls.map((c) => c.name) });
+        this.checkBilling(
+          request.finish('ok', {
+            usage: result.usage,
+            toolCalls: result.calls.map((c) => c.name),
+          }),
+        );
         return result;
       } catch (error) {
         await this.recover(error, request, attempt, timeout);
@@ -188,7 +197,7 @@ export class QuotaGuard implements LlmProvider {
           yield next.value;
           next = await generator.next();
         }
-        request.finish('ok', { usage: next.value, ttftMs });
+        this.checkBilling(request.finish('ok', { usage: next.value, ttftMs }));
         return next.value;
       } catch (error) {
         // Text already shown cannot be taken back, so a broken stream is final.
@@ -212,7 +221,8 @@ export class QuotaGuard implements LlmProvider {
     this.totalRequests += 1;
     const { ledger } = this.options;
     const id = randomUUID();
-    ledger?.start({ id, caseId: this.caseId, purpose });
+    ledger?.start({ id, run: this.runId, caseId: this.caseId, purpose });
+    this.onRequest?.();
     const elapsed = () => Math.round(this.clock.now() - startedAt);
     return {
       elapsed,
@@ -234,13 +244,18 @@ export class QuotaGuard implements LlmProvider {
           rawUsage: usage?.raw ?? null,
         };
         this.requests.push(request);
-        ledger?.finish({ id, caseId: this.caseId, ...request });
-        if (outcome !== 'ok') return;
-        this.setupVerified = true;
-        const problem = this.options.strictBilling ? this.billingProblem(request) : null;
-        if (problem) throw this.stop('unexpected_billing', problem);
+        ledger?.finish(id, request);
+        // An empty reply is a paid answer of a working setup, and a failure of its case.
+        if (outcome === 'ok' || outcome === 'empty_reply') this.setupVerified = true;
+        return request;
       },
     };
+  }
+
+  /** Every reply is charged, also an empty one, so every reply must be what was agreed. */
+  private checkBilling(request: ApiRequest): void {
+    const problem = this.options.strictBilling ? this.billingProblem(request) : null;
+    if (problem) throw this.stop('unexpected_billing', problem);
   }
 
   /** Signs that a request was not billed as agreed: another model, no count, or no limit. */
@@ -249,8 +264,8 @@ export class QuotaGuard implements LlmProvider {
     // A dated snapshot such as "model-2026-02-16" is the requested model.
     if (model !== null && model !== this.model && !model.startsWith(`${this.model}-20`))
       return `requested ${this.model}, but the reply came from ${model}`;
-    if (request.inputTokens === null || outputTokens === null)
-      return 'the reply has no token counts';
+    // A prompt is never empty, so zero input tokens are a missing count too.
+    if (!request.inputTokens || outputTokens === null) return 'the reply has no token counts';
     const limit = this.options.maxOutputTokens;
     if (limit !== undefined && outputTokens > limit)
       return `the reply has ${outputTokens} output tokens, the limit was ${limit}`;
@@ -265,20 +280,19 @@ export class QuotaGuard implements LlmProvider {
   /** Return after waiting if the request should be repeated; otherwise throw. */
   private async recover(
     error: unknown,
-    request: { finish: (outcome: ApiRequest['outcome'], details?: Outcome) => void },
+    request: { finish: (outcome: ApiRequest['outcome'], details?: Outcome) => ApiRequest },
     attempt: number,
     timeout: AbortSignal,
   ): Promise<void> {
-    // Raised by `finish` after a successful request, which is already recorded.
+    // Raised by `checkBilling` after a successful request, which is already recorded.
     if (error instanceof RunStoppedError) throw error;
     const failure: ProviderFailure = timeout.aborted
       ? { kind: 'timeout', status: null, dailyQuota: false, retryAfterMs: null }
       : classifyProviderError(error);
-    request.finish(failure.kind, {
+    const record = request.finish(failure.kind, {
       usage: error instanceof EmptyReplyError ? error.usage : undefined,
     });
-    // An empty reply is a paid answer of a working setup, and a failure of its case.
-    if (failure.kind === 'empty_reply') this.setupVerified = true;
+    if (failure.kind === 'empty_reply') this.checkBilling(record);
     const detail = describe(error, failure.status, this.options.secrets ?? []);
     if (failure.dailyQuota) throw this.stop('daily_quota', detail);
     // A wrong key, or a first request that is rejected, would fail every case alike: a
@@ -288,6 +302,9 @@ export class QuotaGuard implements LlmProvider {
       throw this.stop(failure.kind, detail);
     if (failure.kind === 'invalid_request' && (strictBilling || !this.setupVerified))
       throw this.stop('invalid_request', detail);
+    // Part of a reply arrived, or something that is not a reply, and nothing says what it costs.
+    if (strictBilling && (attempt === Infinity || (failure.kind === 'other' && !failure.status)))
+      throw this.stop('unexpected_billing', `a reply broke off without token counts, ${detail}`);
     if (strictBilling && !this.setupVerified && failure.kind !== 'rate_limit')
       throw this.stop('provider_unavailable', `${failure.kind}, ${detail}`);
 

@@ -528,6 +528,10 @@ export function measureAgent(results: AgentCaseResult[], cases: AgentCase[]) {
     latencyP95Ms: percentile(latencies, 95),
     ttftP50Ms: percentile(ttft, 50),
     ttftP95Ms: percentile(ttft, 95),
+    // Failed requests may report no tokens: then the two sums below are minimums.
+    unmeteredRequests: live
+      ? requests.filter((q) => q.inputTokens === null || q.outputTokens === null).length
+      : null,
     inputTokens: tokens('inputTokens'),
     outputTokens: tokens('outputTokens'),
   };

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  EmptyReplyError,
   ProviderUnavailableError,
   ScriptedProvider,
   type ScriptedPlan,
@@ -10,7 +11,6 @@ import {
 } from '@careguide/ai';
 import { RequestLedger } from './ledger.js';
 import { QuotaGuard, RunStoppedError, installNetworkGuard, type QuotaOptions } from './quota.js';
-import { summarizeUsage } from './usage-report.js';
 
 /** Time passes only while the guard sleeps, so tests are instant and exact. */
 function fakeClock() {
@@ -208,8 +208,9 @@ describe('QuotaGuard for a provider that charges', () => {
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   let ledger: RequestLedger;
   beforeEach(() => {
-    ledger = new RequestLedger(join(dir, `${Math.random()}.jsonl`));
+    ledger = RequestLedger.open(join(dir, `${Math.random()}.jsonl`));
   });
+  afterEach(() => ledger.close());
   const SECRET = 'short-key';
   const paid = (plans: ScriptedPlan[], options: Partial<QuotaOptions> = {}) =>
     setup(plans, {
@@ -267,7 +268,9 @@ describe('QuotaGuard for a provider that charges', () => {
     await expect(guard.plan(PLAN)).rejects.toThrow('unexpected_billing');
     expect(guard.stopDetail).toContain(detail);
     // The request was paid, so it is recorded once and as answered.
-    expect(ledger.entries).toMatchObject([{ outcome: 'ok' }]);
+    expect(ledger.requests.map((r) => ({ caseId: r.caseId, ...r.result }))).toMatchObject([
+      { outcome: 'ok' },
+    ]);
     expect(ledger.sent).toBe(1);
   });
 
@@ -286,7 +289,7 @@ describe('QuotaGuard for a provider that charges', () => {
     guard.caseId = 'a-kb-en-01';
     await guard.plan(PLAN);
     await expect(readAll(guard.stream(ANSWER))).resolves.toBeTruthy();
-    expect(ledger.entries).toMatchObject([
+    expect(ledger.requests.map((r) => ({ caseId: r.caseId, ...r.result }))).toMatchObject([
       {
         caseId: 'a-kb-en-01',
         purpose: 'plan',
@@ -303,19 +306,55 @@ describe('QuotaGuard for a provider that charges', () => {
     ]);
   });
 
-  it('keeps counting after a restart of the process', async () => {
-    const file = join(dir, 'restart.jsonl');
-    const { guard } = paid([{ text: 'hi' }], { ledger: new RequestLedger(file) });
-    await guard.plan(PLAN);
-    // A crash after sending leaves a request without a result. It still counts.
-    new RequestLedger(file).start({ id: 'x', caseId: null, purpose: 'plan' });
-    const reopened = new RequestLedger(file);
-    expect(reopened.sent).toBe(2);
-    expect(summarizeUsage(reopened.entries).total).toMatchObject({
-      requests: 1,
+  /** What the adapter does with a reply that has neither text nor a tool call. */
+  const emptyReply = (usage: Partial<Usage>) =>
+    new EmptyReplyError('gateway', {
       inputTokens: 100,
-      reportedCost: null,
+      outputTokens: 10,
+      model: 'scripted-test-double',
+      finishReason: 'max_output_tokens',
+      ...usage,
     });
+
+  it.each([
+    [{ model: 'another-model', outputTokens: 600 }, 'came from another-model'],
+    [{ outputTokens: 600 }, 'limit was 512'],
+    [{ inputTokens: null, outputTokens: null }, 'no token counts'],
+    [{ inputTokens: 0, outputTokens: 0 }, 'no token counts'],
+  ])('stops when an empty reply is not what was agreed: %o', async (usage, detail) => {
+    const { guard, inner } = paid([emptyReply(usage), { text: 'never asked' }]);
+    await expect(guard.plan(PLAN)).rejects.toThrow('unexpected_billing');
+    await expect(guard.plan(PLAN)).rejects.toThrow(RunStoppedError);
+    expect(guard.stopDetail).toContain(detail);
+    expect(inner.planRequests).toHaveLength(1);
+    expect(ledger.requests).toMatchObject([{ result: { outcome: 'empty_reply' } }]);
+  });
+
+  it('checks an empty answer like an empty plan', async () => {
+    const { guard, inner } = paid([{ text: 'hi' }]);
+    // eslint-disable-next-line require-yield
+    vi.spyOn(inner, 'stream').mockImplementation(async function* () {
+      throw emptyReply({ outputTokens: 600 });
+    });
+    await expect(readAll(guard.stream(ANSWER))).rejects.toThrow('unexpected_billing');
+  });
+
+  it('leaves an empty reply within the limits to its case', async () => {
+    const { guard } = paid([emptyReply({ outputTokens: 512 }), { text: 'hi' }]);
+    await expect(guard.plan(PLAN)).rejects.toThrow(EmptyReplyError);
+    await guard.plan(PLAN);
+    expect(guard.stopped).toBeNull();
+  });
+
+  it('stops when a reply breaks off, because its token counts are lost', async () => {
+    const { guard, inner } = paid([{ text: 'hi' }]);
+    await guard.plan(PLAN);
+    vi.spyOn(inner, 'stream').mockImplementation(async function* () {
+      yield 'Part of an';
+      throw new ProviderUnavailableError('generation failed', new TypeError('terminated'));
+    });
+    await expect(readAll(guard.stream(ANSWER))).rejects.toThrow('unexpected_billing');
+    expect(ledger.sent).toBe(2);
   });
 
   it('never prints the key, however short', async () => {

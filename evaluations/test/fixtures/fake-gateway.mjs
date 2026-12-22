@@ -3,11 +3,19 @@
  * (Responses API) in place of `fetch`, so nothing leaves the machine. Every
  * attempted request is appended to FETCH_LOG.
  */
-/* global Headers, Request, Response, URL, process */
+/* global Headers, Request, Response, URL, process, setTimeout */
 import { appendFileSync } from 'node:fs';
 
 const ENDPOINT = process.env.FAKE_ENDPOINT ?? 'https://gw.example/v1/responses';
-const { FETCH_LOG, FAKE_ERROR, FAKE_ERROR_AFTER, FAKE_MODEL, FAKE_NO_TOOLS } = process.env;
+const {
+  FETCH_LOG,
+  FAKE_ERROR,
+  FAKE_ERROR_AFTER,
+  FAKE_MODEL,
+  FAKE_NO_TOOLS,
+  FAKE_DELAY_MS,
+  FAKE_EMPTY,
+} = process.env;
 let sent = 0;
 
 const response = (model, output) => ({
@@ -47,6 +55,7 @@ globalThis.fetch = async (input, init) => {
   appendFileSync(FETCH_LOG, `${url.hostname}\n`);
   if (url.href !== ENDPOINT) throw new Error(`Unexpected request to ${url.hostname}`);
   sent += 1;
+  if (FAKE_DELAY_MS) await new Promise((resolve) => setTimeout(resolve, Number(FAKE_DELAY_MS)));
   if (FAKE_ERROR && sent > Number(FAKE_ERROR_AFTER ?? 0)) {
     const [status, code] = FAKE_ERROR.split(' ');
     const authorization = new Headers(init.headers).get('authorization');
@@ -66,6 +75,10 @@ globalThis.fetch = async (input, init) => {
       events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''),
       { headers: { 'content-type': 'text/event-stream' } },
     );
+  }
+  if (FAKE_EMPTY) {
+    const empty = response(body.model, []);
+    return Response.json({ ...empty, usage: { ...empty.usage, output_tokens: 600 } });
   }
   const { content } = body.input.at(-1);
   const text = typeof content === 'string' ? content : content[0].text;

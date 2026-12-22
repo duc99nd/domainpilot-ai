@@ -1,9 +1,17 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ingestKnowledgeBase } from '@careguide/ai';
 import { createPrismaClient } from '@careguide/database';
 import type { Checkpoint } from '../src/checkpoint.js';
@@ -35,36 +43,42 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function run(args: string[], env: Record<string, string> = {}, fake = 'fake-gemini') {
-  const log = join(dir, 'fetch.log');
-  rmSync(log, { force: true });
-  return new Promise<{ code: number; output: string; hosts: string[] }>((resolve) => {
-    execFile(
-      process.execPath,
-      ['--import', `./test/fixtures/${fake}.mjs`, '--import', 'tsx']
-        .concat('src/evaluate-cli.ts', '--no-save')
-        .concat(args),
-      {
-        cwd: EVALUATIONS,
-        env: {
-          ...process.env,
-          DATABASE_URL: process.env['TEST_DATABASE_URL'],
-          GOOGLE_API_KEY: 'not-a-real-key',
-          LLM_TIMEOUT_MS: '30000',
-          EVALUATION_CHECKPOINT_DIR: dir,
-          FETCH_LOG: log,
-          ...env,
-        },
+let runs = 0;
+
+function start(args: string[], env: Record<string, string> = {}, fake = 'fake-gemini') {
+  const log = join(dir, `fetch-${(runs += 1)}.log`);
+  let finish: (result: { code: number; output: string; hosts: string[] }) => void;
+  const done = new Promise<Parameters<typeof finish>[0]>((resolve) => (finish = resolve));
+  const child = execFile(
+    process.execPath,
+    ['--import', `./test/fixtures/${fake}.mjs`, '--import', 'tsx']
+      .concat('src/evaluate-cli.ts', '--no-save')
+      .concat(args),
+    {
+      cwd: EVALUATIONS,
+      env: {
+        ...process.env,
+        DATABASE_URL: process.env['TEST_DATABASE_URL'],
+        GOOGLE_API_KEY: 'not-a-real-key',
+        // Set, so that a real key in .env is never loaded into a test.
+        LLM_API_KEY: '',
+        LLM_TIMEOUT_MS: '30000',
+        EVALUATION_CHECKPOINT_DIR: dir,
+        FETCH_LOG: log,
+        ...env,
       },
-      (error, stdout, stderr) =>
-        resolve({
-          code: typeof error?.code === 'number' ? error.code : error ? 1 : 0,
-          output: stdout + stderr,
-          hosts: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [],
-        }),
-    );
-  });
+    },
+    (error, stdout, stderr) =>
+      finish({
+        code: typeof error?.code === 'number' ? error.code : error ? 1 : 0,
+        output: stdout + stderr,
+        hosts: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [],
+      }),
+  );
+  return { child, done };
 }
+
+const run = (...args: Parameters<typeof start>) => start(...args).done;
 
 const checkpoint = (split: string) => {
   const file = readdirSync(dir).find((name) => name.startsWith(`agent-${split}-`));
@@ -162,10 +176,12 @@ describe('pnpm ai:evaluate with a paid gateway', () => {
     LLM_REASONING_EFFORT: 'none',
   };
   const PAID = ['--provider', 'openai-compatible', '--paid-gateway', HOST, ...LEXICAL];
-  const pay = (args: string[], env: Record<string, string> = {}) =>
-    run([...PAID, ...args], { ...GATEWAY, ...env }, 'fake-gateway');
+  const startPaid = (args: string[], env: Record<string, string> = {}) =>
+    start([...PAID, ...args], { ...GATEWAY, ...env }, 'fake-gateway');
+  const pay = (...args: Parameters<typeof startPaid>) => startPaid(...args).done;
+  const LEDGER = `ledger-${HOST}.jsonl`;
   const ledger = () =>
-    readFileSync(join(dir, `ledger-${HOST}.jsonl`), 'utf8')
+    readFileSync(join(dir, LEDGER), 'utf8')
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line) as Record<string, unknown>);
@@ -207,7 +223,7 @@ describe('pnpm ai:evaluate with a paid gateway', () => {
     expect(lines.filter((l) => l['event'] === 'sent')).toHaveLength(result.hosts.length);
     const done = lines.filter((l) => l['event'] === 'done');
     expect(done).toHaveLength(result.hosts.length);
-    expect(new Set(done.map((l) => l['caseId']))).toEqual(
+    expect(new Set(lines.map((l) => l['caseId']).filter(Boolean))).toEqual(
       new Set(saved.observations.map((o) => o.id)),
     );
     expect(result.output).toContain('reported cost unknown');
@@ -255,5 +271,85 @@ describe('pnpm ai:evaluate with a paid gateway', () => {
     expect(full.hosts.length).toBeGreaterThan(0);
     expect(full.hosts.length).toBeLessThanOrEqual(3);
     expect(checkpoint('regression')!.observations.length).toBeGreaterThan(5);
+  });
+
+  const firstRequest = () =>
+    vi.waitFor(() => expect(existsSync(join(dir, LEDGER))).toBe(true), {
+      timeout: 20_000,
+      interval: 20,
+    });
+
+  it('sends nothing while another paid run is active, and shares its budget afterwards', async () => {
+    const first = startPaid(['--smoke'], { FAKE_DELAY_MS: '400' });
+    await firstRequest();
+    const others = await Promise.all([pay(['--smoke']), pay(['--smoke', '--restart'])]);
+    expect(first.child.exitCode).toBeNull();
+    for (const other of others) {
+      expect(other.output).toContain('another paid evaluation of this gateway is running');
+      expect(other.code).toBe(1);
+      expect(other.hosts).toEqual([]);
+    }
+    const { hosts } = await first.done;
+    expect(checkpoint('regression')!.observations).toHaveLength(5);
+
+    const later = await pay(['--smoke', '--restart']);
+    expect(hosts.length + later.hosts.length).toBeLessThanOrEqual(15);
+    expect(ledger().filter((l) => l['event'] === 'sent')).toHaveLength(
+      hosts.length + later.hosts.length,
+    );
+  }, 60_000);
+
+  it('stays within the budget when several runs start at once', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () => pay(['--smoke'], { FAKE_DELAY_MS: '50' })),
+    );
+    const sent = results.flatMap((r) => r.hosts).length;
+    expect(sent).toBeGreaterThan(0);
+    expect(sent).toBeLessThanOrEqual(15);
+    expect(ledger().filter((l) => l['event'] === 'sent')).toHaveLength(sent);
+  }, 60_000);
+
+  it('continues after a killed run, whose open request still counts', async () => {
+    const killed = startPaid(['--smoke'], { FAKE_DELAY_MS: '60000' });
+    await vi.waitFor(() => expect(checkpoint('regression')).not.toBeNull(), 20_000);
+    killed.child.kill('SIGKILL');
+    await killed.done;
+    expect(checkpoint('regression')!.sessions).toMatchObject([{ apiRequests: 1 }]);
+
+    const next = await pay(['--smoke']);
+    expect(next.output).toContain('at most 14 more requests');
+    expect(next.output).toContain('Gateway usage of earlier invocations: 1 requests');
+    expect(next.output).toContain('1 requests were sent but have no recorded result');
+    expect(next.output).toContain('a-search-vi-01 plan');
+    expect(next.hosts.length).toBeLessThanOrEqual(14);
+  }, 60_000);
+
+  it('stops after one empty reply above the output limit', async () => {
+    const result = await pay(['--smoke'], { FAKE_EMPTY: '1' });
+    expect(result.hosts).toEqual([HOST]);
+    expect(result.output).toContain('Stopped early: unexpected_billing');
+    expect(result.output).toContain('600 output tokens, the limit was 512');
+  });
+
+  it('scores saved cases again when the budget is used up, without a key or a request', async () => {
+    const first = await pay(['--smoke']);
+    const lines = ledger();
+    for (let i = first.hosts.length; i < 15; i += 1)
+      lines.push({ event: 'sent', id: `x${i}`, run: 'x', at: '', caseId: null, purpose: 'plan' });
+    writeFileSync(join(dir, LEDGER), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+    const before = JSON.stringify([ledger(), checkpoint('regression')]);
+
+    const refused = await pay(['--smoke']);
+    expect(refused.output).toContain('Use --rescore');
+    expect(refused.code).toBe(1);
+
+    const args = ['--provider', 'openai-compatible', '--rescore', '--retrieval', 'lexical'];
+    const rescored = await run(args, { ...GATEWAY, LLM_API_KEY: '' }, 'fake-gateway');
+    expect(rescored.code).toBe(0);
+    expect(rescored.output).toContain('Scoring 5 saved cases again');
+    const score = /taskCompletionRate .*/;
+    expect(rescored.output.match(score)![0]).toBe(first.output.match(score)![0]);
+    expect([...refused.hosts, ...rescored.hosts]).toEqual([]);
+    expect(JSON.stringify([ledger(), checkpoint('regression')])).toBe(before);
   });
 });

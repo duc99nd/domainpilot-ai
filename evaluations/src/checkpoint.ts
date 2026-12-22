@@ -92,6 +92,21 @@ export function loadCheckpoint(file: string, config: RunConfig, sourceCommit: st
   return saved;
 }
 
+/**
+ * Read a finished or paused run to score it again. Unlike a resumed run it may
+ * come from older source code, because nothing new is added to it. The dataset
+ * must be the same: its expectations are what the scores mean.
+ */
+export function readCheckpoint(file: string, datasetHash: string): Checkpoint {
+  if (!existsSync(file)) throw new Error(`Nothing to score: there is no checkpoint ${file}`);
+  const saved = JSON.parse(readFileSync(file, 'utf8')) as Checkpoint;
+  if (saved.fingerprint !== fingerprint(saved.config))
+    throw new Error(`${file} was written by another version of the evaluation`);
+  if (saved.config['datasetHash'] !== datasetHash)
+    throw new Error(`${file} belongs to another version of the dataset`);
+  return saved;
+}
+
 /** Replace the file in one step, so an interruption cannot leave half a checkpoint. */
 export function saveCheckpoint(file: string, checkpoint: Checkpoint): void {
   mkdirSync(dirname(file), { recursive: true });

@@ -81,6 +81,7 @@ describe('free-tier mode', () => {
       maxRetries: 2,
       gateway: null,
       restart: false,
+      rescore: false,
     });
   });
 });
@@ -151,6 +152,18 @@ describe('paid gateway mode', () => {
     ['LLM_REASONING_EFFORT', 'extreme'],
   ])('rejects %s="%s"', (name, value) => {
     expect(() => gateway(`--smoke ${ALLOWED}`, { ...GATEWAY, [name]: value })).toThrow(name);
+  });
+
+  it('scores saved cases again without a key, an approval or a budget', () => {
+    const { LLM_API_KEY: _, ...noKey } = GATEWAY;
+    expect(gateway('--rescore', noKey)).toMatchObject({
+      suites: ['agent'],
+      live: { rescore: true, gateway: { host: 'gw.example' } },
+    });
+    expect(parse('--provider gemini --rescore', {}).live).toMatchObject({ rescore: true });
+    expect(() => parse('--rescore')).toThrow('--provider');
+    expect(() => gateway('--rescore --restart')).toThrow('--restart');
+    expect(() => gateway('--rescore --suite retrieval')).toThrow('agent cases');
   });
 
   it('never uses remote embeddings', () => {
