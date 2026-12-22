@@ -58,6 +58,8 @@ const systemClock: Clock = { now: () => new Date() };
  *    token is returned once and only its SHA-256 hash is persisted;
  *  - confirm executes the action in one transaction using conditional updates,
  *    so concurrent requests for the same slot cannot both succeed;
+ *  - confirmations of one user run one after another (row lock on the user), so
+ *    the upcoming-appointment limit also holds under concurrency;
  *  - a partial unique index and an exclusion constraint back this up in SQL.
  * No method trusts identifiers without re-reading the rows they point to, and
  * every query is scoped to the caller's user id.
@@ -202,6 +204,7 @@ export class BookingService {
 
     try {
       const appointmentId = await this.db.$transaction(async (tx) => {
+        await this.lockUser(tx, userId);
         // Claim the confirmation. Only one concurrent request can win this update.
         const claimed = await tx.pendingAction.updateMany({
           where: { id: action.id, consumedAt: null },
@@ -449,6 +452,18 @@ export class BookingService {
     if (!row) throw new DomainError('NOT_FOUND', 'Appointment not found');
     this.assertChangeable(row, now);
     throw new DomainError('APPOINTMENT_NOT_ACTIVE', 'This appointment can no longer be changed');
+  }
+
+  /**
+   * Serialize all confirmations of one user. The per-user limit is a count over
+   * several rows, so no unique or exclusion constraint can express it: without
+   * this lock two transactions could both count two appointments and both add a
+   * third. Under READ COMMITTED every statement after the lock sees what the
+   * previous holder committed. NO KEY UPDATE does not block foreign-key checks,
+   * so chat messages of the same user are unaffected; other users never wait.
+   */
+  private async lockUser(tx: Tx, userId: string): Promise<void> {
+    await tx.$queryRaw`SELECT 1 FROM "demo_users" WHERE "id" = ${userId}::uuid FOR NO KEY UPDATE`;
   }
 
   private async assertUserCanHold(

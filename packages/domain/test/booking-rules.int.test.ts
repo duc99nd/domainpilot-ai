@@ -28,6 +28,68 @@ async function book(user: string, slotId: string) {
   return (await booking.confirm(user, token, 'Demo User')).appointment;
 }
 
+/** Slots with pairwise different start times, far from the slots other tests use. */
+async function distinctSlots(count: number) {
+  return db.appointmentSlot.findMany({
+    where: { status: 'AVAILABLE', startsAt: { gt: new Date(Date.now() + 72 * 60 * MINUTE) } },
+    orderBy: [{ startsAt: 'desc' }, { id: 'asc' }],
+    distinct: ['startsAt'],
+    take: count,
+  });
+}
+
+describe('upcoming appointment limit under concurrency', () => {
+  // The race is timing dependent, so repeat it with a fresh user each time.
+  it.each([1, 2, 3, 4, 5])(
+    'a user with two appointments confirming two different slots gets exactly one more (round %i)',
+    async () => {
+      const user = await newUser(db);
+      const [a, b, c, d] = await distinctSlots(4);
+      await book(user, a!.id);
+      await book(user, b!.id);
+      // Both confirmations are valid when prepared: the user holds two of three.
+      const third = await booking.prepareBooking(user, c!.id);
+      const fourth = await booking.prepareBooking(user, d!.id);
+
+      const results = await Promise.allSettled([
+        booking.confirm(user, third.token, 'Demo User'),
+        booking.confirm(user, fourth.token, 'Demo User'),
+      ]);
+
+      const held = await db.appointment.count({ where: { userId: user, status: 'CONFIRMED' } });
+      const codes = results.map((r) =>
+        r.status === 'fulfilled' ? 'ok' : (r.reason as DomainError).code,
+      );
+      const slots = await db.appointmentSlot.findMany({ where: { id: { in: [c!.id, d!.id] } } });
+
+      // Release the slots before asserting, so a failure does not starve later rounds.
+      for (const x of await booking.listAppointments(user, 'upcoming')) {
+        const cancel = await booking.prepareCancellation(user, x.id);
+        await booking.confirm(user, cancel.token);
+      }
+
+      expect(held).toBe(3);
+      expect(codes.sort()).toEqual(['APPOINTMENT_LIMIT', 'ok']);
+      // The losing transaction rolled back completely: its slot is free again.
+      expect(slots.filter((s) => s.status === 'BOOKED')).toHaveLength(1);
+    },
+  );
+
+  it('lets the losing confirmation succeed later, once the user has room', async () => {
+    const user = await newUser(db);
+    const [a, b, c, d] = await distinctSlots(4);
+    const first = await book(user, a!.id);
+    await book(user, b!.id);
+    const pending = await booking.prepareBooking(user, d!.id);
+    await book(user, c!.id);
+    await expectCode(booking.confirm(user, pending.token, 'Demo User'), 'APPOINTMENT_LIMIT');
+    await booking.confirm(user, (await booking.prepareCancellation(user, first.id)).token);
+    // The rejected attempt did not consume the confirmation.
+    const result = await booking.confirm(user, pending.token, 'Demo User');
+    expect(result.appointment.status).toBe('CONFIRMED');
+  });
+});
+
 describe('cancel and reschedule cutoff', () => {
   async function appointment() {
     const user = await newUser(db);
