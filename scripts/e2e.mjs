@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 const API_PORT = process.env.E2E_API_PORT ?? '4100';
 const WEB_PORT = process.env.E2E_WEB_PORT ?? '3100';
 
-function fromDotEnv(name) {
+export function fromDotEnv(name) {
   if (process.env[name] || !existsSync('.env')) return process.env[name];
   const line = readFileSync('.env', 'utf8')
     .split('\n')

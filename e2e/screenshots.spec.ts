@@ -10,7 +10,7 @@ test.describe('@screenshots', () => {
     await page.screenshot({ path: 'docs/screenshots/landing.png' });
 
     await openAssistant(page);
-    await ask(page, 'Tìm bác sĩ da liễu ở Cầu Giấy');
+    await ask(page, 'Find a dermatologist in Cau Giay');
     await page.getByTestId('provider-card').first().getByTestId('slot-chip').first().click();
     const card = page.getByTestId('confirmation-card');
     await card.waitFor();
@@ -21,6 +21,11 @@ test.describe('@screenshots', () => {
     await openAssistant(page);
     await ask(page, 'Is there parking at Moc Lan clinic?');
     await page.screenshot({ path: 'docs/screenshots/assistant-citations.png' });
+
+    await openAssistant(page, { domain: 'store' });
+    await ask(page, 'Show me wireless headphones under 2,000,000 VND');
+    await ask(page, 'Compare the first two');
+    await page.screenshot({ path: 'docs/screenshots/assistant-store.png' });
 
     await page.goto('/providers?specialty=pediatrics');
     await page.screenshot({ path: 'docs/screenshots/directory.png' });
