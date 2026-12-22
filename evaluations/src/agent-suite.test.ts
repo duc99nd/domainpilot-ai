@@ -183,6 +183,7 @@ describe('requests and sample sizes', () => {
     cachedInputTokens: null,
     reasoningTokens: null,
     reportedCost: null,
+    rawUsage: null,
   });
 
   it('separates provider failures, rate limits and replies without tools', () => {

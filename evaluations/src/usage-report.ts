@@ -13,7 +13,7 @@ export interface UsageTotals {
   cachedInputTokens: number | null;
   outputTokens: number | null;
   reasoningTokens: number | null;
-  /** Null when the provider reports no cost, which is not the same as zero. */
+  /** Null unless every reply reports a cost: a partial sum would look like the total. */
   reportedCost: number | null;
 }
 
@@ -25,7 +25,9 @@ function totals(entries: LedgerEntry[]): UsageTotals {
     cachedInputTokens: sum(entries.map((e) => e.cachedInputTokens)),
     outputTokens: sum(entries.map((e) => e.outputTokens)),
     reasoningTokens: sum(entries.map((e) => e.reasoningTokens)),
-    reportedCost: sum(entries.map((e) => e.reportedCost)),
+    reportedCost: entries.some((e) => e.reportedCost === null)
+      ? null
+      : sum(entries.map((e) => e.reportedCost)),
   };
 }
 

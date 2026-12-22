@@ -51,6 +51,8 @@ export interface ApiRequest {
   cachedInputTokens: number | null;
   reasoningTokens: number | null;
   reportedCost: number | null;
+  /** All numbers of the provider's own usage report, to compare with its bill. */
+  rawUsage: Record<string, number> | null;
 }
 
 /** What is known about a request when it ends. */
@@ -229,6 +231,7 @@ export class QuotaGuard implements LlmProvider {
           requestedModel: this.model,
           returnedModel: usage?.model ?? null,
           reportedCost: usage?.reportedCost ?? null,
+          rawUsage: usage?.raw ?? null,
         };
         this.requests.push(request);
         ledger?.finish({ id, caseId: this.caseId, ...request });

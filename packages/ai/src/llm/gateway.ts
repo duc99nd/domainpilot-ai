@@ -7,7 +7,15 @@
 export const GATEWAY_PROTOCOLS = ['chat-completions', 'responses'] as const;
 export type GatewayProtocol = (typeof GATEWAY_PROTOCOLS)[number];
 
-export const REASONING_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high'] as const;
+export const REASONING_EFFORTS = [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+] as const;
 export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);

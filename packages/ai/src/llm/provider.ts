@@ -41,6 +41,8 @@ export interface Usage {
   model?: string | null;
   /** Cost as reported by the provider, in its own unit. Most providers report none. */
   reportedCost?: number | null;
+  /** Every number in the provider's own usage report, such as cache writes, by path. */
+  raw?: Record<string, number>;
 }
 
 export interface PlannedCall {
@@ -144,6 +146,8 @@ function usageOf(message: {
     outputTokens: Math.max(usage.output_tokens ?? 0, (usage.total_tokens ?? 0) - input),
     cachedInputTokens: usage.input_token_details?.cache_read ?? null,
     reasoningTokens: usage.output_token_details?.reasoning ?? null,
+    // The library drops the original report of some replies; `detailsOf` replaces this if it is there.
+    raw: numbersIn(usage),
   };
 }
 
@@ -157,9 +161,19 @@ function detailsOf(message: { response_metadata?: Record<string, unknown> }): Pa
   if (typeof reason === 'string') details.finishReason = reason;
   const model = data['model_name'] ?? data['model'];
   if (typeof model === 'string') details.model = model;
-  const cost = (data['usage'] as { cost?: unknown } | undefined)?.cost;
-  if (typeof cost === 'number') details.reportedCost = cost;
+  const raw = numbersIn(data['usage']);
+  if (Object.keys(raw).length > 0) details.raw = raw;
+  if (raw['cost'] !== undefined) details.reportedCost = raw['cost'];
   return details;
+}
+
+function numbersIn(value: unknown, path = ''): Record<string, number> {
+  if (typeof value === 'number') return { [path]: value };
+  if (typeof value !== 'object' || value === null) return {};
+  return Object.assign(
+    {},
+    ...Object.entries(value).map(([key, v]) => numbersIn(v, path ? `${path}.${key}` : key)),
+  ) as Record<string, number>;
 }
 
 const add = (a: number | null | undefined, b: number | null | undefined) =>

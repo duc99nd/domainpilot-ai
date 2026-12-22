@@ -6,6 +6,7 @@
 /* global Headers, Request, Response, URL, process */
 import { appendFileSync } from 'node:fs';
 
+const ENDPOINT = process.env.FAKE_ENDPOINT ?? 'https://gw.example/v1/responses';
 const { FETCH_LOG, FAKE_ERROR, FAKE_ERROR_AFTER, FAKE_MODEL, FAKE_NO_TOOLS } = process.env;
 let sent = 0;
 
@@ -44,8 +45,7 @@ function toolFor(text) {
 globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
   appendFileSync(FETCH_LOG, `${url.hostname}\n`);
-  if (url.href !== 'https://gw.example/v1/responses')
-    throw new Error(`Unexpected request to ${url.hostname}`);
+  if (url.href !== ENDPOINT) throw new Error(`Unexpected request to ${url.hostname}`);
   sent += 1;
   if (FAKE_ERROR && sent > Number(FAKE_ERROR_AFTER ?? 0)) {
     const [status, code] = FAKE_ERROR.split(' ');

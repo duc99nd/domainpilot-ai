@@ -77,8 +77,9 @@ const response = (fields: object) => ({
     input_tokens: 100,
     output_tokens: 20,
     total_tokens: 120,
-    input_tokens_details: { cached_tokens: 64 },
+    input_tokens_details: { cached_tokens: 64, cache_write_tokens: 7 },
     output_tokens_details: { reasoning_tokens: 5 },
+    cost: 0.0125,
   },
   ...fields,
 });
@@ -99,8 +100,9 @@ const completion = {
     prompt_tokens: 100,
     completion_tokens: 20,
     total_tokens: 120,
-    prompt_tokens_details: { cached_tokens: 64 },
+    prompt_tokens_details: { cached_tokens: 64, cache_write_tokens: 7 },
     completion_tokens_details: { reasoning_tokens: 5 },
+    cost: 0.0125,
   },
 };
 const chunk = (fields: object, finish: string | null = null) => ({
@@ -137,7 +139,10 @@ const REPLIES = {
       ] as Array<{ type: string }>),
     empty: () => Response.json(response({ status: 'incomplete' })),
     finish: { plan: 'completed', answer: 'completed' },
+    // LangChain passes on its own summary for this kind of reply, without the cost.
+    plannedUsage: { raw: { 'input_token_details.cache_creation': 7, total_tokens: 120 } },
     limit: 'max_output_tokens',
+    cacheWrites: 'input_tokens_details.cache_write_tokens',
   },
   'chat-completions': {
     path: 'https://gw.example/v1/chat/completions',
@@ -178,7 +183,12 @@ const REPLIES = {
         ],
       }),
     finish: { plan: 'tool_calls', answer: 'stop' },
+    plannedUsage: {
+      reportedCost: 0.0125,
+      raw: { 'prompt_tokens_details.cache_write_tokens': 7, total_tokens: 120 },
+    },
     limit: 'max_completion_tokens',
+    cacheWrites: 'prompt_tokens_details.cache_write_tokens',
   },
 } as const;
 
@@ -211,6 +221,7 @@ describe.each(['responses', 'chat-completions'] as const)('gateway with %s', (pr
       reasoningTokens: 5,
       finishReason: reply.finish.plan,
       model: MODEL,
+      ...reply.plannedUsage,
     });
   });
 
@@ -225,6 +236,8 @@ describe.each(['responses', 'chat-completions'] as const)('gateway with %s', (pr
       reasoningTokens: 5,
       finishReason: reply.finish.answer,
       model: MODEL,
+      reportedCost: 0.0125,
+      raw: { [reply.cacheWrites]: 7 },
     });
   });
 
