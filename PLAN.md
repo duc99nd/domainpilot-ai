@@ -67,5 +67,6 @@ Status legend: `[x]` done and verified · `[~]` partial · `[ ]` not started
 - [x] Fresh clone from GitHub: install, `pnpm validate` and 27 integration tests pass
 - [x] GitHub Actions CI green (validate, integration, evaluation gate, Playwright E2E)
 - [x] Mermaid diagrams render (Mermaid 11)
-- [ ] Owner decision: commit author email (keep or rewrite to noreply)
+- [x] Commit author email rewritten to the GitHub noreply address (dates preserved)
+- [ ] Enable private vulnerability reporting (GitHub allows it only once the repo is public)
 - [ ] Owner confirmation, then make the repository public
