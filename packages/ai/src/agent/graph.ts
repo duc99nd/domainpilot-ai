@@ -34,6 +34,7 @@ import {
   hasGroundingForAnswer,
   introducesSpecifics,
   isSafeClarification,
+  plansLookup,
   vetClarificationCalls,
   withoutRepairedFailures,
   type ClarificationContext,
@@ -289,9 +290,11 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
         tools: modelTools(),
         signal: withTimeout(deps.llmTimeoutMs, deps.signal),
       });
+      const planned = rules();
       const context: ClarificationContext = {
         known: [text, ...input.history.map((turn) => turn.content)].join('\n'),
         vocabulary: deps.vocabulary,
+        canLookUp: plansLookup(planned.pending),
       };
       const vetted = vetClarificationCalls(result.calls, context);
       if (vetted.calls.length > 0) {
@@ -305,7 +308,6 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps) {
       }
 
       // No tool will run, so nothing the model wrote is backed by data.
-      const planned = rules();
       const isGreeting = planned.understanding.intent === 'greeting';
       if (!isGreeting && vetted.dropped === 0 && isSafeClarification(result.text, context)) {
         return {

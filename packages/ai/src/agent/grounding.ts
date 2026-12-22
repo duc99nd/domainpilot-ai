@@ -12,7 +12,11 @@ import type { ToolCall, ToolResult } from './tools.js';
 
 const MAX_CLARIFICATION_CHARS = 240;
 
-/** Words that state something about a clinic, provider or appointment (accent-folded). */
+/**
+ * Words that state something about a clinic, provider or appointment (accent-folded).
+ * They are rejected even if the user used them first: repeating "open on Sunday"
+ * back turns the user's question into an answer.
+ */
 const CLAIM_TERMS = [
   'free',
   'open',
@@ -44,6 +48,7 @@ const CLAIM_TERMS = [
   'canceled',
   'rescheduled',
   'did you know',
+  'you can',
   'mien phi',
   'mo cua',
   'dong cua',
@@ -71,6 +76,39 @@ export interface ClarificationContext {
   /** Text the user has already seen or written: their message and the recent history. */
   known: string;
   vocabulary: NluVocabulary;
+  /** The rules know a tool that looks up what the user asked for. */
+  canLookUp: boolean;
+}
+
+/** Tools that return the facts a user asks about. A provider search only lists options. */
+const LOOKUP_TOOLS: ReadonlySet<string> = new Set([
+  'searchKnowledgeBase',
+  'searchClinics',
+  'getProviderDetails',
+  'getAvailableSlots',
+  'getAppointments',
+]);
+
+export const plansLookup = (calls: ToolCall[]) => calls.some((c) => LOOKUP_TOOLS.has(c.name));
+
+/** Openings of a question addressed to the user (accent-folded, courtesy removed). */
+const QUESTION_OPENING =
+  /^(and |or |so )?((for |in |on |at )?(which|what|when|where|who|how)|do you|would you|could you|can you|are you|is there (a|any) (particular|specific|preferred)|should i|shall i|(vay )?(ban|anh|chi|quy khach|minh)|cho (minh|toi) (hoi|biet)|khi nao|ngay nao|o dau|khu vuc nao|chuyen khoa nao|phong kham nao)\b/;
+
+/** Asks for a missing detail rather than offering something. */
+const ASKS_FOR_DETAIL = /\b(which|what|when|where|who|do you mean|nao|gi|dau|khi nao)\b/;
+
+const plain = (text: string) =>
+  normalizeText(text)
+    .replace(/[^a-z0-9, ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+function isQuestionToUser(sentence: string, canLookUp: boolean): boolean {
+  let text = plain(sentence);
+  const comma = text.indexOf(',');
+  if (comma > 0 && COURTESY.test(text.slice(0, comma).trim())) text = text.slice(comma + 1).trim();
+  return QUESTION_OPENING.test(text) && (!canLookUp || ASKS_FOR_DETAIL.test(text));
 }
 
 /** True when `text` contains a number or a clinic/provider name the user has not seen. */
@@ -98,27 +136,25 @@ export function introducesSpecifics(
 function introducesFacts(text: string, context: ClarificationContext): boolean {
   if (introducesSpecifics(text, context)) return true;
   const folded = normalizeText(text);
-  const knownFolded = normalizeText(context.known);
   // "When are you available?" asks about the user, not the clinic.
   const aboutClinic = folded.replace(/\bare you (usually |generally )?(available|free)\b/g, ' ');
-  return CLAIM_TERMS.some(
-    (term) => containsPhrase(aboutClinic, term) && !containsPhrase(knownFolded, term),
-  );
+  return CLAIM_TERMS.some((term) => containsPhrase(aboutClinic, term));
 }
 
-/** A short question back to the user that states no facts. */
+/**
+ * A short question back to the user that states no facts.
+ *
+ * This is a conservative heuristic on wording, not a proof: it cannot recognize
+ * every way to hide a claim inside a question.
+ */
 export function isSafeClarification(text: string, context: ClarificationContext): boolean {
   const trimmed = text.trim();
   if (!trimmed.endsWith('?') || trimmed.length > MAX_CLARIFICATION_CHARS) return false;
-  const sentences = trimmed.match(/[^.!?\n]+[.!?]*/g)?.map((s) => s.trim()) ?? [];
-  const onlyQuestions = sentences.filter(Boolean).every(
-    (s) =>
-      s.endsWith('?') ||
-      COURTESY.test(
-        normalizeText(s)
-          .replace(/[^a-z ]+/g, ' ')
-          .trim(),
-      ),
+  const sentences = (trimmed.match(/[^.!?\n]+[.!?]*/g) ?? []).map((s) => s.trim()).filter(Boolean);
+  const onlyQuestions = sentences.every((s) =>
+    s.endsWith('?')
+      ? isQuestionToUser(s, context.canLookUp)
+      : COURTESY.test(plain(s).replace(/,/g, '').trim()),
   );
   return onlyQuestions && !introducesFacts(trimmed, context);
 }

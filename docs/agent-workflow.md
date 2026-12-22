@@ -63,11 +63,13 @@ For a real provider, `plan` calls `provider.plan` with the planner system prompt
 **Text without a tool call has no evidence behind it**, so it is never shown as an answer (`grounding.ts`). In order:
 
 1. A greeting gets the fixed greeting message.
-2. A clarification is shown if it is safe: short, only questions, and without numbers, clinic or provider names, or claim words ("free", "open", "booked", …) that the user did not use first.
+2. A clarification is shown if it looks safe: short; every sentence opens as a question to the user (after an optional courtesy such as "Sure,"); no claim words ("free", "open", "booked", …), even if the user used them first; and no numbers or names the user has not seen. If the rules know a tool that looks up what the user asked, the question must also ask for a missing detail ("Which clinic do you mean?").
 3. Otherwise the rule-based planner runs. If it finds a tool to call, the answer comes from that tool's data and the turn is recorded as `ungrounded_plan`.
 4. Otherwise the fixed scope message is shown.
 
-The question of an `askClarification` call is free model text too and passes the same check. The check is fail-closed: an unusual but harmless question may be replaced by a standard one.
+The question of an `askClarification` call is free model text too and passes the same check. The check errs on the side of rejecting: an unusual but harmless question may be replaced by a standard one.
+
+**Remaining risk.** The clarification check is a heuristic on wording. A claim phrased as a question with words it does not know can still pass ("Would you prefer Moc Lan, the largest clinic?"). Answers that the model writes from accepted evidence are constrained by the prompt and the citation filter, but are not verified claim by claim.
 
 If planning throws (timeout, network, auth, unsupported tool calling) the graph emits a `degraded` notice, switches to the rule-based planner for this turn and sets `degraded = true`. A degraded turn is always answered with templates, and `ResponseMeta` reports `provider` as `<name>→rules` and `mock: true`. If the abort signal fired (the user pressed Stop), the error is re-thrown instead of falling back. A failure while streaming the answer also falls back: already-streamed text is kept and the template is appended.
 

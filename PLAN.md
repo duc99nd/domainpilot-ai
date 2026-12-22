@@ -75,7 +75,8 @@ Status legend: `[x]` done and verified · `[~]` partial · `[ ]` not started
 
 - [x] Appointment limit holds under concurrent confirmations of one user
 - [x] One cutoff calculation, matching the Vietnamese and English documents, with boundary tests
-- [x] Planner text without a tool call is never shown as a fact; scripted non-mock provider tests
+- [x] Planner text without a tool call is replaced unless it passes a conservative clarification check; scripted non-mock provider tests
+- [ ] Claim-by-claim verification of model-written answers
 - [x] Fallback and crashed cases count as failures in provider metrics
 - [x] Held-out bilingual datasets and documented limitations
 - [ ] Guard misses found by the held-out set (emergency, medical and false-refusal phrasings)

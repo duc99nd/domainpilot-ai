@@ -201,6 +201,37 @@ describe('facts disguised as clarification questions', () => {
   });
 });
 
+describe('claims phrased as a question to a user who asked for a fact', () => {
+  it.each([
+    ['en', 'Is Moc Lan open on Sunday?', 'Moc Lan is open on Sunday, would you like to book?'],
+    [
+      'vi',
+      'Mộc Lan có mở cửa Chủ nhật không?',
+      'Mộc Lan có mở cửa Chủ nhật, bạn muốn đặt lịch không?',
+    ],
+    ['en', 'Is there parking at Moc Lan?', 'Yes, they do, want to book?'],
+    ['en', 'Is there parking at Moc Lan?', 'Would you like to use the parking at Moc Lan?'],
+    ['vi', 'Mộc Lan có chỗ gửi xe không?', 'Dạ có, bạn muốn đặt lịch không?'],
+  ] as const)('(%s) %s → %s', async (locale, text, reply) => {
+    for (const plan of [
+      { text: reply },
+      { calls: [{ name: 'askClarification', args: { question: reply } }] },
+    ]) {
+      const { outcome } = await ask(text, plan, { locale });
+      expect(outcome.answer).not.toContain(reply);
+      expect(outcome.execution.fallback).toBe('ungrounded_plan');
+    }
+  });
+
+  it.each([
+    ['en', 'What are the opening hours?', 'Which clinic do you mean?'],
+    ['vi', 'Giờ mở cửa thế nào?', 'Dạ, bạn muốn hỏi phòng khám nào ạ?'],
+  ] as const)('still lets the model ask what is missing (%s)', async (locale, text, reply) => {
+    const { outcome } = await ask(text, { text: reply }, { locale });
+    expect(outcome.answer).toBe(reply);
+  });
+});
+
 describe('answer generation needs grounding', () => {
   it('does not call the model when the only successful tool found no evidence', async () => {
     const { outcome, provider } = await ask(

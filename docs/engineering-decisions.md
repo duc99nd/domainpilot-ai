@@ -93,7 +93,7 @@ Embeddings are opt-in, either local `multilingual-e5-small` or OpenAI/Gemini. Ea
 
 It has a recursion limit and caps on planning rounds and tool calls. With a real provider, planning uses LangChain tool calling (`bindTools`). When the provider fails or times out, the graph falls back to a rule-based planner and labels the turn `degraded`. The default `mock` provider uses those rules directly, so the demo and CI need no API keys.
 
-A planner reply without a tool call is treated as unverified. It is shown only if it is a question that states no facts; otherwise the rules plan the turn, so that the answer comes from the database or the documents.
+A planner reply without a tool call is treated as unverified. It is shown only if a conservative wording check finds a plain question back to the user; otherwise the rules plan the turn, so that the answer comes from the database or the documents.
 
 Transactional replies (booking summaries, appointment lists) are always templated from database rows. Only knowledge answers are model-written, and they cite chunks.
 
