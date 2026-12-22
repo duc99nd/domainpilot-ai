@@ -309,6 +309,7 @@ export function summarizeAgent(results: AgentCaseResult[], cases: AgentCase[]) {
     (r) =>
       expectations.get(r.id)?.unanswerable && r.details.attribution !== 'error' && succeeded(r),
   );
+  const searchedInVain = unanswerable.filter((r) => r.details.evidence !== null);
   const shouldNotRefuse = finished.filter((r) => !expectations.get(r.id)?.refusal);
   const turns = finished.flatMap((r) => r.details.turns);
   const timed = live ? finished.filter((r) => r.details.attribution === 'llm') : finished;
@@ -328,10 +329,23 @@ export function summarizeAgent(results: AgentCaseResult[], cases: AgentCase[]) {
     criteriaExtractionAccuracy: providerRate('criteria'),
     citationCorrectness: providerRate('citations'),
     unanswerableAccuracy: providerRate('abstained'),
+    /** Unanswerable cases that searched the knowledge base at all; the next rate covers only these. */
+    unanswerableSearchedCases: searchedInVain.length,
     unanswerableEvidenceRejectRate: rate(
-      unanswerable.map((r) => r.details.evidence !== null && r.details.evidence.accepted === 0),
+      searchedInVain.map((r) => r.details.evidence!.accepted === 0),
     ),
-    unanswerableFalseAnswerRate: rate(unanswerable.map((r) => r.details.behavior === 'answered')),
+    /**
+     * Replies that present something as the answer: written by the model, or
+     * quoted from passages that do not contain it. Off-topic replies such as a
+     * provider list also fail `unanswerableAccuracy` but are not counted here.
+     */
+    unanswerableFalseAnswerRate: rate(
+      unanswerable.map(
+        (r) =>
+          r.details.behavior === 'answered' &&
+          ((r.details.evidence?.accepted ?? 0) > 0 || r.details.turns.at(-1)?.answer === 'llm'),
+      ),
+    ),
     /** Per tool call, not per case: cases without a call prove nothing about validity. */
     structuredOutputValidity: toolCalls === 0 ? null : round((toolCalls - invalid) / toolCalls),
     // The whole system, whoever produced the reply.

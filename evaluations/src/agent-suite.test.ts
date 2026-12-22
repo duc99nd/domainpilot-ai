@@ -180,4 +180,25 @@ describe('unanswerable questions', () => {
     expect(metrics.unanswerableEvidenceRejectRate).toBe(0.3333);
     expect(metrics.unanswerableFalseAnswerRate).toBe(0.3333);
   });
+
+  it('separates an off-topic reply from a false answer', () => {
+    const cases = ['a', 'b'].map((id) => agentCase(id, { unanswerable: true }));
+    const metrics = summarizeAgent(
+      [
+        // "Found 4 providers": no search, so the gate has nothing to say.
+        result(cases[0]!, 'deterministic', { evidence: null, checks: { abstained: false } }),
+        result(cases[1]!, 'deterministic', {
+          evidence: { retrieved: 5, accepted: 0 },
+          behavior: 'abstained',
+        }),
+      ],
+      cases,
+    );
+    expect(metrics).toMatchObject({
+      unanswerableAccuracy: 0.5,
+      unanswerableSearchedCases: 1,
+      unanswerableEvidenceRejectRate: 1,
+      unanswerableFalseAnswerRate: 0,
+    });
+  });
 });
