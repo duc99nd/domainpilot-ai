@@ -54,6 +54,12 @@ export const aiProviders: Provider[] = [
         maxOutputTokens: config.LLM_MAX_OUTPUT_TOKENS,
         openaiApiKey: config.OPENAI_API_KEY,
         googleApiKey: config.GOOGLE_API_KEY,
+        gateway: {
+          baseUrl: config.LLM_BASE_URL,
+          apiKey: config.LLM_API_KEY,
+          protocol: config.LLM_API_PROTOCOL,
+          reasoningEffort: config.LLM_REASONING_EFFORT,
+        },
       });
       return new ChatService(db, { search, directory, booking, retriever }, provider, {
         maxToolCalls: config.AGENT_MAX_TOOL_CALLS,

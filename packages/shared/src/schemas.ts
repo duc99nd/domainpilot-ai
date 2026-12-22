@@ -370,6 +370,8 @@ export const ProviderErrorKindSchema = z.enum([
   'rate_limit',
   'timeout',
   'auth',
+  // The account has no money or credit left.
+  'insufficient_credit',
   'invalid_request',
   'server',
   'network',

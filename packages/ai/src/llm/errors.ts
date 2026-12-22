@@ -31,10 +31,12 @@ function seconds(value: unknown): number | null {
   return match ? Math.ceil(Number(match[1]) * 1000) : null;
 }
 
+const OUT_OF_CREDIT = /insufficient[_ ](\w+[_ ])?(quota|credits?|balance|funds)/i;
+
 /**
  * Classify a provider error by HTTP status and structured details. Understands
- * Google's `QuotaFailure` and `RetryInfo`; reads no message content besides the
- * "retry in 12.3s" hint.
+ * Google's `QuotaFailure` and `RetryInfo`, OpenAI error codes, and the wording that
+ * gateways use for an empty balance.
  */
 export function classifyProviderError(error: unknown): ProviderFailure {
   const errors = chain(error);
@@ -51,12 +53,16 @@ export function classifyProviderError(error: unknown): ProviderFailure {
     d.violations?.some((v) => /perday/i.test(String(v.quotaId ?? ''))),
   );
   const names = errors.map((e) => String(e['name'] ?? ''));
+  const codes = errors.map((e) => String(e['code'] ?? ''));
 
   const kind = ((): ProviderErrorKind => {
     if (names.includes('EmptyReplyError') || names.includes('EmptyContentError'))
       return 'empty_reply';
+    // OpenAI sends 429 for an empty balance, gateways also 402 or 403.
+    if (status === 402 || OUT_OF_CREDIT.test([...codes, status === 403 ? messages : ''].join('\n')))
+      return 'insufficient_credit';
     if (status === 429) return 'rate_limit';
-    if (status === 401 || status === 402 || status === 403) return 'auth';
+    if (status === 401 || status === 403) return 'auth';
     if (status === 408 || status === 504 || names.includes('TimeoutError')) return 'timeout';
     if (status !== null && status >= 500) return 'server';
     if (status !== null && status >= 400)

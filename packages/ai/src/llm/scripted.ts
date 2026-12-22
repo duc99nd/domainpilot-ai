@@ -36,7 +36,8 @@ export class ScriptedProvider implements LlmProvider {
     this.planRequests.push({ user: input.user, history: input.history });
     if (step instanceof Error) throw step;
     const calls: PlannedCall[] = (step.calls ?? []).map((c, i) => ({ id: `call_${i}`, ...c }));
-    return { calls, text: step.text ?? '', usage: { inputTokens: 100, outputTokens: 10 } };
+    const usage: Usage = { inputTokens: 100, outputTokens: 10 };
+    return { calls, text: step.text ?? '', usage };
   }
 
   async *stream(input: { prompt: string }): AsyncGenerator<string, Usage> {

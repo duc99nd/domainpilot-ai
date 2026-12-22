@@ -1,8 +1,14 @@
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, HumanMessage, SystemMessage, type BaseMessage } from '@langchain/core/messages';
 import type { StructuredToolInterface } from '@langchain/core/tools';
+import {
+  gatewayFetch,
+  parseGatewayUrl,
+  type GatewayProtocol,
+  type ReasoningEffort,
+} from './gateway.js';
 
-export type LlmProviderName = 'mock' | 'openai' | 'gemini';
+export type LlmProviderName = 'mock' | 'openai' | 'gemini' | 'openai-compatible';
 
 export interface LlmConfig {
   provider: LlmProviderName;
@@ -12,6 +18,14 @@ export interface LlmConfig {
   maxOutputTokens: number;
   openaiApiKey?: string;
   googleApiKey?: string;
+  /** Settings of `openai-compatible`; its model has no default. */
+  gateway?: {
+    baseUrl?: string;
+    apiKey?: string;
+    protocol?: GatewayProtocol;
+    /** Sent only to models that reason. Left out: the model's own default. */
+    reasoningEffort?: ReasoningEffort;
+  };
 }
 
 export interface Usage {
@@ -19,6 +33,14 @@ export interface Usage {
   outputTokens: number | null;
   /** Why the model stopped, as the provider names it (STOP, MAX_TOKENS, SAFETY, …). */
   finishReason?: string | null;
+  /** Part of the input that the provider read from its prompt cache. */
+  cachedInputTokens?: number | null;
+  /** Part of the output that the model spent on reasoning. */
+  reasoningTokens?: number | null;
+  /** Model named in the response, which a gateway may choose differently. */
+  model?: string | null;
+  /** Cost as reported by the provider, in its own unit. Most providers report none. */
+  reportedCost?: number | null;
 }
 
 export interface PlannedCall {
@@ -106,7 +128,13 @@ function toMessages(system: string, history: ChatTurn[], user: string): BaseMess
  * total, and they are billed as output, so output is at least total - input.
  */
 function usageOf(message: {
-  usage_metadata?: { input_tokens?: number; output_tokens?: number; total_tokens?: number };
+  usage_metadata?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    total_tokens?: number;
+    input_token_details?: { cache_read?: number };
+    output_token_details?: { reasoning?: number };
+  };
 }): Usage {
   const usage = message.usage_metadata;
   if (!usage) return { inputTokens: null, outputTokens: null };
@@ -114,13 +142,28 @@ function usageOf(message: {
   return {
     inputTokens: input,
     outputTokens: Math.max(usage.output_tokens ?? 0, (usage.total_tokens ?? 0) - input),
+    cachedInputTokens: usage.input_token_details?.cache_read ?? null,
+    reasoningTokens: usage.output_token_details?.reasoning ?? null,
   };
 }
 
-function finishReasonOf(message: { response_metadata?: Record<string, unknown> }): string | null {
-  const reason = message.response_metadata?.['finish_reason'];
-  return typeof reason === 'string' ? reason : null;
+/** What the response says about itself. Only the fields that are present. */
+function detailsOf(message: { response_metadata?: Record<string, unknown> }): Partial<Usage> {
+  const data = message.response_metadata ?? {};
+  const details: Partial<Usage> = {};
+  // Chat APIs send a finish reason; the Responses API sends a status and, if cut off, why.
+  const incomplete = (data['incomplete_details'] as { reason?: unknown } | null)?.reason;
+  const reason = data['finish_reason'] ?? incomplete ?? data['status'];
+  if (typeof reason === 'string') details.finishReason = reason;
+  const model = data['model_name'] ?? data['model'];
+  if (typeof model === 'string') details.model = model;
+  const cost = (data['usage'] as { cost?: unknown } | undefined)?.cost;
+  if (typeof cost === 'number') details.reportedCost = cost;
+  return details;
 }
+
+const add = (a: number | null | undefined, b: number | null | undefined) =>
+  a == null && b == null ? null : (a ?? 0) + (b ?? 0);
 
 /** Visible text of a message. Content is a list of blocks when the model also returns thoughts. */
 function textOf(content: unknown): string {
@@ -138,7 +181,7 @@ export class LangChainProvider implements LlmProvider {
   readonly isMock = false;
 
   constructor(
-    readonly name: 'openai' | 'gemini',
+    readonly name: Exclude<LlmProviderName, 'mock'>,
     readonly model: string,
     private readonly chat: BaseChatModel,
   ) {}
@@ -162,7 +205,11 @@ export class LangChainProvider implements LlmProvider {
         args: c.args,
       }));
       const text = textOf(response.content);
-      const usage = { ...usageOf(response), finishReason: finishReasonOf(response) };
+      const usage: Usage = {
+        ...usageOf(response),
+        finishReason: null,
+        ...detailsOf(response),
+      };
       if (calls.length === 0 && !text.trim()) throw new EmptyReplyError(this.name, usage);
       return { calls, text, usage };
     } catch (error) {
@@ -190,11 +237,13 @@ export class LangChainProvider implements LlmProvider {
           const added = usageOf(chunk);
           usage = {
             ...usage,
-            inputTokens: (usage.inputTokens ?? 0) + (added.inputTokens ?? 0),
-            outputTokens: (usage.outputTokens ?? 0) + (added.outputTokens ?? 0),
+            inputTokens: add(usage.inputTokens, added.inputTokens),
+            outputTokens: add(usage.outputTokens, added.outputTokens),
+            cachedInputTokens: add(usage.cachedInputTokens, added.cachedInputTokens),
+            reasoningTokens: add(usage.reasoningTokens, added.reasoningTokens),
           };
         }
-        usage.finishReason = finishReasonOf(chunk) ?? usage.finishReason;
+        Object.assign(usage, detailsOf(chunk));
         const text = textOf(chunk.content);
         hasText ||= text.trim() !== '';
         if (text) yield text;
@@ -209,7 +258,7 @@ export class LangChainProvider implements LlmProvider {
   }
 }
 
-export const DEFAULT_MODELS: Record<Exclude<LlmProviderName, 'mock'>, string> = {
+export const DEFAULT_MODELS: Record<'openai' | 'gemini', string> = {
   openai: 'gpt-4.1-mini',
   gemini: 'gemini-2.5-flash',
 };
@@ -254,6 +303,45 @@ export async function createLlmProvider(config: LlmConfig): Promise<LlmProvider>
           ...(/^gemini-(1|2)\b/.test(model) ? { temperature: 0 } : {}),
           maxRetries: config.maxRetries,
           maxOutputTokens: config.maxOutputTokens,
+        }),
+      );
+    }
+    case 'openai-compatible': {
+      const {
+        baseUrl,
+        apiKey,
+        protocol = 'chat-completions',
+        reasoningEffort,
+      } = config.gateway ?? {};
+      const url = parseGatewayUrl(baseUrl);
+      if (!apiKey) throw new Error('LLM_PROVIDER=openai-compatible requires LLM_API_KEY');
+      if (!config.model) throw new Error('LLM_PROVIDER=openai-compatible requires LLM_MODEL');
+      const { ChatOpenAI } = await import('@langchain/openai');
+      return new LangChainProvider(
+        'openai-compatible',
+        config.model,
+        new ChatOpenAI({
+          model: config.model,
+          apiKey,
+          timeout: config.timeoutMs,
+          maxRetries: config.maxRetries,
+          maxTokens: config.maxOutputTokens,
+          streamUsage: true,
+          // Explicit: the library would otherwise choose by model name.
+          useResponsesApi: protocol === 'responses',
+          // The Responses API would turn optional tool arguments into required ones.
+          supportsStrictToolCalling: false,
+          // Ask the provider not to store the conversation.
+          ...(protocol === 'responses' ? { zdrEnabled: true } : {}),
+          ...(reasoningEffort ? { reasoning: { effort: reasoningEffort } } : {}),
+          // No `temperature`: reasoning models reject it.
+          configuration: {
+            baseURL: url.href.replace(/\/$/, ''),
+            fetch: gatewayFetch(url),
+            // Identifiers of an OpenAI account in the environment are none of the gateway's business.
+            organization: null,
+            project: null,
+          },
         }),
       );
     }
