@@ -91,6 +91,11 @@ export interface AgentDeps {
   simulateOutage?: boolean;
   emit: (event: AgentEvent) => void;
   signal?: AbortSignal;
+  /**
+   * Set when somebody pays for each request of this turn. Returns why the first request was
+   * stopped, if it was: the turn then ends with that error instead of an answer by the rules.
+   */
+  paid?: { refused(): Error | null };
   /** Records each tool call (redacted) for the audit log. */
   onToolResult?: (call: ToolCall, result: ToolResult) => Promise<void>;
 }
@@ -315,6 +320,8 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps, turn: Domain
       };
     } catch (error) {
       if (deps.signal?.aborted) throw error;
+      const refusal = deps.paid?.refused();
+      if (refusal) throw refusal;
       deps.emit({
         type: 'notice',
         kind: 'degraded',
@@ -447,6 +454,23 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps, turn: Domain
       return { answer, citations: cite(answer), answeredBy: 'llm', usage: next.value, ttft };
     } catch (error) {
       if (deps.signal?.aborted) throw error;
+      // A paid reply that broke off is shown as it is. Adding a second one would hide that.
+      if (deps.paid && answer.slice(prefix.length).trim()) {
+        deps.emit({
+          type: 'notice',
+          kind: 'degraded',
+          message: COMMON_MESSAGES.incomplete[state.language],
+        });
+        return {
+          answer,
+          citations: cite(answer),
+          answeredBy: 'llm',
+          degraded: true,
+          fallback: 'partial_answer',
+          errorKind: classifyProviderError(error).kind,
+          ttft,
+        };
+      }
       deps.emit({
         type: 'notice',
         kind: 'degraded',

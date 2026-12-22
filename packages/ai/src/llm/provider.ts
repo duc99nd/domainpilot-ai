@@ -79,7 +79,8 @@ export class EmptyReplyError extends ProviderUnavailableError {
 }
 
 export interface LlmProvider {
-  readonly name: LlmProviderName | 'scripted';
+  /** A name of `LLM_PROVIDER`, or of the catalog for a provider paid per turn. */
+  readonly name: string;
   readonly model: string;
   /** True for the deterministic provider: no language model is involved. */
   readonly isMock: boolean;
@@ -198,7 +199,7 @@ export class LangChainProvider implements LlmProvider {
   readonly isMock = false;
 
   constructor(
-    readonly name: Exclude<LlmProviderName, 'mock'>,
+    readonly name: string,
     readonly model: string,
     private readonly chat: BaseChatModel,
   ) {}

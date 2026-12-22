@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type { Database, Prisma } from '@careguide/database';
 import { DomainError } from '@careguide/domain';
 import {
+  type AiTurnMeta,
   type ChatRequest,
   type DomainId,
   type ResponseMeta,
   type RetrievalMode,
 } from '@careguide/shared';
-import type { ChatTurn, LlmProvider } from '../llm/provider.js';
+import { MockProvider, type ChatTurn, type LlmProvider } from '../llm/provider.js';
 import type { KnowledgeRetriever } from '../rag/retrieval.js';
 import { KNOWLEDGE_TOOL } from './common-tools.js';
 import type { DomainModule, DomainRegistry, ToolCall, ToolResult } from './domain.js';
@@ -19,6 +20,22 @@ export interface ChatServiceConfig {
   llmTimeoutMs: number;
   retrievalMode: RetrievalMode;
   topK: number;
+}
+
+/**
+ * How one turn reaches a language model that somebody pays for. Built for this turn from
+ * server-side records and never shared, so two turns cannot use each other's credential.
+ */
+export interface TurnExecutionContext {
+  provider: LlmProvider;
+  /** Payer, grant or connection, provider and model; a conversation keeps the first one. */
+  route: string;
+  /** Deadline of one request to the model. */
+  timeoutMs: number;
+  /** Why the first request was stopped before it left the server, if it was. */
+  refused(): Error | null;
+  /** What the turn used, read when it is over. */
+  meta(): AiTurnMeta;
 }
 
 export interface StoredPart {
@@ -39,6 +56,8 @@ const HISTORY_CHARS = 500;
  * stored value decides which tools, documents and rules apply, whatever the client sends.
  */
 export class ChatService {
+  private readonly rules = new MockProvider();
+
   constructor(
     private readonly db: Database,
     private readonly domains: DomainRegistry,
@@ -70,6 +89,8 @@ export class ChatService {
       id: conversation.id,
       domain: conversation.domain as DomainId,
       title: conversation.title,
+      /** Who paid for its turns: such a conversation can only continue in the same way. */
+      aiRoute: conversation.aiRoute,
       messages: conversation.messages.map((m) => ({
         id: m.id,
         role: m.role,
@@ -90,11 +111,23 @@ export class ChatService {
     userId: string,
     request: ChatRequest,
     emit: (event: AgentEvent) => void,
-    options: { signal?: AbortSignal; simulateOutage?: boolean; now?: Date } = {},
+    options: {
+      signal?: AbortSignal;
+      simulateOutage?: boolean;
+      now?: Date;
+      execution?: TurnExecutionContext;
+    } = {},
   ): Promise<{ messageId: string; meta: ResponseMeta }> {
     const started = performance.now();
     const now = options.now ?? new Date();
-    const { conversation, domain } = await this.openConversation(userId, request);
+    const { execution } = options;
+    // A button says exactly what to do. No model is asked, so nobody pays for it.
+    const provider = execution ? (request.action ? this.rules : execution.provider) : this.provider;
+    const { conversation, domain } = await this.openConversation(
+      userId,
+      request,
+      execution?.route ?? null,
+    );
     const state = domain.parseState(conversation.state);
     const history = await this.history(conversation.id);
 
@@ -123,8 +156,9 @@ export class ChatService {
     const outcome = await runAgent(
       { text: request.text, action: request.action, locale: request.locale, history, state },
       {
-        provider: this.provider,
+        provider,
         domain,
+        ...(execution ? { paid: execution } : {}),
         tools: {
           userId,
           conversationId: conversation.id,
@@ -135,7 +169,7 @@ export class ChatService {
         },
         maxToolCalls: this.config.maxToolCalls,
         maxInputChars: this.config.maxInputChars,
-        llmTimeoutMs: this.config.llmTimeoutMs,
+        llmTimeoutMs: execution?.timeoutMs ?? this.config.llmTimeoutMs,
         retrievalMode: this.config.retrievalMode,
         simulateOutage: options.simulateOutage,
         emit: record,
@@ -149,9 +183,12 @@ export class ChatService {
 
     const retrievalResult = outcome.results.find((r) => r.ok && r.name === KNOWLEDGE_TOOL);
     const meta: ResponseMeta = {
-      provider: outcome.degraded ? `${this.provider.name}→rules` : this.provider.name,
-      model: this.provider.model,
-      mock: this.provider.isMock || outcome.degraded,
+      provider:
+        outcome.degraded && outcome.execution.answer !== 'llm'
+          ? `${provider.name}→rules`
+          : provider.name,
+      model: provider.model,
+      mock: provider.isMock || (outcome.degraded && outcome.execution.answer !== 'llm'),
       retrievalMode:
         retrievalResult && retrievalResult.ok
           ? (retrievalResult.raw as { description: string }).description
@@ -164,6 +201,7 @@ export class ChatService {
       toolCalls: toolNames,
       degraded: outcome.degraded,
       execution: outcome.execution,
+      ai: execution?.meta() ?? { mode: 'demo', payer: 'none', calls: 0, costUsd: 0 },
     };
 
     const messageId = randomUUID();
@@ -188,8 +226,11 @@ export class ChatService {
     return { messageId, meta };
   }
 
-  /** Load or create the conversation, and check that the request fits its domain. */
-  private async openConversation(userId: string, request: ChatRequest) {
+  /**
+   * Check that a request fits its conversation, without storing anything. The API calls this
+   * before it starts a stream or reserves anything; `runTurn` checks again.
+   */
+  async checkConversation(userId: string, request: ChatRequest, route: string | null) {
     const existing = await this.db.conversation.findUnique({
       where: { id: request.conversationId },
     });
@@ -200,12 +241,24 @@ export class ChatService {
         'DOMAIN_MISMATCH',
         'This conversation belongs to another assistant. Start a new conversation instead.',
       );
+    // History written for one payer, provider or model is never sent to another.
+    if (existing && existing.aiRoute !== route)
+      throw new DomainError(
+        'AI_CONVERSATION_MODE',
+        'This conversation used another AI mode. Start a new conversation instead.',
+      );
     const domain: DomainModule = this.domains.get(
       existing?.domain ?? request.domain ?? 'healthcare',
     );
     // Checked before anything is stored: a replayed button of the other domain leaves no trace.
     if (request.action && !domain.actions.has(request.action.type))
       throw new DomainError('ACTION_NOT_ALLOWED', 'This action is not part of the conversation');
+    return { existing, domain };
+  }
+
+  /** Load or create the conversation of a request that fits. */
+  private async openConversation(userId: string, request: ChatRequest, route: string | null) {
+    const { existing, domain } = await this.checkConversation(userId, request, route);
     if (existing) return { conversation: existing, domain };
     const title = (
       request.text ?? (request.locale === 'vi' ? 'Cuộc trò chuyện mới' : 'New conversation')
@@ -216,6 +269,7 @@ export class ChatService {
         userId,
         domain: domain.id,
         title,
+        aiRoute: route,
         state: domain.initialState(request.locale) as unknown as Prisma.InputJsonValue,
       },
     });

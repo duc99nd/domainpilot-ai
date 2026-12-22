@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AiTurnMetaSchema, ChatAiSchema } from './ai-access.js';
 import { OrderReferenceSchema, ProductIdSchema } from './store.js';
 import { isLocalDate, isLocalTime } from './time.js';
 
@@ -389,6 +390,8 @@ export const ChatRequestSchema = z
     text: z.string().trim().min(1).max(4000).optional(),
     /** Structured UI action (button click); bypasses language understanding. */
     action: ChatActionSchema.optional(),
+    /** Demo when omitted. */
+    ai: ChatAiSchema.optional(),
   })
   .refine((value) => Boolean(value.text) !== Boolean(value.action), {
     message: 'Provide exactly one of text or action',
@@ -439,7 +442,14 @@ export const TurnExecutionSchema = z.object({
    * Such a turn must never count as a successful language-model execution.
    */
   fallback: z
-    .enum(['simulated_outage', 'planner_error', 'ungrounded_plan', 'answer_error'])
+    .enum([
+      'simulated_outage',
+      'planner_error',
+      'ungrounded_plan',
+      'answer_error',
+      // The model stopped in the middle of its reply; the text is shown as it is.
+      'partial_answer',
+    ])
     .nullable(),
   /** What failed, when `fallback` is planner_error or answer_error. */
   errorKind: ProviderErrorKindSchema.nullable(),
@@ -468,6 +478,8 @@ export const ResponseMetaSchema = z.object({
   toolCalls: z.array(z.string()),
   degraded: z.boolean(),
   execution: TurnExecutionSchema,
+  /** Absent in turns stored before the AI modes existed. */
+  ai: AiTurnMetaSchema.optional(),
 });
 export type ResponseMeta = z.infer<typeof ResponseMetaSchema>;
 

@@ -13,6 +13,10 @@ export const COMMON_MESSAGES = {
     vi: 'Nhà cung cấp AI đang không khả dụng. Kết quả dưới đây được tạo bằng chế độ dự phòng quy tắc (không dùng mô hình ngôn ngữ).',
     en: 'The AI provider is unavailable. The results below come from the rule-based fallback (no language model).',
   },
+  incomplete: {
+    vi: 'Mô hình bị ngắt giữa chừng nên câu trả lời dưới đây chưa đầy đủ.',
+    en: 'The model was interrupted, so the reply below is incomplete.',
+  },
   toolLimit: {
     vi: 'Yêu cầu cần quá nhiều bước xử lý. Vui lòng chia nhỏ câu hỏi.',
     en: 'That request needed too many steps. Please split it into smaller questions.',

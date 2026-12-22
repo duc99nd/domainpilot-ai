@@ -18,7 +18,8 @@ export type DomainErrorCode =
   | 'UNOPENED_REQUIRED'
   | 'UNKNOWN_DOMAIN'
   | 'DOMAIN_MISMATCH'
-  | 'ACTION_NOT_ALLOWED';
+  | 'ACTION_NOT_ALLOWED'
+  | 'AI_CONVERSATION_MODE';
 
 const STATUS: Record<DomainErrorCode, number> = {
   NOT_FOUND: 404,
@@ -40,6 +41,7 @@ const STATUS: Record<DomainErrorCode, number> = {
   UNKNOWN_DOMAIN: 400,
   DOMAIN_MISMATCH: 409,
   ACTION_NOT_ALLOWED: 400,
+  AI_CONVERSATION_MODE: 409,
 };
 
 export class DomainError extends Error {
