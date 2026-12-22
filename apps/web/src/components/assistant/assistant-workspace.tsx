@@ -123,7 +123,7 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
         ) : conversations.length === 0 ? (
           <p className="px-2 text-sm text-muted-foreground">{t.assistant.noHistory}</p>
         ) : (
-          <ul className="grid gap-1" data-testid="conversation-list">
+          <ul className="grid grid-cols-1 gap-1" data-testid="conversation-list">
             {conversations.map((c) => (
               <li key={c.id} className="group flex items-center">
                 <button

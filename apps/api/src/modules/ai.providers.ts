@@ -20,7 +20,12 @@ export const aiProviders: Provider[] = [
         model: config.EMBEDDING_MODEL,
         openaiApiKey: config.OPENAI_API_KEY,
         googleApiKey: config.GOOGLE_API_KEY,
+        cacheDir: config.EMBEDDING_CACHE_DIR,
+        offline: config.EMBEDDING_OFFLINE,
       });
+      // Load the local model now: a missing cache stops the start with instructions, instead
+      // of failing the first question or quietly using another retrieval mode.
+      if (config.EMBEDDING_PROVIDER === 'local') await embeddings?.embedQuery('warm-up');
       return new KnowledgeRetriever(db, embeddings, {
         topK: config.RETRIEVAL_TOP_K,
         minVectorSimilarity: config.RETRIEVAL_MIN_SCORE,

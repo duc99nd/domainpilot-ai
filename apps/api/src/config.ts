@@ -40,6 +40,15 @@ export const ConfigSchema = z.object({
     .string()
     .optional()
     .transform((v) => v || undefined),
+  /** The API reads the local model from its cache; `pnpm ai:ingest --embeddings local` fills it. */
+  EMBEDDING_OFFLINE: z
+    .enum(['true', 'false', ''])
+    .optional()
+    .transform((v) => v !== 'false'),
+  EMBEDDING_CACHE_DIR: z
+    .string()
+    .optional()
+    .transform((v) => v || undefined),
   RETRIEVAL_TOP_K: z.coerce.number().int().min(1).max(20).default(5),
   RETRIEVAL_MIN_SCORE: z.coerce.number().min(0).default(0),
   AGENT_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(12).default(6),

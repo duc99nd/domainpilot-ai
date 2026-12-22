@@ -48,32 +48,38 @@ export class LocalEmbeddings implements EmbeddingProvider {
     private readonly offline = false,
   ) {}
 
+  /** A failed load is not remembered: a retry works once the model is in the cache. */
   private load() {
-    this.extractor ??= (async () => {
-      const { env, pipeline } = await import('@huggingface/transformers');
-      if (this.offline) {
-        // Library-wide settings: some of its file checks ignore the options passed below.
-        env.allowRemoteModels = false;
-        env.cacheDir = this.cacheDir;
-      }
-      const extractor = await pipeline('feature-extraction', this.model, {
-        cache_dir: this.cacheDir,
-        dtype: 'q8',
-        local_files_only: this.offline,
-      }).catch((cause: unknown) => {
-        if (!this.offline) throw cause;
-        throw new Error(
-          `The local embedding model "${this.model}" is not in the cache. Download it once ` +
-            'with: pnpm ai:ingest --embeddings local',
-          { cause },
-        );
-      });
-      return extractor as unknown as (
-        texts: string[],
-        options: Record<string, unknown>,
-      ) => Promise<{ tolist(): number[][] }>;
-    })();
+    this.extractor ??= this.open().catch((error: unknown) => {
+      this.extractor = null;
+      throw error;
+    });
     return this.extractor;
+  }
+
+  private async open() {
+    const { env, pipeline } = await import('@huggingface/transformers');
+    if (this.offline) {
+      // Library-wide settings: some of its file checks ignore the options passed below.
+      env.allowRemoteModels = false;
+      env.cacheDir = this.cacheDir;
+    }
+    const extractor = await pipeline('feature-extraction', this.model, {
+      cache_dir: this.cacheDir,
+      dtype: 'q8',
+      local_files_only: this.offline,
+    }).catch((cause: unknown) => {
+      if (!this.offline) throw cause;
+      throw new Error(
+        `The local embedding model "${this.model}" is not in the cache. Download it once ` +
+          'with: pnpm ai:ingest --embeddings local',
+        { cause },
+      );
+    });
+    return extractor as unknown as (
+      texts: string[],
+      options: Record<string, unknown>,
+    ) => Promise<{ tolist(): number[][] }>;
   }
 
   private async embed(texts: string[]): Promise<number[][]> {
