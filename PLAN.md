@@ -52,7 +52,7 @@ Status legend: `[x]` done and verified · `[~]` partial · `[ ]` not started
 
 - [x] Unit (vitest), integration on Postgres (27), Playwright E2E (12 desktop + 2 mobile)
 - [x] 74 cases (36 retrieval + 38 agent, vi/en); metrics CLI and dashboard; mock results labelled
-- [ ] Real-LLM evaluation run (needs an API key and approval for paid calls)
+- [ ] Real-LLM evaluation run (see phase 11)
 
 ## Phase 8 — Verification and docs
 
@@ -81,3 +81,13 @@ Status legend: `[x]` done and verified · `[~]` partial · `[ ]` not started
 - [x] Held-out bilingual datasets and documented limitations
 - [ ] Guard misses found by the held-out set (emergency, medical and false-refusal phrasings)
 - [ ] Answerability check for near-miss questions
+
+## Phase 11 — Evaluation with a real Gemini model
+
+- [x] Gemini adapter reads multi-part replies, counts thinking tokens and treats empty replies as failures (tested offline)
+- [x] Provider errors classified; every rate reports its sample size
+- [x] Live runs: request spacing, hard request cap, retry delay, stop on daily quota, checkpoint and resume, blocked third-party hosts
+- [x] Mock baseline with hybrid retrieval, the mode used for live runs (34 of 38)
+- [ ] Free-tier status of the API project confirmed by its owner
+- [ ] Smoke test with 5 cases
+- [ ] Full run of the 38 regression cases, failure analysis and published results

@@ -71,7 +71,7 @@ LLM_PROVIDER=openai        # or gemini
 OPENAI_API_KEY=...         # or GOOGLE_API_KEY=...
 ```
 
-Keys stay on the server; the browser only talks to the same-origin `/api` proxy. Calls to OpenAI or Gemini are billed to your account.
+Keys stay on the server; the browser only talks to the same-origin `/api` proxy. Calls to OpenAI or Gemini count against your own account and may cost money, depending on its billing status.
 
 ### Semantic search (optional)
 
