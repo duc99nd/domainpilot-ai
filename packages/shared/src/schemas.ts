@@ -365,6 +365,29 @@ export const STATUS_STEPS = [
 export const StatusStepSchema = z.enum(STATUS_STEPS);
 export type StatusStep = z.infer<typeof StatusStepSchema>;
 
+/** Who did the work in a turn, and why the language model was not used if it was not. */
+export const TurnExecutionSchema = z.object({
+  /** guard: refused before planning. action: a button click. rules: rule-based planner. */
+  planner: z.enum(['llm', 'rules', 'guard', 'action']),
+  answer: z.enum(['llm', 'template']),
+  /**
+   * Set when a live provider was configured but its output was not (fully) used.
+   * Such a turn must never count as a successful language-model execution.
+   */
+  fallback: z
+    .enum(['simulated_outage', 'planner_error', 'ungrounded_plan', 'answer_error'])
+    .nullable(),
+  /** Knowledge search of this turn; null when the knowledge base was not searched. */
+  evidence: z
+    .object({
+      retrieved: z.number().int(),
+      /** Passages that passed the evidence gate. */
+      accepted: z.number().int(),
+    })
+    .nullable(),
+});
+export type TurnExecution = z.infer<typeof TurnExecutionSchema>;
+
 export const ResponseMetaSchema = z.object({
   provider: z.string(),
   model: z.string(),
@@ -378,6 +401,7 @@ export const ResponseMetaSchema = z.object({
   outputTokens: z.number().int().nullable(),
   toolCalls: z.array(z.string()),
   degraded: z.boolean(),
+  execution: TurnExecutionSchema,
 });
 export type ResponseMeta = z.infer<typeof ResponseMetaSchema>;
 

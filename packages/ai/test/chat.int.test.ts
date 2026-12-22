@@ -7,8 +7,11 @@ import {
   ChatService,
   KnowledgeRetriever,
   MockProvider,
+  MESSAGES,
+  ScriptedProvider,
   ingestKnowledgeBase,
   type AgentEvent,
+  type LlmProvider,
 } from '../src/index.js';
 
 const KB_ROOT = fileURLToPath(new URL('../../../data/knowledge-base', import.meta.url));
@@ -16,6 +19,7 @@ const KB_ROOT = fileURLToPath(new URL('../../../data/knowledge-base', import.met
 let db: Database;
 let chat: ChatService;
 let booking: BookingService;
+let withProvider: (provider: LlmProvider) => ChatService;
 
 async function newUser(): Promise<string> {
   const id = randomUUID();
@@ -28,12 +32,13 @@ async function turn(
   conversationId: string,
   body: { text?: string; action?: unknown },
   simulateOutage = false,
+  service = chat,
 ) {
   const events: AgentEvent[] = [];
   const request = { conversationId, locale: 'vi' as const, ...body } as Parameters<
     ChatService['runTurn']
   >[1];
-  const result = await chat.runTurn(userId, request, (e) => events.push(e), { simulateOutage });
+  const result = await service.runTurn(userId, request, (e) => events.push(e), { simulateOutage });
   return { ...result, events };
 }
 
@@ -44,17 +49,25 @@ beforeAll(async () => {
   await ingestKnowledgeBase(db, { root: KB_ROOT, embeddings: null, chunkSize: 700, overlap: 100 });
   booking = new BookingService(db);
   const retriever = new KnowledgeRetriever(db, null, { topK: 5, minVectorSimilarity: 0 });
-  chat = new ChatService(
-    db,
-    {
-      search: new ProviderSearchService(db),
-      directory: new DirectoryService(db),
-      booking,
-      retriever,
-    },
-    new MockProvider(),
-    { maxToolCalls: 6, maxInputChars: 2000, llmTimeoutMs: 5000, retrievalMode: 'lexical', topK: 5 },
-  );
+  withProvider = (provider) =>
+    new ChatService(
+      db,
+      {
+        search: new ProviderSearchService(db),
+        directory: new DirectoryService(db),
+        booking,
+        retriever,
+      },
+      provider,
+      {
+        maxToolCalls: 6,
+        maxInputChars: 2000,
+        llmTimeoutMs: 5000,
+        retrievalMode: 'lexical',
+        topK: 5,
+      },
+    );
+  chat = withProvider(new MockProvider());
 }, 60_000);
 afterAll(async () => db.$disconnect());
 
@@ -127,5 +140,71 @@ describe('chat service (mock provider)', () => {
     expect(result.meta.degraded).toBe(true);
     expect(result.events.some((e) => e.type === 'notice' && e.kind === 'degraded')).toBe(true);
     expect(result.meta.toolCalls).toContain('searchProviders');
+  });
+});
+
+describe('chat service (simulated live provider)', () => {
+  const answerOf = (events: AgentEvent[]) =>
+    events.map((e) => (e.type === 'text' ? e.delta : '')).join('');
+
+  it('grounds a planner reply that skipped the tools, and stores only the grounded answer', async () => {
+    const user = await newUser();
+    const conversationId = randomUUID();
+    const invented = 'Mộc Lan có 300 chỗ đỗ xe miễn phí, mở cửa 24/7.';
+    const service = withProvider(
+      new ScriptedProvider({ plans: [{ text: invented }], answer: 'Có chỗ gửi xe [1].' }),
+    );
+    const result = await turn(
+      user,
+      conversationId,
+      { text: 'Phòng khám Mộc Lan có chỗ gửi xe không?' },
+      false,
+      service,
+    );
+    expect(answerOf(result.events)).toBe('Có chỗ gửi xe [1].');
+    expect(result.meta.toolCalls).toEqual(['searchKnowledgeBase']);
+    expect(result.meta.execution).toMatchObject({
+      planner: 'rules',
+      answer: 'llm',
+      fallback: 'ungrounded_plan',
+    });
+    expect(result.meta.execution.evidence!.accepted).toBeGreaterThan(0);
+    const stored = JSON.stringify(await service.getConversation(user, conversationId));
+    expect(stored).not.toContain('300 chỗ');
+    expect(stored).not.toContain('24/7');
+  });
+
+  it('lists real appointments instead of the ones the model invented', async () => {
+    const user = await newUser();
+    const service = withProvider(
+      new ScriptedProvider({ plans: [{ text: 'Bạn có lịch CG-FAKE99 lúc 09:00 ngày mai.' }] }),
+    );
+    const result = await turn(user, randomUUID(), { text: 'Xem lịch hẹn của tôi' }, false, service);
+    expect(result.meta.toolCalls).toEqual(['getAppointments']);
+    expect(answerOf(result.events)).not.toMatch(/CG-|09:00/);
+  });
+
+  it('greets without tools and is not marked as degraded', async () => {
+    const user = await newUser();
+    const service = withProvider(new ScriptedProvider({ plans: [{ text: 'Xin chào bạn!' }] }));
+    const result = await turn(user, randomUUID(), { text: 'Xin chào' }, false, service);
+    expect(answerOf(result.events)).toBe(MESSAGES.greeting.vi);
+    expect(result.meta).toMatchObject({
+      degraded: false,
+      mock: false,
+      toolCalls: [],
+      execution: { planner: 'llm', fallback: null },
+    });
+  });
+
+  it('answers a real planner outage from the rules and labels it', async () => {
+    const user = await newUser();
+    const service = withProvider(new ScriptedProvider({ plans: [new Error('503')] }));
+    const result = await turn(user, randomUUID(), { text: 'Tìm bác sĩ nhi' }, false, service);
+    expect(result.meta.toolCalls).toEqual(['searchProviders']);
+    expect(result.meta).toMatchObject({
+      degraded: true,
+      execution: { planner: 'rules', answer: 'template', fallback: 'planner_error' },
+    });
   });
 });

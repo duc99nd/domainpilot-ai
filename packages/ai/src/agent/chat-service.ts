@@ -190,6 +190,7 @@ export class ChatService {
       outputTokens: outcome.usage.outputTokens,
       toolCalls: toolNames,
       degraded: outcome.degraded,
+      execution: outcome.execution,
     };
 
     const messageId = randomUUID();

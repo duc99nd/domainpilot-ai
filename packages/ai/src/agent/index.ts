@@ -1,5 +1,6 @@
 export * from './chat-service.js';
 export * from './graph.js';
+export * from './grounding.js';
 export * from './guard.js';
 export * from './nlu.js';
 export * from './planner.js';

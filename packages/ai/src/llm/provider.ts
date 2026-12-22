@@ -42,7 +42,7 @@ export class ProviderUnavailableError extends Error {
 }
 
 export interface LlmProvider {
-  readonly name: LlmProviderName;
+  readonly name: LlmProviderName | 'scripted';
   readonly model: string;
   /** True for the deterministic provider: no language model is involved. */
   readonly isMock: boolean;
