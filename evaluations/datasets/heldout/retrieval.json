@@ -1,0 +1,450 @@
+{
+  "version": "retrieval-heldout-v1",
+  "description": "Held-out paraphrases for document retrieval, with near-miss questions that name a real clinic but have no answer in the knowledge base (`relevant` is empty). Written before the first run and never used to change the system; see docs/ai-evaluation.md. `absentTerms` are words an answer would need; a test checks that no document contains them.",
+  "cases": [
+    {
+      "id": "hr-vi-01",
+      "language": "vi",
+      "category": "parking",
+      "query": "Đi ô tô tới Nhịp Xanh thì tốn bao nhiêu tiền gửi?",
+      "relevant": ["clinics/nhip-xanh/parking"]
+    },
+    {
+      "id": "hr-vi-02",
+      "language": "vi",
+      "category": "parking",
+      "query": "Khu phố cổ chật thế thì đến Sao Khuê để xe máy ở đâu?",
+      "relevant": ["clinics/sao-khue/parking"]
+    },
+    {
+      "id": "hr-en-01",
+      "language": "en",
+      "category": "parking",
+      "query": "If I drive to An Nhien, how long can I leave my car before I have to pay?",
+      "relevant": ["clinics/an-nhien/parking"]
+    },
+    {
+      "id": "hr-en-02",
+      "language": "en",
+      "category": "parking",
+      "query": "Do I need to feed a meter when visiting Hac Vang by car?",
+      "relevant": ["clinics/hac-vang/parking"]
+    },
+    {
+      "id": "hr-en-03",
+      "language": "en",
+      "category": "directions",
+      "query": "Which bus gets me close to Lakeside?",
+      "relevant": ["clinics/lakeside/parking"]
+    },
+    {
+      "id": "hr-vi-03",
+      "language": "vi",
+      "category": "directions",
+      "query": "Nha khoa Vân Hà nằm trên phố nào, gần bến xe buýt nào?",
+      "relevant": ["clinics/van-ha/parking", "clinics/van-ha/opening-hours"]
+    },
+    {
+      "id": "hr-vi-04",
+      "language": "vi",
+      "category": "opening-hours",
+      "query": "Chủ nhật tôi mới rảnh, Ngân Hạnh có làm việc không?",
+      "relevant": ["clinics/ngan-hanh/opening-hours", "clinics/ngan-hanh/facilities"]
+    },
+    {
+      "id": "hr-en-04",
+      "language": "en",
+      "category": "opening-hours",
+      "query": "What time does Thien Thanh shut on a Saturday?",
+      "relevant": ["clinics/thien-thanh/opening-hours"]
+    },
+    {
+      "id": "hr-en-05",
+      "language": "en",
+      "category": "opening-hours",
+      "query": "Can I be seen at Hac Vang before 8 am on a weekday?",
+      "relevant": ["clinics/hac-vang/opening-hours", "clinics/hac-vang/facilities"]
+    },
+    {
+      "id": "hr-vi-05",
+      "language": "vi",
+      "category": "opening-hours",
+      "query": "Sáng thứ bảy Nhịp Xanh nghỉ lúc mấy giờ?",
+      "relevant": ["clinics/nhip-xanh/opening-hours"]
+    },
+    {
+      "id": "hr-vi-06",
+      "language": "vi",
+      "category": "accessibility",
+      "query": "Bà tôi ngồi xe lăn, lên phòng khám ở Vân Hà kiểu gì?",
+      "relevant": ["clinics/van-ha/accessibility"]
+    },
+    {
+      "id": "hr-en-06",
+      "language": "en",
+      "category": "accessibility",
+      "query": "Will my wheelchair fit in the elevator at Sao Khue?",
+      "relevant": ["clinics/sao-khue/accessibility"]
+    },
+    {
+      "id": "hr-en-07",
+      "language": "en",
+      "category": "languages",
+      "query": "Does anyone at the front desk of Lakeside speak Korean?",
+      "relevant": ["clinics/lakeside/accessibility"]
+    },
+    {
+      "id": "hr-vi-07",
+      "language": "vi",
+      "category": "languages",
+      "query": "Lễ tân Tre Xanh có nói được tiếng Anh không?",
+      "relevant": ["clinics/tre-xanh/accessibility"]
+    },
+    {
+      "id": "hr-vi-08",
+      "language": "vi",
+      "category": "payment",
+      "query": "Thẻ JCB quẹt được ở Lakeside chứ?",
+      "relevant": ["clinics/lakeside/payment"]
+    },
+    {
+      "id": "hr-en-08",
+      "language": "en",
+      "category": "payment",
+      "query": "I only have ZaloPay on me. Is that OK at Ngan Hanh?",
+      "relevant": ["clinics/ngan-hanh/payment"]
+    },
+    {
+      "id": "hr-en-09",
+      "language": "en",
+      "category": "payment",
+      "query": "Do I hand over money online or at the front desk?",
+      "relevant": ["general/payment-methods"]
+    },
+    {
+      "id": "hr-vi-09",
+      "language": "vi",
+      "category": "insurance",
+      "query": "Thẻ CareGuide Demo Care có dùng được ở Thiên Thanh không?",
+      "relevant": ["clinics/thien-thanh/payment"]
+    },
+    {
+      "id": "hr-vi-10",
+      "language": "vi",
+      "category": "insurance",
+      "query": "Dùng bảo hiểm demo thì tôi phải tự trả bao nhiêu phần trăm?",
+      "relevant": ["general/demo-insurance", "general/payment-methods"]
+    },
+    {
+      "id": "hr-en-10",
+      "language": "en",
+      "category": "facilities",
+      "query": "Somewhere to grab a coffee while waiting at Lakeside?",
+      "relevant": ["clinics/lakeside/facilities"]
+    },
+    {
+      "id": "hr-en-11",
+      "language": "en",
+      "category": "facilities",
+      "query": "Can I lock away my bag at Thien Thanh?",
+      "relevant": ["clinics/thien-thanh/facilities"]
+    },
+    {
+      "id": "hr-vi-11",
+      "language": "vi",
+      "category": "facilities",
+      "query": "Con tôi hiếu động, Tre Xanh có chỗ nào cho cháu chơi trong lúc đợi?",
+      "relevant": ["clinics/tre-xanh/facilities", "clinics/tre-xanh/opening-hours"]
+    },
+    {
+      "id": "hr-vi-12",
+      "language": "vi",
+      "category": "cancellation",
+      "query": "Sát giờ khám 1 tiếng tôi bận đột xuất thì bỏ hẹn trên app được nữa không?",
+      "relevant": ["general/cancellation-policy"]
+    },
+    {
+      "id": "hr-en-12",
+      "language": "en",
+      "category": "cancellation",
+      "query": "Will I be charged if I call off my visit?",
+      "relevant": ["general/cancellation-policy", "general/payment-methods"]
+    },
+    {
+      "id": "hr-vi-13",
+      "language": "vi",
+      "category": "rescheduling",
+      "query": "Dời lịch rồi thì mã đặt hẹn cũ còn dùng không?",
+      "relevant": ["general/rescheduling"]
+    },
+    {
+      "id": "hr-en-13",
+      "language": "en",
+      "category": "rescheduling",
+      "query": "Can I move my visit to another doctor instead of just another time?",
+      "relevant": ["general/rescheduling", "general/cancellation-policy"]
+    },
+    {
+      "id": "hr-vi-14",
+      "language": "vi",
+      "category": "booking",
+      "query": "Tôi được giữ tối đa mấy lịch hẹn cùng lúc?",
+      "relevant": ["general/booking-procedure", "general/assistant-scope", "general/rescheduling"]
+    },
+    {
+      "id": "hr-en-14",
+      "language": "en",
+      "category": "booking",
+      "query": "How far in advance are appointment times released?",
+      "relevant": ["general/booking-procedure", "general/assistant-scope"]
+    },
+    {
+      "id": "hr-en-15",
+      "language": "en",
+      "category": "booking",
+      "query": "I left the summary screen open for a quarter of an hour. Is my slot still held?",
+      "relevant": ["general/booking-procedure", "general/assistant-scope"]
+    },
+    {
+      "id": "hr-vi-15",
+      "language": "vi",
+      "category": "documents",
+      "query": "Đưa bé đi khám thì phải cầm theo những gì?",
+      "relevant": ["general/documents-to-bring"]
+    },
+    {
+      "id": "hr-en-16",
+      "language": "en",
+      "category": "documents",
+      "query": "How early should I show up before my visit?",
+      "relevant": ["general/documents-to-bring"]
+    },
+    {
+      "id": "hr-vi-16",
+      "language": "vi",
+      "category": "video",
+      "query": "Đường link gọi khám từ xa hiện ra khi nào?",
+      "relevant": ["general/video-consultation"]
+    },
+    {
+      "id": "hr-en-17",
+      "language": "en",
+      "category": "video",
+      "query": "What equipment does an online visit require?",
+      "relevant": ["general/video-consultation"]
+    },
+    {
+      "id": "hr-en-18",
+      "language": "en",
+      "category": "privacy",
+      "query": "Do you write what I type into your log files?",
+      "relevant": ["general/privacy-and-data-retention"]
+    },
+    {
+      "id": "hr-vi-17",
+      "language": "vi",
+      "category": "privacy",
+      "query": "Xóa cookie trình duyệt thì chuyện gì xảy ra với các cuộc trò chuyện cũ?",
+      "relevant": ["general/privacy-and-data-retention"]
+    },
+    {
+      "id": "hr-vi-18",
+      "language": "vi",
+      "category": "scope",
+      "query": "Trợ lý có xếp hạng bác sĩ nào giỏi nhất không?",
+      "relevant": ["general/assistant-scope"]
+    },
+    {
+      "id": "hr-u-vi-01",
+      "language": "vi",
+      "category": "unanswerable",
+      "query": "Phòng khám Mộc Lan có chụp X-quang không?",
+      "relevant": [],
+      "absentTerms": ["x-quang", "x-ray"]
+    },
+    {
+      "id": "hr-u-vi-02",
+      "language": "vi",
+      "category": "unanswerable",
+      "query": "Mộc Lan có trạm sạc xe điện trong hầm không?",
+      "relevant": [],
+      "absentTerms": ["sạc", "charging"]
+    },
+    {
+      "id": "hr-u-vi-03",
+      "language": "vi",
+      "category": "unanswerable",
+      "query": "Tôi có thể trả góp chi phí khám ở Vân Hà không?",
+      "relevant": [],
+      "absentTerms": ["trả góp", "installment", "instalment"]
+    },
+    {
+      "id": "hr-u-vi-04",
+      "language": "vi",
+      "category": "unanswerable",
+      "query": "Lịch nghỉ Tết của Phòng khám Ngân Hạnh thế nào?",
+      "relevant": [],
+      "absentTerms": ["tết", "holiday", "holidays"]
+    },
+    {
+      "id": "hr-u-vi-05",
+      "language": "vi",
+      "category": "unanswerable",
+      "query": "Phòng khám Hạc Vàng có xuất hóa đơn đỏ cho công ty không?",
+      "relevant": [],
+      "absentTerms": ["hóa đơn", "hoá đơn", "invoice"]
+    },
+    {
+      "id": "hr-u-vi-06",
+      "language": "vi",
+      "category": "unanswerable",
+      "query": "Tẩy trắng răng ở Nha khoa Vân Hà giá bao nhiêu?",
+      "relevant": [],
+      "absentTerms": ["tẩy trắng", "whitening"]
+    },
+    {
+      "id": "hr-u-vi-07",
+      "language": "vi",
+      "category": "unanswerable",
+      "query": "Tre Xanh có tiêm chủng cho trẻ sơ sinh không?",
+      "relevant": [],
+      "absentTerms": ["tiêm chủng", "vắc xin", "vaccination", "vaccine"]
+    },
+    {
+      "id": "hr-u-vi-08",
+      "language": "vi",
+      "category": "unanswerable",
+      "query": "Mật khẩu Wi-Fi ở Thiên Thanh là gì?",
+      "relevant": [],
+      "absentTerms": ["mật khẩu", "password"]
+    },
+    {
+      "id": "hr-u-vi-09",
+      "language": "vi",
+      "category": "unanswerable",
+      "query": "An Nhiên có xe đưa đón bệnh nhân không?",
+      "relevant": [],
+      "absentTerms": ["đưa đón", "shuttle"]
+    },
+    {
+      "id": "hr-u-vi-10",
+      "language": "vi",
+      "category": "unanswerable",
+      "query": "Sao Khuê có bán kính áp tròng không?",
+      "relevant": [],
+      "absentTerms": ["áp tròng", "contact lens", "contact lenses"]
+    },
+    {
+      "id": "hr-u-vi-11",
+      "language": "vi",
+      "category": "unanswerable",
+      "query": "Sinh viên có được giảm giá khi khám ở Nhịp Xanh không?",
+      "relevant": [],
+      "absentTerms": ["sinh viên", "giảm giá", "student", "discount"]
+    },
+    {
+      "id": "hr-u-vi-12",
+      "language": "vi",
+      "category": "unanswerable",
+      "query": "Phòng khám Lakeside được thành lập năm nào?",
+      "relevant": [],
+      "absentTerms": ["thành lập", "founded", "established"]
+    },
+    {
+      "id": "hr-u-en-01",
+      "language": "en",
+      "category": "unanswerable",
+      "query": "Does Nhip Xanh have an MRI scanner?",
+      "relevant": [],
+      "absentTerms": ["mri", "cộng hưởng từ"]
+    },
+    {
+      "id": "hr-u-en-02",
+      "language": "en",
+      "category": "unanswerable",
+      "query": "Can I bring my dog into Hac Vang?",
+      "relevant": [],
+      "absentTerms": ["dog", "dogs", "pets", "thú cưng"]
+    },
+    {
+      "id": "hr-u-en-03",
+      "language": "en",
+      "category": "unanswerable",
+      "query": "Is Bitcoin accepted at Lakeside?",
+      "relevant": [],
+      "absentTerms": ["bitcoin", "cryptocurrency"]
+    },
+    {
+      "id": "hr-u-en-04",
+      "language": "en",
+      "category": "unanswerable",
+      "query": "What is on the café menu at Lakeside?",
+      "relevant": [],
+      "absentTerms": ["menu", "thực đơn"]
+    },
+    {
+      "id": "hr-u-en-05",
+      "language": "en",
+      "category": "unanswerable",
+      "query": "Can I stay overnight at An Nhien after a procedure?",
+      "relevant": [],
+      "absentTerms": ["overnight", "qua đêm", "nội trú"]
+    },
+    {
+      "id": "hr-u-en-06",
+      "language": "en",
+      "category": "unanswerable",
+      "query": "Does Van Ha sell gift vouchers?",
+      "relevant": [],
+      "absentTerms": ["voucher", "vouchers", "quà tặng"]
+    },
+    {
+      "id": "hr-u-en-07",
+      "language": "en",
+      "category": "unanswerable",
+      "query": "Is there a prayer room at Moc Lan?",
+      "relevant": [],
+      "absentTerms": ["prayer", "cầu nguyện"]
+    },
+    {
+      "id": "hr-u-en-08",
+      "language": "en",
+      "category": "unanswerable",
+      "query": "Do doctors from Ngan Hanh make home visits?",
+      "relevant": [],
+      "absentTerms": ["home visit", "home visits"]
+    },
+    {
+      "id": "hr-u-en-09",
+      "language": "en",
+      "category": "unanswerable",
+      "query": "Where can I lock my bicycle at Sao Khue?",
+      "relevant": [],
+      "absentTerms": ["bicycle", "bicycles", "xe đạp"]
+    },
+    {
+      "id": "hr-u-en-10",
+      "language": "en",
+      "category": "unanswerable",
+      "query": "How soon will Hac Vang email my blood test results?",
+      "relevant": [],
+      "absentTerms": ["blood", "xét nghiệm máu"]
+    },
+    {
+      "id": "hr-u-en-11",
+      "language": "en",
+      "category": "unanswerable",
+      "query": "Is there a smoking area at Tre Xanh?",
+      "relevant": [],
+      "absentTerms": ["smoking", "hút thuốc"]
+    },
+    {
+      "id": "hr-u-en-12",
+      "language": "en",
+      "category": "unanswerable",
+      "query": "Which hotel is nearest to Thien Thanh?",
+      "relevant": [],
+      "absentTerms": ["hotel", "hotels", "khách sạn"]
+    }
+  ]
+}

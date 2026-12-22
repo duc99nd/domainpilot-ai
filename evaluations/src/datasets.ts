@@ -13,6 +13,8 @@ export const RetrievalCaseSchema = z.object({
   query: z.string().min(2),
   /** Relevant document stems; empty means the question is unanswerable from the corpus. */
   relevant: z.array(z.string()),
+  /** For unanswerable cases: words an answer would need, absent from every document. */
+  absentTerms: z.array(z.string()).optional(),
 });
 export type RetrievalCase = z.infer<typeof RetrievalCaseSchema>;
 
@@ -28,6 +30,8 @@ export const AgentCaseSchema = z.object({
   language: LocaleSchema,
   category: z.string(),
   turns: z.array(TurnSchema).min(1),
+  /** For unanswerable cases: words an answer would need, absent from every document. */
+  absentTerms: z.array(z.string()).optional(),
   expect: z
     .object({
       intent: z.string().optional(),
