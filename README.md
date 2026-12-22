@@ -1,10 +1,16 @@
 # CareGuide AI
 
-A bilingual (Vietnamese / English) assistant for finding doctors and booking clinic appointments, built as a full-stack TypeScript reference project: conversational search over a real database, a transactional booking flow that only changes data after explicit user confirmation, and retrieval-augmented answers with citations.
+Find a doctor, compare fees and available times, and book a fictional appointment in Vietnamese or English. CareGuide AI searches a PostgreSQL directory and cites clinic documents when answering questions about parking, payment and cancellation policies.
 
 > **Demo only.** Every clinic, doctor, slot and appointment is fictional. CareGuide AI does not give medical advice, diagnose or triage, and must not be used with real patient data. In an emergency in Vietnam, call **115**.
 
-![Assistant: provider search and booking confirmation](docs/screenshots/assistant-booking.png)
+## Booking walkthrough
+
+In this 14-second demo, a patient searches for a dermatologist in Cầu Giấy, picks a time and reviews the fee and address. The appointment appears in **Lịch hẹn** only after the patient confirms. The recording uses the rule-based mock assistant and a local database.
+
+![CareGuide AI in Vietnamese. A search returns four doctors. The patient selects a slot, confirms the booking and opens the saved appointment.](docs/screenshots/careguide-booking.gif)
+
+[Try it locally](#try-the-demo) · [View a still image of the confirmation step](docs/screenshots/assistant-booking.png)
 
 ## What it does
 
@@ -61,6 +67,16 @@ pnpm demo
 - API and OpenAPI docs: http://127.0.0.1:4000/api/docs
 
 It is safe to run again: each step skips work that is already done.
+
+### Try the demo
+
+With the default mock settings, you can try both flows without an API key.
+
+1. Open the [assistant](http://127.0.0.1:3000/assistant) and send **Tìm bác sĩ da liễu ở Cầu Giấy**.
+2. Pick a time, check the summary and enter a fictional name such as **Nguyễn Văn Demo**. Select **Xác nhận đặt lịch** and match the booking code against [your appointments](http://127.0.0.1:3000/appointments). You can reschedule or cancel there.
+3. Start a new chat and ask **Is there parking at Moc Lan clinic?** Open a numbered citation to read the source document.
+
+To check the desktop and mobile flows in Playwright with an installed copy of Chrome, run `PW_CHANNEL=chrome pnpm test:e2e` from the repository root.
 
 ### Using a real model (optional)
 
