@@ -22,6 +22,8 @@ export interface EmbeddingConfig {
   googleApiKey?: string;
   /** Where the local model is cached (default: <repo>/.cache/transformers). */
   cacheDir?: string;
+  /** Local provider only: never contact the model hub; fail if the model is not cached. */
+  offline?: boolean;
 }
 
 export const DEFAULT_LOCAL_EMBEDDING_MODEL = 'Xenova/multilingual-e5-small';
@@ -43,14 +45,28 @@ export class LocalEmbeddings implements EmbeddingProvider {
     private readonly cacheDir: string = fileURLToPath(
       new URL('../../../../.cache/transformers', import.meta.url),
     ),
+    private readonly offline = false,
   ) {}
 
   private load() {
     this.extractor ??= (async () => {
-      const { pipeline } = await import('@huggingface/transformers');
+      const { env, pipeline } = await import('@huggingface/transformers');
+      if (this.offline) {
+        // Library-wide settings: some of its file checks ignore the options passed below.
+        env.allowRemoteModels = false;
+        env.cacheDir = this.cacheDir;
+      }
       const extractor = await pipeline('feature-extraction', this.model, {
         cache_dir: this.cacheDir,
         dtype: 'q8',
+        local_files_only: this.offline,
+      }).catch((cause: unknown) => {
+        if (!this.offline) throw cause;
+        throw new Error(
+          `The local embedding model "${this.model}" is not in the cache. Download it once ` +
+            'with: pnpm ai:ingest --embeddings local',
+          { cause },
+        );
       });
       return extractor as unknown as (
         texts: string[],
@@ -108,7 +124,11 @@ export async function createEmbeddingProvider(
     case 'none':
       return null;
     case 'local':
-      return new LocalEmbeddings(config.model ?? DEFAULT_LOCAL_EMBEDDING_MODEL, config.cacheDir);
+      return new LocalEmbeddings(
+        config.model ?? DEFAULT_LOCAL_EMBEDDING_MODEL,
+        config.cacheDir,
+        config.offline,
+      );
     case 'openai': {
       if (!config.openaiApiKey)
         throw new Error('EMBEDDING_PROVIDER=openai requires OPENAI_API_KEY');
