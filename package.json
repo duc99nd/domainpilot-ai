@@ -15,8 +15,8 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "test:integration": "pnpm --filter @careguide/database build && vitest run --config vitest.integration.config.ts",
-    "test:e2e": "playwright test",
+    "test:integration": "turbo run build --filter=@careguide/api... --output-logs=errors-only && vitest run --config vitest.integration.config.ts",
+    "test:e2e": "node scripts/e2e.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:up": "docker compose up -d --wait postgres",
@@ -26,7 +26,7 @@
     "ai:evaluate": "pnpm --filter @careguide/evaluations exec tsx src/evaluate-cli.ts",
     "demo": "node scripts/demo.mjs",
     "validate": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
-    "screenshots": "SCREENSHOTS=1 playwright test e2e/screenshots.spec.ts --project=desktop"
+    "screenshots": "SCREENSHOTS=1 node scripts/e2e.mjs e2e/screenshots.spec.ts --project=desktop"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

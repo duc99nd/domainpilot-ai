@@ -68,7 +68,7 @@ export function createHealthcareDomain({
       'UNKNOWN_CLINIC',
     ]),
     refuse(text) {
-      if (isEmergency(text))
+      if (isEmergency(text, { inClinic: true }))
         return {
           intent: 'emergency',
           notice: { kind: 'emergency', message: MESSAGES.notices.emergency },

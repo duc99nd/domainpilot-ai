@@ -2,11 +2,13 @@ import type { Locale } from '@careguide/shared';
 
 const vi = {
   meta: {
-    title: 'CareGuide AI — Trợ lý đặt lịch khám (demo)',
+    title: 'DomainPilot AI — Trợ lý hỗ trợ theo từng lĩnh vực (demo)',
     description:
-      'Bản demo mã nguồn mở: trợ lý song ngữ tìm bác sĩ, so sánh và đặt lịch khám mô phỏng trên dữ liệu hư cấu.',
+      'Trợ lý song ngữ cho đặt lịch khám và hỗ trợ cửa hàng trên dữ liệu hư cấu. Mỗi lĩnh vực có công cụ và kho tài liệu riêng.',
   },
   nav: {
+    main: 'Điều hướng chính',
+    chooseDomain: 'Chọn trợ lý',
     home: 'Trang chủ',
     assistant: 'Trợ lý',
     providers: 'Bác sĩ',
@@ -16,13 +18,6 @@ const vi = {
     settings: 'Cài đặt',
     menu: 'Mở menu',
     skip: 'Bỏ qua đến nội dung chính',
-  },
-  demo: {
-    banner:
-      'Bản demo: mọi phòng khám, bác sĩ và lịch hẹn đều là dữ liệu hư cấu. Không dùng cho tư vấn y tế. Cấp cứu: gọi 115.',
-    mockBadge: 'Chế độ mô phỏng',
-    mockHint: 'Câu trả lời được tạo bởi bộ quy tắc xác định, không phải mô hình ngôn ngữ.',
-    degradedBadge: 'Chế độ dự phòng',
   },
   common: {
     loading: 'Đang tải…',
@@ -45,59 +40,102 @@ const vi = {
     copy: 'Sao chép',
     copied: 'Đã sao chép',
   },
+  domains: {
+    healthcare: {
+      name: 'Y tế',
+      banner:
+        'Bản demo: mọi phòng khám, bác sĩ và lịch hẹn đều là hư cấu. Không dùng cho tư vấn y tế. Cấp cứu: gọi 115.',
+      home: {
+        example: 'Ví dụ: CareGuide AI, trợ lý hành chính cho các phòng khám hư cấu ở Hà Nội.',
+        abilities: [
+          'Tìm bác sĩ theo chuyên khoa, khu vực, chi phí và lịch trống',
+          'Trả lời về giờ mở cửa, gửi xe và giấy tờ, có nguồn dẫn',
+          'Đặt, đổi hoặc hủy lịch hẹn demo sau khi bạn xác nhận',
+        ],
+        open: 'Mở trợ lý y tế',
+        browse: 'Xem danh bạ bác sĩ',
+      },
+      assistant: {
+        title: 'Trợ lý đặt lịch',
+        bot: 'CareGuide',
+        placeholder: 'Ví dụ: Tìm bác sĩ nhi nói tiếng Anh ở Tây Hồ, sáng thứ Bảy',
+        emptyTitle: 'Bạn cần tìm bác sĩ hay đặt lịch?',
+        emptyBody:
+          'Hãy mô tả nhu cầu bằng lời của bạn. Trợ lý chỉ hỗ trợ việc hành chính, không tư vấn y tế.',
+        suggestions: [
+          'Tìm bác sĩ da liễu ở Cầu Giấy',
+          'Bác sĩ nhi nói tiếng Anh, sáng thứ Bảy',
+          'Phòng khám Mộc Lan có chỗ gửi xe không?',
+          'Bác sĩ tim mạch dưới 500 nghìn',
+          'Xem lịch hẹn của tôi',
+        ],
+      },
+    },
+    store: {
+      name: 'Hỗ trợ cửa hàng',
+      banner:
+        'Bản demo: cửa hàng Cobalt Lane, sản phẩm và đơn hàng đều là hư cấu. Không thu tiền, hoàn tiền hay gửi hàng.',
+      home: {
+        example: 'Ví dụ: Cobalt Lane, một cửa hàng điện tử hư cấu.',
+        abilities: ['Trả lời về đổi trả, giao hàng, bảo hành và thanh toán, có nguồn dẫn'],
+        open: 'Mở trợ lý cửa hàng',
+        browse: 'Xem chính sách cửa hàng',
+      },
+      assistant: {
+        title: 'Trợ lý cửa hàng',
+        bot: 'Cobalt Lane',
+        placeholder: 'Ví dụ: Tai nghe chưa mở hộp có trả lại được không?',
+        emptyTitle: 'Bạn cần hỏi gì về cửa hàng?',
+        emptyBody: 'Hãy hỏi về đổi trả, giao hàng, bảo hành hoặc thanh toán.',
+        suggestions: [
+          'Tai nghe chưa mở hộp có trả lại được không?',
+          'Phí giao hàng là bao nhiêu?',
+          'Bảo hành tai nghe bao lâu?',
+        ],
+      },
+    },
+  },
   home: {
-    eyebrow: 'Dự án mã nguồn mở · dữ liệu hư cấu',
-    title: 'Tìm bác sĩ và đặt lịch khám bằng hội thoại tự nhiên',
+    eyebrow: 'Bản demo · dữ liệu hư cấu',
+    title: 'Một nền tảng trợ lý, hai lĩnh vực hỗ trợ',
     subtitle:
-      'CareGuide AI hiểu yêu cầu tiếng Việt và tiếng Anh, tìm bác sĩ theo chuyên khoa, khu vực, giá và lịch trống, trả lời câu hỏi hành chính có trích dẫn, và chỉ đặt lịch khi bạn xác nhận.',
-    ctaAssistant: 'Mở trợ lý',
-    ctaDirectory: 'Xem danh bạ bác sĩ',
-    featuresTitle: 'Bạn có thể làm gì',
+      'DomainPilot AI là trợ lý song ngữ cho đặt lịch khám và hỗ trợ thương mại điện tử. Mỗi lĩnh vực có công cụ và kho tài liệu riêng. Người dùng xem lại và xác nhận trước khi có thay đổi.',
+    demosTitle: 'Chọn bản demo',
+    featuresTitle: 'Điểm chung của hai trợ lý',
     features: [
       {
-        title: 'Tìm kiếm có cấu trúc',
-        body: 'Lọc theo chuyên khoa, quận, phòng khám, giá, ngày, buổi, ngôn ngữ và hình thức khám — từ một câu nói.',
+        title: 'Tách biệt theo lĩnh vực',
+        body: 'Công cụ, tài liệu, hội thoại và thao tác chờ xác nhận gắn với một lĩnh vực. Đổi lĩnh vực sẽ mở cuộc trò chuyện mới.',
       },
       {
-        title: 'Lịch trống thật trong cơ sở dữ liệu',
-        body: 'Mọi bác sĩ, mức phí và khung giờ đều lấy từ Postgres. Trợ lý không tự bịa thông tin.',
+        title: 'Trả lời có trích dẫn',
+        body: 'Câu trả lời về chính sách dẫn tới tài liệu gốc, hoặc nói rõ khi không tìm thấy.',
       },
       {
-        title: 'Đặt lịch có xác nhận',
-        body: 'Trợ lý chỉ chuẩn bị bản tóm tắt. Lịch hẹn được tạo khi bạn bấm Xác nhận, có chống trùng và idempotency.',
+        title: 'Xác nhận trước khi thay đổi',
+        body: 'Trợ lý chỉ chuẩn bị bản tóm tắt. Dữ liệu demo chỉ thay đổi khi bạn bấm Xác nhận, và mỗi xác nhận chỉ dùng một lần.',
       },
       {
-        title: 'Hỏi đáp có trích dẫn',
-        body: 'Câu hỏi về giờ mở cửa, gửi xe, thanh toán… được trả lời từ kho tài liệu, kèm nguồn, hoặc nói rõ khi không tìm thấy.',
+        title: 'Tiếng Anh và tiếng Việt',
+        body: 'Giao diện và trợ lý dùng được cả hai ngôn ngữ, kể cả tiếng Việt không dấu.',
       },
     ],
     limitsTitle: 'Giới hạn có chủ đích',
     limits: [
       'Không chẩn đoán, không gợi ý thuốc hay điều trị, không phân loại triệu chứng.',
-      'Không lưu dữ liệu bệnh nhân thật; tên trong lịch hẹn là tên giả bạn tự nhập.',
-      'Lịch hẹn là mô phỏng và không được gửi tới phòng khám nào.',
+      'Không thu tiền, không hoàn tiền, không gửi hàng hay liên hệ phòng khám nào.',
+      'Mọi phòng khám, bác sĩ, sản phẩm và đơn hàng đều là hư cấu.',
     ],
-    stats: {
-      clinics: 'phòng khám',
-      providers: 'bác sĩ',
-      specialties: 'chuyên khoa',
-      documents: 'tài liệu',
-    },
   },
   assistant: {
-    title: 'Trợ lý đặt lịch',
     newChat: 'Cuộc trò chuyện mới',
     history: 'Lịch sử',
     noHistory: 'Chưa có cuộc trò chuyện.',
     deleteChat: 'Xoá cuộc trò chuyện',
-    placeholder: 'Ví dụ: Tìm bác sĩ nhi nói tiếng Anh ở Tây Hồ, sáng thứ Bảy',
     send: 'Gửi',
     stop: 'Dừng',
     retry: 'Thử lại',
     stopped: 'Đã dừng.',
-    emptyTitle: 'Bạn cần tìm bác sĩ hay đặt lịch?',
-    emptyBody:
-      'Hãy mô tả nhu cầu bằng lời của bạn. Trợ lý chỉ hỗ trợ việc hành chính, không tư vấn y tế.',
     error: 'Không thể nhận câu trả lời. Kiểm tra kết nối và thử lại.',
     rateLimited: 'Bạn gửi quá nhanh. Vui lòng chờ một chút.',
     inputHint: 'Enter để gửi · Shift+Enter để xuống dòng',
@@ -109,6 +147,10 @@ const vi = {
       comparing: 'Đang so sánh…',
       preparing_confirmation: 'Đang chuẩn bị xác nhận…',
       loading_appointments: 'Đang tải lịch hẹn…',
+      searching_products: 'Đang tìm sản phẩm…',
+      checking_stock: 'Đang kiểm tra tồn kho…',
+      loading_orders: 'Đang tải đơn hàng…',
+      checking_return: 'Đang kiểm tra điều kiện trả hàng…',
       writing_answer: 'Đang soạn câu trả lời…',
     },
     meta: {
@@ -118,21 +160,38 @@ const vi = {
       tokens: 'Token',
     },
     you: 'Bạn',
-    bot: 'CareGuide',
-    suggestions: [
-      'Tìm bác sĩ da liễu ở Cầu Giấy',
-      'Bác sĩ nhi nói tiếng Anh, sáng thứ Bảy',
-      'Phòng khám Mộc Lan có chỗ gửi xe không?',
-      'Bác sĩ tim mạch dưới 500 nghìn',
-      'Xem lịch hẹn của tôi',
-    ],
+    source: {
+      llm: { label: 'LLM', hint: 'Mô hình ngôn ngữ chọn công cụ và viết câu trả lời.' },
+      mixed: {
+        label: 'LLM + quy tắc',
+        hint: 'Mô hình ngôn ngữ thực hiện một phần; phần còn lại do quy tắc, nút bấm hoặc mẫu câu.',
+      },
+      rules: {
+        label: 'Chỉ quy tắc (mô phỏng)',
+        hint: 'Câu trả lời được tạo bởi bộ quy tắc xác định, không phải mô hình ngôn ngữ.',
+      },
+      action: { label: 'Thao tác nút', hint: 'Bạn đã bấm nút; không dùng mô hình ngôn ngữ.' },
+      guard: {
+        label: 'Quy tắc an toàn',
+        hint: 'Quy tắc an toàn trả lời trước khi mô hình hay công cụ nào chạy.',
+      },
+      fallback: {
+        label: 'Chế độ dự phòng',
+        hint: 'Có cấu hình mô hình ngôn ngữ nhưng kết quả của nó không được dùng (hết).',
+      },
+      unknown: { label: 'Không rõ nguồn', hint: 'Bản ghi cũ không lưu cách tạo câu trả lời.' },
+    },
     actionLabels: {
       show_slots: 'Xem lịch trống',
       select_slot: 'Chọn khung giờ',
       compare: 'So sánh bác sĩ',
+      compare_products: 'So sánh sản phẩm',
+      track_order: 'Theo dõi đơn hàng',
+      return_order: 'Trả hàng',
     },
   },
   cards: {
+    goToSource: (n: number) => `Đến nguồn ${n}`,
     providersFound: (n: number) => `${n} bác sĩ phù hợp`,
     showSlots: 'Xem lịch trống',
     details: 'Chi tiết',
@@ -194,6 +253,8 @@ const vi = {
     APPOINTMENT_OVERLAP: 'Bạn đã có lịch hẹn khác trùng thời gian này.',
     APPOINTMENT_LIMIT: 'Bạn đã đạt số lịch hẹn sắp tới tối đa cho bản demo.',
     CHANGE_WINDOW_CLOSED: 'Đã quá hạn để thay đổi lịch hẹn này.',
+    DOMAIN_MISMATCH: 'Cuộc trò chuyện này thuộc trợ lý khác. Hãy bắt đầu cuộc trò chuyện mới.',
+    ACTION_NOT_ALLOWED: 'Thao tác này không thuộc cuộc trò chuyện hiện tại.',
     VALIDATION_FAILED: 'Thông tin chưa hợp lệ.',
     NOT_FOUND: 'Không tìm thấy.',
     RATE_LIMITED: 'Bạn thao tác quá nhanh. Vui lòng chờ một chút.',
@@ -347,6 +408,9 @@ const vi = {
       'opening-hours': 'Giờ mở cửa',
       parking: 'Gửi xe',
       payment: 'Thanh toán',
+      shipping: 'Giao hàng',
+      returns: 'Đổi trả',
+      warranty: 'Bảo hành',
     } as Record<string, string>,
   },
   sourcesPage: {
@@ -354,6 +418,10 @@ const vi = {
       string,
       string
     >,
+    exampleQuery: {
+      healthcare: 'Phòng khám Mộc Lan có chỗ gửi xe không?',
+      store: 'Tai nghe chưa mở hộp có trả lại được không?',
+    },
     anyLanguage: 'Mọi ngôn ngữ',
     anyType: 'Mọi loại',
     resultsCount: (n: number) => `${n} kết quả`,
@@ -419,11 +487,13 @@ export type Dictionary = typeof vi;
 
 const en: Dictionary = {
   meta: {
-    title: 'CareGuide AI — Appointment assistant (demo)',
+    title: 'DomainPilot AI — Support assistants by domain (demo)',
     description:
-      'Open-source demo: a bilingual assistant that finds, compares and books simulated clinic appointments on fictional data.',
+      'A bilingual assistant for healthcare booking and store support on fictional data. Each domain has its own tools and knowledge base.',
   },
   nav: {
+    main: 'Main navigation',
+    chooseDomain: 'Choose an assistant',
     home: 'Home',
     assistant: 'Assistant',
     providers: 'Doctors',
@@ -433,13 +503,6 @@ const en: Dictionary = {
     settings: 'Settings',
     menu: 'Open menu',
     skip: 'Skip to main content',
-  },
-  demo: {
-    banner:
-      'Demo only: every clinic, doctor and appointment is fictional. Not medical advice. In an emergency call 115.',
-    mockBadge: 'Mock mode',
-    mockHint: 'Answers come from deterministic rules, not a language model.',
-    degradedBadge: 'Fallback mode',
   },
   common: {
     loading: 'Loading…',
@@ -462,59 +525,103 @@ const en: Dictionary = {
     copy: 'Copy',
     copied: 'Copied',
   },
+  domains: {
+    healthcare: {
+      name: 'Healthcare',
+      banner:
+        'Demo only: every clinic, doctor and appointment is fictional. Not medical advice. In an emergency call 115.',
+      home: {
+        example:
+          'Example: CareGuide AI, an administrative assistant for fictional clinics in Hanoi.',
+        abilities: [
+          'Find doctors by specialty, area, fee and availability',
+          'Answer questions about opening hours, parking and documents, with sources',
+          'Book, move or cancel demo appointments after you confirm',
+        ],
+        open: 'Open the healthcare assistant',
+        browse: 'Browse doctors',
+      },
+      assistant: {
+        title: 'Booking assistant',
+        bot: 'CareGuide',
+        placeholder: 'For example: English-speaking paediatrician in Tay Ho, Saturday morning',
+        emptyTitle: 'Looking for a doctor or an appointment?',
+        emptyBody:
+          'Describe what you need in your own words. The assistant helps with logistics only, not medical advice.',
+        suggestions: [
+          'Find a dermatologist in Cau Giay',
+          'English-speaking paediatrician on Saturday morning',
+          'Is there parking at Moc Lan clinic?',
+          'Cardiologist under 500,000 VND',
+          'Show my appointments',
+        ],
+      },
+    },
+    store: {
+      name: 'Store support',
+      banner:
+        'Demo only: the Cobalt Lane store, its products and orders are fictional. No payments, refunds or deliveries.',
+      home: {
+        example: 'Example: Cobalt Lane, a fictional electronics store.',
+        abilities: ['Answer questions about returns, shipping, warranty and payment, with sources'],
+        open: 'Open the store assistant',
+        browse: 'Read the store policies',
+      },
+      assistant: {
+        title: 'Store assistant',
+        bot: 'Cobalt Lane',
+        placeholder: 'For example: Can I return an unopened headset?',
+        emptyTitle: 'What would you like to know about the store?',
+        emptyBody: 'Ask about returns, shipping, warranty or payment.',
+        suggestions: [
+          'Can I return an unopened headset?',
+          'How much is shipping?',
+          'How long is the warranty on headphones?',
+        ],
+      },
+    },
+  },
   home: {
-    eyebrow: 'Open-source project · fictional data',
-    title: 'Find a doctor and book a visit in plain language',
+    eyebrow: 'Demo · fictional data',
+    title: 'One assistant platform, two support domains',
     subtitle:
-      'CareGuide AI understands Vietnamese and English, searches doctors by specialty, district, price and availability, answers administrative questions with citations, and only books when you confirm.',
-    ctaAssistant: 'Open the assistant',
-    ctaDirectory: 'Browse doctors',
-    featuresTitle: 'What you can do',
+      'DomainPilot AI is a bilingual assistant for healthcare booking and e-commerce support. Each domain has its own tools and knowledge base. Users review and confirm changes before they take effect.',
+    demosTitle: 'Choose a demo',
+    featuresTitle: 'What both assistants share',
     features: [
       {
-        title: 'Structured search',
-        body: 'Filter by specialty, district, clinic, price, date, time of day, language and consultation type — from one sentence.',
-      },
-      {
-        title: 'Real availability from the database',
-        body: 'Every doctor, fee and time slot comes from Postgres. The assistant never makes them up.',
-      },
-      {
-        title: 'Booking with explicit confirmation',
-        body: 'The assistant only prepares a summary. An appointment exists once you press Confirm, with duplicate protection and idempotency.',
+        title: 'Separated by domain',
+        body: 'Tools, documents, conversations and pending actions belong to one domain. Switching domains opens a new conversation.',
       },
       {
         title: 'Answers with citations',
-        body: 'Questions about opening hours, parking or payment are answered from the document base with sources, or it says it cannot find them.',
+        body: 'Policy answers link to the original document, or say that the information was not found.',
+      },
+      {
+        title: 'Confirmation before changes',
+        body: 'The assistant only prepares a summary. Demo data changes when you press Confirm, and each confirmation works once.',
+      },
+      {
+        title: 'English and Vietnamese',
+        body: 'The interface and both assistants work in either language, including Vietnamese typed without accents.',
       },
     ],
     limitsTitle: 'Deliberate limits',
     limits: [
       'No diagnosis, no medication or treatment advice, no symptom triage.',
-      'No real patient data; the name on an appointment is a made-up name you type.',
-      'Appointments are simulated and never sent to any clinic.',
+      'No payments, refunds or shipments, and no contact with any clinic.',
+      'Every clinic, doctor, product and order is fictional.',
     ],
-    stats: {
-      clinics: 'clinics',
-      providers: 'doctors',
-      specialties: 'specialties',
-      documents: 'documents',
-    },
   },
   assistant: {
-    title: 'Booking assistant',
     newChat: 'New conversation',
     history: 'History',
     noHistory: 'No conversations yet.',
     deleteChat: 'Delete conversation',
-    placeholder: 'For example: English-speaking paediatrician in Tay Ho, Saturday morning',
     send: 'Send',
     stop: 'Stop',
     retry: 'Retry',
     stopped: 'Stopped.',
-    emptyTitle: 'Looking for a doctor or an appointment?',
-    emptyBody:
-      'Describe what you need in your own words. The assistant helps with logistics only, not medical advice.',
     error: 'Could not get a reply. Check your connection and try again.',
     rateLimited: 'You are sending messages too quickly. Please wait a moment.',
     inputHint: 'Enter to send · Shift+Enter for a new line',
@@ -526,6 +633,10 @@ const en: Dictionary = {
       comparing: 'Comparing…',
       preparing_confirmation: 'Preparing confirmation…',
       loading_appointments: 'Loading appointments…',
+      searching_products: 'Searching products…',
+      checking_stock: 'Checking stock…',
+      loading_orders: 'Loading orders…',
+      checking_return: 'Checking the return…',
       writing_answer: 'Writing the answer…',
     },
     meta: {
@@ -535,21 +646,41 @@ const en: Dictionary = {
       tokens: 'Tokens',
     },
     you: 'You',
-    bot: 'CareGuide',
-    suggestions: [
-      'Find a dermatologist in Cau Giay',
-      'English-speaking paediatrician on Saturday morning',
-      'Is there parking at Moc Lan clinic?',
-      'Cardiologist under 500,000 VND',
-      'Show my appointments',
-    ],
+    source: {
+      llm: { label: 'LLM', hint: 'A language model chose the tools and wrote the answer.' },
+      mixed: {
+        label: 'LLM + rules',
+        hint: 'A language model did part of the turn; rules, a button or a template did the rest.',
+      },
+      rules: {
+        label: 'Rule-only (mock)',
+        hint: 'The answer comes from deterministic rules, not a language model.',
+      },
+      action: { label: 'UI action', hint: 'You pressed a button; no language model was used.' },
+      guard: {
+        label: 'Safety rule',
+        hint: 'A safety rule answered before any model or tool ran.',
+      },
+      fallback: {
+        label: 'Fallback mode',
+        hint: 'A language model is configured, but its output was not (fully) used.',
+      },
+      unknown: {
+        label: 'Source not recorded',
+        hint: 'This older record does not say how the answer was produced.',
+      },
+    },
     actionLabels: {
       show_slots: 'See availability',
       select_slot: 'Pick a slot',
       compare: 'Compare doctors',
+      compare_products: 'Compare products',
+      track_order: 'Track order',
+      return_order: 'Return order',
     },
   },
   cards: {
+    goToSource: (n: number) => `Go to source ${n}`,
     providersFound: (n: number) => `${n} matching doctor${n === 1 ? '' : 's'}`,
     showSlots: 'See availability',
     details: 'Details',
@@ -615,6 +746,8 @@ const en: Dictionary = {
     APPOINTMENT_OVERLAP: 'You already have another appointment at that time.',
     APPOINTMENT_LIMIT: 'You reached the maximum number of upcoming demo appointments.',
     CHANGE_WINDOW_CLOSED: 'It is too late to change this appointment.',
+    DOMAIN_MISMATCH: 'This conversation belongs to the other assistant. Please start a new one.',
+    ACTION_NOT_ALLOWED: 'This action is not part of the current conversation.',
     VALIDATION_FAILED: 'Some details are not valid.',
     NOT_FOUND: 'Not found.',
     RATE_LIMITED: 'Too many requests. Please wait a moment.',
@@ -769,6 +902,9 @@ const en: Dictionary = {
       'opening-hours': 'Opening hours',
       parking: 'Parking',
       payment: 'Payment',
+      shipping: 'Shipping',
+      returns: 'Returns',
+      warranty: 'Warranty',
     } as Record<string, string>,
   },
   sourcesPage: {
@@ -776,6 +912,10 @@ const en: Dictionary = {
       string,
       string
     >,
+    exampleQuery: {
+      healthcare: 'Is there parking at Moc Lan clinic?',
+      store: 'Can I return an unopened headset?',
+    },
     anyLanguage: 'Any language',
     anyType: 'Any type',
     resultsCount: (n: number) => `${n} result${n === 1 ? '' : 's'}`,

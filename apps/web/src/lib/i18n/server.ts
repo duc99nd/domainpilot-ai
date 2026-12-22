@@ -5,7 +5,8 @@ import { LOCALE_COOKIE, dictionaries } from './dictionaries';
 
 export async function getLocale(): Promise<Locale> {
   const value = (await cookies()).get(LOCALE_COOKIE)?.value;
-  return value === 'en' ? 'en' : 'vi';
+  // English unless the user has chosen Vietnamese in this browser.
+  return value === 'vi' ? 'vi' : 'en';
 }
 
 export async function getDictionary() {

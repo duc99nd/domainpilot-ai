@@ -12,7 +12,7 @@ export function extractiveAnswer(
   chunks.slice(0, 2).forEach((chunk, index) => {
     const sentences = chunk.content
       .split(/(?<=[.!?])\s+|\n+/)
-      .map((s) => s.replace(/^[-*\d.)\s]+/, '').trim())
+      .map((s) => s.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim())
       .filter((s) => s.length > 20);
     const scored = sentences
       .map((sentence, position) => ({

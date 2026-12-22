@@ -2,17 +2,21 @@
 
 import Link from 'next/link';
 import { FileText } from 'lucide-react';
-import type { Citation } from '@careguide/shared';
+import type { Citation, DomainId } from '@careguide/shared';
+import { sourceHref } from '@/lib/domain';
+import { languageName } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
 
 export function CitationsList({
   citations,
   anchorPrefix,
+  domain,
 }: {
   citations: Citation[];
   anchorPrefix: string;
+  domain: DomainId;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   if (citations.length === 0) return null;
   return (
     <section
@@ -31,7 +35,7 @@ export function CitationsList({
             </span>
             <div className="min-w-0">
               <Link
-                href={`/sources?doc=${encodeURIComponent(c.documentId)}`}
+                href={sourceHref(domain, c.documentId)}
                 className="flex items-center gap-1 font-medium hover:underline"
               >
                 <FileText className="size-3.5 shrink-0" aria-hidden />
@@ -42,7 +46,8 @@ export function CitationsList({
               </Link>
               <p className="line-clamp-2 text-xs text-muted-foreground">{c.snippet}</p>
               <p className="text-[11px] text-muted-foreground">
-                {c.clinicName ?? t.sources.general} · {c.docType} · {c.language.toUpperCase()}
+                {domain === 'healthcare' && `${c.clinicName ?? t.sources.general} · `}
+                {t.pages.docTypes[c.docType] ?? c.docType} · {languageName(c.language, locale)}
               </p>
             </div>
           </li>

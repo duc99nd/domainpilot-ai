@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
-import type { Citation } from '@careguide/shared';
+import type { Citation, DomainId } from '@careguide/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,7 +25,7 @@ interface SearchResponse {
 
 const pct = (value: number | null) => (value === null ? '—' : `${Math.round(value * 100)}%`);
 
-export function RetrievalPanel() {
+export function RetrievalPanel({ domain }: { domain: DomainId }) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState('hybrid');
@@ -40,7 +40,7 @@ export function RetrievalPanel() {
     setState('loading');
     setError(null);
     try {
-      const params = new URLSearchParams({ q: query.trim(), mode, k: '8' });
+      const params = new URLSearchParams({ domain, q: query.trim(), mode, k: '8' });
       if (language) params.set('language', language);
       setResponse(await api<SearchResponse>(`/knowledge/search?${params}`));
       setState('idle');
@@ -66,7 +66,7 @@ export function RetrievalPanel() {
             id="r-query"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t.assistant.suggestions[2]}
+            placeholder={t.sourcesPage.exampleQuery[domain]}
           />
         </div>
         <div className="grid gap-1.5">
@@ -160,7 +160,9 @@ export function RetrievalPanel() {
                             {t.pages.docTypes[r.docType] ?? r.docType}
                           </Badge>
                           <Badge variant="outline">{r.language}</Badge>
-                          <Badge variant="outline">{r.clinicName ?? t.sources.general}</Badge>
+                          {domain === 'healthcare' && (
+                            <Badge variant="outline">{r.clinicName ?? t.sources.general}</Badge>
+                          )}
                           <span className="text-muted-foreground">
                             {t.sourcesPage.score}: {r.score.toFixed(2)}
                           </span>

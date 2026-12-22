@@ -4,7 +4,7 @@ import base from '@careguide/config/eslint';
 
 export default [
   ...base,
-  { ignores: ['.next/**', 'next-env.d.ts'] },
+  { ignores: ['.next/**', '.next-e2e/**', 'next-env.d.ts'] },
   {
     plugins: { '@next/next': nextPlugin, 'react-hooks': reactHooks },
     rules: {

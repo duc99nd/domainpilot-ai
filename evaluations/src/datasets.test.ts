@@ -13,7 +13,8 @@ import { stem } from './metrics.js';
 
 const ROOT = fileURLToPath(new URL('../../data/knowledge-base', import.meta.url));
 const documents = (readdirSync(ROOT, { recursive: true }) as string[])
-  .filter((path) => path.endsWith('.md'))
+  // These datasets ask the healthcare assistant, which never reads the store policies.
+  .filter((path) => path.endsWith('.md') && !path.startsWith('store/'))
   .map((path) => ({ stem: stem(path), text: readFileSync(join(ROOT, path), 'utf8') }));
 const stems = new Set(documents.map((d) => d.stem));
 

@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConversationStateSchema } from '@careguide/shared';
-import {
-  clinicAlias,
-  extractFees,
-  understandRuleBased,
-  type NluVocabulary,
-} from './nlu.js';
+import { clinicAlias, extractFees, understandRuleBased, type NluVocabulary } from './nlu.js';
 import { guardInput as guard } from '../../agent/guard.js';
 import { parseAmount } from '../../agent/text-match.js';
 import { createHealthcareDomain } from './index.js';

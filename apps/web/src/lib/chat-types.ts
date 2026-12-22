@@ -7,6 +7,7 @@ import type {
   ConfirmActionResult,
   Comparison,
   ConfirmationSummary,
+  DomainId,
   ProviderDetails,
   ProviderSummary,
   ResponseMeta,
@@ -57,6 +58,7 @@ export type CareMessage = UIMessage<CareMetadata, CareDataTypes>;
 
 /** Callbacks a card can use to continue the conversation. */
 export interface ChatActions {
+  domain: DomainId;
   conversationId?: string;
   sendText?: (text: string) => void;
   sendAction?: (action: ChatAction, label: string) => void;

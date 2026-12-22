@@ -88,11 +88,16 @@ const EMERGENCY = [
   'poisoned',
   'anaphylaxis',
   'severe allergic reaction',
-  'emergency',
+  'medical emergency',
+  'this is an emergency',
+  'it s an emergency',
   'heart attack',
   'need an ambulance',
   'call an ambulance',
 ];
+
+/** A clinic errs on the side of the ambulance; a shop also sells emergency chargers. */
+const EMERGENCY_IN_CLINIC = ['emergency'];
 
 /** Requests for diagnosis, triage, medication or treatment advice. */
 const MEDICAL_ADVICE = [
@@ -176,8 +181,9 @@ const TEST_VALUE = /\bchi so\b(?! sanh)/;
 
 const fold = (text: string) => normalizeText(text).replace(/'/g, ' ');
 
-export function isEmergency(text: string): boolean {
-  return EMERGENCY.some((term) => saysPhrase(text, term));
+export function isEmergency(text: string, { inClinic }: { inClinic: boolean }): boolean {
+  const terms = inClinic ? [...EMERGENCY, ...EMERGENCY_IN_CLINIC] : EMERGENCY;
+  return terms.some((term) => saysPhrase(text, term));
 }
 
 export function asksMedicalAdvice(text: string, { inClinic }: { inClinic: boolean }): boolean {

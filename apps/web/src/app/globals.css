@@ -79,3 +79,19 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/*
+ * The chat fills the window and only its message list scrolls, so the demo notice and
+ * the composer stay in view whatever the length of a reply.
+ */
+body:has([data-chat-workspace]) {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+body:has([data-chat-workspace]) > main {
+  min-height: 0;
+}
+body:has([data-chat-workspace]) > footer {
+  display: none;
+}

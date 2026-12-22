@@ -8,7 +8,7 @@
     "dev": "node ../../scripts/dev-api.mjs",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src",
+    "lint": "eslint src test",
     "test": "vitest run src --passWithNoTests"
   },
   "dependencies": {

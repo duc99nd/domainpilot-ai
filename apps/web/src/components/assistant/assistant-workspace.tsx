@@ -3,11 +3,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { History, MessageSquarePlus, Trash2 } from 'lucide-react';
+import type { DomainId } from '@careguide/shared';
+import { DOMAIN_ICONS } from '@/components/layout/domain-icons';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import type { CareMessage } from '@/lib/chat-types';
+import { assistantHref } from '@/lib/domain';
+import { useDomain } from '@/lib/domain-client';
 import { formatDateTime } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
 import { cn } from '@/lib/utils';
@@ -40,8 +45,16 @@ function toUiMessages(stored: StoredMessage[]): CareMessage[] {
   })) as CareMessage[];
 }
 
+/** One workspace per domain: nothing in its state survives a switch to the other one. */
 export function AssistantWorkspace() {
+  const domain = useDomain();
+  return <DomainWorkspace key={domain} domain={domain} />;
+}
+
+function DomainWorkspace({ domain }: { domain: DomainId }) {
   const { t, locale } = useI18n();
+  const copy = t.domains[domain].assistant;
+  const Icon = DOMAIN_ICONS[domain];
   const router = useRouter();
   const params = useSearchParams();
   const requested = params.get('c');
@@ -50,10 +63,10 @@ export function AssistantWorkspace() {
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const refresh = useCallback(() => {
-    api<ConversationSummary[]>('/conversations')
+    api<ConversationSummary[]>(`/conversations?domain=${domain}`)
       .then(setConversations)
       .catch(() => setConversations([]));
-  }, []);
+  }, [domain]);
 
   useEffect(() => refresh(), [refresh]);
 
@@ -64,8 +77,13 @@ export function AssistantWorkspace() {
       return;
     }
     if (active?.id === requested) return;
-    api<{ messages: StoredMessage[] }>(`/conversations/${requested}`)
-      .then((c) => !cancelled && setActive({ id: requested, messages: toUiMessages(c.messages) }))
+    api<{ domain: DomainId; messages: StoredMessage[] }>(`/conversations/${requested}`)
+      .then((c) => {
+        if (cancelled) return;
+        // The stored domain wins: older links name none, and a URL may name the wrong one.
+        if (c.domain !== domain) router.replace(assistantHref(c.domain, requested));
+        else setActive({ id: requested, messages: toUiMessages(c.messages) });
+      })
       .catch(() => !cancelled && setActive({ id: crypto.randomUUID(), messages: [] }));
     return () => {
       cancelled = true;
@@ -76,9 +94,9 @@ export function AssistantWorkspace() {
   const open = (id: string | null) => {
     setHistoryOpen(false);
     if (id === null) {
-      router.push('/assistant');
+      router.push(assistantHref(domain));
       setActive({ id: crypto.randomUUID(), messages: [] });
-    } else router.push(`/assistant?c=${id}`);
+    } else router.push(assistantHref(domain, id));
   };
 
   const remove = async (id: string) => {
@@ -140,32 +158,39 @@ export function AssistantWorkspace() {
   );
 
   return (
-    <div className="flex h-[calc(100dvh-7.5rem)] min-h-[28rem]">
+    <div className="flex min-h-0 flex-1" data-chat-workspace data-domain={domain}>
       <aside className="hidden w-72 shrink-0 border-r p-3 lg:block">{sidebar}</aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-2 border-b px-4 py-2 lg:hidden">
+        <div className="flex items-center gap-2 border-b px-4 py-2">
+          <h1 className="min-w-0 truncate text-sm font-semibold">{copy.title}</h1>
+          <Badge variant="secondary" className="gap-1" data-testid="chat-domain">
+            <Icon className="size-3.5" aria-hidden />
+            {t.domains[domain].name}
+          </Badge>
+          <span className="flex-1" />
           <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
             <SheetTrigger asChild>
-              <Button size="sm" variant="outline">
+              <Button size="sm" variant="outline" className="lg:hidden">
                 <History aria-hidden />
-                {t.assistant.history}
+                <span className="sr-only sm:not-sr-only">{t.assistant.history}</span>
               </Button>
             </SheetTrigger>
             <SheetContent side="left" className="w-80 p-3">
               <SheetHeader className="p-0">
-                <SheetTitle>{t.assistant.title}</SheetTitle>
+                <SheetTitle>{copy.title}</SheetTitle>
               </SheetHeader>
               {sidebar}
             </SheetContent>
           </Sheet>
-          <Button size="sm" variant="ghost" onClick={() => open(null)}>
+          <Button size="sm" variant="ghost" className="lg:hidden" onClick={() => open(null)}>
             <MessageSquarePlus aria-hidden />
-            {t.assistant.newChat}
+            <span className="sr-only sm:not-sr-only">{t.assistant.newChat}</span>
           </Button>
         </div>
         {active ? (
           <ChatThread
             key={active.id}
+            domain={domain}
             conversationId={active.id}
             initialMessages={active.messages}
             onTurnFinished={refresh}

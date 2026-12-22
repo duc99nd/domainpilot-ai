@@ -5,6 +5,8 @@ import type { NextConfig } from 'next';
 const apiOrigin = process.env['API_ORIGIN'] ?? 'http://127.0.0.1:4000';
 
 const config: NextConfig = {
+  // Browser tests and recordings build into a folder of their own; see scripts/e2e.mjs.
+  distDir: process.env['NEXT_DIST_DIR'] ?? '.next',
   reactStrictMode: true,
   poweredByHeader: false,
   devIndicators: false,

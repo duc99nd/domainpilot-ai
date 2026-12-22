@@ -1,23 +1,34 @@
 import { expect, test } from '@playwright/test';
+import { chooseLanguage } from './helpers';
 
-test('landing page shows the demo notice and real catalogue counts @mobile', async ({ page }) => {
+test('landing page offers both demos and shows the demo notice @mobile', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByTestId('demo-notice')).toContainText('115');
-  await expect(page.getByTestId('home-stats')).toContainText('30');
-  await page.getByTestId('cta-assistant').click();
-  await expect(page).toHaveURL(/\/assistant/);
+  await expect(page.getByTestId('demo-notice')).toContainText('fictional');
+  await page.getByTestId('cta-store').click();
+  await expect(page).toHaveURL(/\/assistant\?domain=store/);
+  await expect(page.getByTestId('chat-domain')).toHaveText('Store support');
 });
 
-test('switches the interface language', async ({ page }) => {
+test('starts in English and keeps an explicit choice across pages and reloads', async ({
+  page,
+}) => {
   await page.goto('/');
-  await page.getByTestId('locale-en').click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Find a doctor');
-  await page.getByTestId('locale-vi').click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Tìm bác sĩ');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('One assistant platform');
+  await chooseLanguage(page, 'vi');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Một nền tảng trợ lý');
+  await page.goto('/assistant?domain=store');
+  await expect(page.getByTestId('chat-domain')).toHaveText('Hỗ trợ cửa hàng');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+  await chooseLanguage(page, 'en');
+  await page.goto('/providers');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Doctor directory');
 });
 
 test('filters the directory and opens a provider with live availability', async ({ page }) => {
   await page.goto('/providers');
+  await chooseLanguage(page, 'vi');
   await page.getByLabel(/Chuyên khoa|Specialty/).selectOption('cardiology');
   await expect(page).toHaveURL(/specialty=cardiology/);
   const first = page.getByTestId('provider-card').first();

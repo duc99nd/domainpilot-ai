@@ -131,7 +131,7 @@ export default async function EvaluationsPage() {
                         <span className="inline-flex items-center gap-1.5">
                           {run.mode}
                           {isMockRun(run.mode) && (
-                            <Badge variant="outline">{t.demo.mockBadge}</Badge>
+                            <Badge variant="outline">{t.assistant.source.rules.label}</Badge>
                           )}
                         </span>
                       </td>

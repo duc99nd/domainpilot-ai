@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import type { DomainId } from '@careguide/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,7 +15,8 @@ import {
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { sourceHref } from '@/lib/domain';
+import { formatDateTime, languageName } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
 import { NativeSelect } from './native-select';
 
@@ -42,10 +44,15 @@ interface DetailResponse extends Omit<KnowledgeDocument, 'chunks'> {
   }>;
 }
 
-export function DocumentsTable({ documents }: { documents: KnowledgeDocument[] }) {
+export function DocumentsTable({
+  domain,
+  documents,
+}: {
+  domain: DomainId;
+  documents: KnowledgeDocument[];
+}) {
   const { t, locale } = useI18n();
   const router = useRouter();
-  const pathname = usePathname();
   const params = useSearchParams();
   const openId = params.get('doc');
   const [language, setLanguage] = useState('');
@@ -65,7 +72,7 @@ export function DocumentsTable({ documents }: { documents: KnowledgeDocument[] }
   useEffect(() => {
     if (!openId) return;
     let cancelled = false;
-    api<DetailResponse>(`/knowledge/documents/${encodeURIComponent(openId)}`)
+    api<DetailResponse>(`/knowledge/documents/${encodeURIComponent(openId)}?domain=${domain}`)
       .then((d) => !cancelled && setDetail(d))
       .catch((err) => !cancelled && setError(errorMessage(err, t.errors)));
     return () => {
@@ -73,11 +80,10 @@ export function DocumentsTable({ documents }: { documents: KnowledgeDocument[] }
       setDetail(null);
       setError(null);
     };
-  }, [openId, t.errors]);
+  }, [domain, openId, t.errors]);
 
-  const open = (id: string) =>
-    router.replace(`${pathname}?doc=${encodeURIComponent(id)}`, { scroll: false });
-  const close = () => router.replace(pathname, { scroll: false });
+  const open = (id: string) => router.replace(sourceHref(domain, id), { scroll: false });
+  const close = () => router.replace(sourceHref(domain), { scroll: false });
 
   return (
     <section aria-labelledby="docs-title" className="rounded-lg border bg-card p-4">
@@ -129,9 +135,11 @@ export function DocumentsTable({ documents }: { documents: KnowledgeDocument[] }
               <th scope="col" className="py-2 pr-3 font-medium">
                 {t.sourcesPage.document}
               </th>
-              <th scope="col" className="py-2 pr-3 font-medium">
-                {t.sourcesPage.clinic}
-              </th>
+              {domain === 'healthcare' && (
+                <th scope="col" className="py-2 pr-3 font-medium">
+                  {t.sourcesPage.clinic}
+                </th>
+              )}
               <th scope="col" className="py-2 pr-3 font-medium">
                 {t.sourcesPage.type}
               </th>
@@ -161,11 +169,13 @@ export function DocumentsTable({ documents }: { documents: KnowledgeDocument[] }
                     {d.sourcePath}
                   </div>
                 </td>
-                <td className="py-2 pr-3">{d.clinic?.name ?? t.sources.general}</td>
+                {domain === 'healthcare' && (
+                  <td className="py-2 pr-3">{d.clinic?.name ?? t.sources.general}</td>
+                )}
                 <td className="py-2 pr-3">
                   <div className="flex flex-wrap gap-1">
                     <Badge variant="secondary">{t.pages.docTypes[d.docType] ?? d.docType}</Badge>
-                    <Badge variant="outline">{d.language}</Badge>
+                    <Badge variant="outline">{languageName(d.language, locale)}</Badge>
                   </div>
                 </td>
                 <td className="py-2 pr-3 text-right">{d.chunks}</td>

@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { CitationMarker } from './citation-marker';
 
 /**
  * Minimal, safe renderer for assistant text: paragraphs, "- " lists, **bold**
@@ -7,11 +8,12 @@ import { Fragment, type ReactNode } from 'react';
 export function RichText({
   text,
   citationPrefix,
-  maxCitation,
+  citations,
 }: {
   text: string;
   citationPrefix: string;
-  maxCitation: number;
+  /** Numbers of the sources listed below the text; other markers stay plain text. */
+  citations: readonly number[];
 }) {
   const blocks = text.split(/\n{2,}/).filter((b) => b.trim());
   return (
@@ -22,7 +24,7 @@ export function RichText({
           return (
             <ul key={i} className="ml-5 list-disc space-y-1">
               {lines.map((l, j) => (
-                <li key={j}>{inline(l.replace(/^\s*[-•]\s+/, ''), citationPrefix, maxCitation)}</li>
+                <li key={j}>{inline(l.replace(/^\s*[-•]\s+/, ''), citationPrefix, citations)}</li>
               ))}
             </ul>
           );
@@ -32,7 +34,7 @@ export function RichText({
             {lines.map((l, j) => (
               <Fragment key={j}>
                 {j > 0 && <br />}
-                {inline(l, citationPrefix, maxCitation)}
+                {inline(l, citationPrefix, citations)}
               </Fragment>
             ))}
           </p>
@@ -42,7 +44,7 @@ export function RichText({
   );
 }
 
-function inline(text: string, prefix: string, max: number): ReactNode[] {
+function inline(text: string, prefix: string, citations: readonly number[]): ReactNode[] {
   const out: ReactNode[] = [];
   const pattern = /\*\*([^*]+)\*\*|\[(\d{1,2})\]/g;
   let last = 0;
@@ -52,15 +54,8 @@ function inline(text: string, prefix: string, max: number): ReactNode[] {
     else {
       const n = Number(match[2]);
       out.push(
-        n >= 1 && n <= max ? (
-          <a
-            key={match.index}
-            href={`#${prefix}-${n}`}
-            className="mx-0.5 inline-flex size-4 -translate-y-1 items-center justify-center rounded bg-primary/10 align-baseline text-[10px] font-semibold text-primary no-underline hover:bg-primary/20"
-            aria-label={`Source ${n}`}
-          >
-            {n}
-          </a>
+        citations.includes(n) ? (
+          <CitationMarker key={match.index} targetId={`${prefix}-${n}`} index={n} />
         ) : (
           match[0]
         ),

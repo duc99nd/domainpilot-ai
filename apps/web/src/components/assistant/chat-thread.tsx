@@ -3,28 +3,38 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
-import { ArrowUp, LoaderCircle, MessageCircleHeart, Square } from 'lucide-react';
-import type { ChatAction, StatusStep } from '@careguide/shared';
+import { ArrowUp, LoaderCircle, Square } from 'lucide-react';
+import type { ChatAction, DomainId, StatusStep } from '@careguide/shared';
+import { DOMAIN_ICONS } from '@/components/layout/domain-icons';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { CareMessage, ChatActions } from '@/lib/chat-types';
+import { assistantHref } from '@/lib/domain';
 import { useI18n } from '@/lib/i18n/client';
 import { readSimulateOutage } from '@/lib/settings';
 import { MessageView } from './message-view';
 
 interface Props {
+  domain: DomainId;
   conversationId: string;
   initialMessages: CareMessage[];
   onTurnFinished: () => void;
 }
 
-export function ChatThread({ conversationId, initialMessages, onTurnFinished }: Props) {
+/** Distance from the end, in pixels, within which a reader still counts as following. */
+const FOLLOW_DISTANCE = 80;
+
+export function ChatThread({ domain, conversationId, initialMessages, onTurnFinished }: Props) {
   const { t, locale } = useI18n();
+  const copy = t.domains[domain].assistant;
+  const Icon = DOMAIN_ICONS[domain];
   const [input, setInput] = useState('');
   const [step, setStep] = useState<StatusStep | null>(null);
   const localeRef = useRef(locale);
   localeRef.current = locale;
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** False while the reader has scrolled up: new content must not pull them down. */
+  const following = useRef(true);
 
   // The API expects { conversationId, locale, text | action }; the chat id is the conversation id.
   const transport = useMemo(
@@ -42,6 +52,7 @@ export function ChatThread({ conversationId, initialMessages, onTurnFinished }: 
           return {
             body: {
               conversationId: id,
+              domain,
               locale: localeRef.current,
               ...(action ? { action } : { text }),
               ...(readSimulateOutage() ? { simulateOutage: true } : {}),
@@ -49,7 +60,7 @@ export function ChatThread({ conversationId, initialMessages, onTurnFinished }: 
           };
         },
       }),
-    [],
+    [domain],
   );
 
   const { messages, sendMessage, status, stop, regenerate, error, clearError } =
@@ -69,25 +80,30 @@ export function ChatThread({ conversationId, initialMessages, onTurnFinished }: 
 
   const busy = status === 'submitted' || status === 'streaming';
 
+  // Moves the message list only. `scrollIntoView` would also scroll the document and push
+  // the demo notice out of view.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, step]);
+    const list = listRef.current;
+    if (list && following.current) list.scrollTop = list.scrollHeight;
+  }, [messages, step, status]);
 
   const sendText = (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
     clearError();
+    following.current = true;
     if (messages.length === 0)
-      window.history.replaceState(null, '', `/assistant?c=${conversationId}`);
+      window.history.replaceState(null, '', assistantHref(domain, conversationId));
     void sendMessage({ text: trimmed });
     setInput('');
   };
   const sendAction = (action: ChatAction, label: string) => {
     if (busy) return;
     clearError();
+    following.current = true;
     void sendMessage({ text: label, metadata: { action } });
   };
-  const actions: ChatActions = { conversationId, sendText, sendAction, disabled: busy };
+  const actions: ChatActions = { domain, conversationId, sendText, sendAction, disabled: busy };
 
   const errorText = error
     ? /429|Too Many|RATE_LIMITED/i.test(error.message)
@@ -98,22 +114,31 @@ export function ChatThread({ conversationId, initialMessages, onTurnFinished }: 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex-1 overflow-y-auto" aria-live="polite" aria-busy={busy}>
+      <div
+        ref={listRef}
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        aria-live="polite"
+        aria-busy={busy}
+        data-testid="message-list"
+        data-message-list
+        onScroll={(e) => {
+          const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+          following.current = scrollHeight - scrollTop - clientHeight < FOLLOW_DISTANCE;
+        }}
+      >
         <div className="mx-auto grid max-w-3xl gap-6 px-4 py-6">
           {messages.length === 0 && (
             <div
               className="grid justify-items-center gap-4 py-10 text-center"
               data-testid="chat-empty"
             >
-              <MessageCircleHeart className="size-10 text-primary" aria-hidden />
+              <Icon className="size-10 text-primary" aria-hidden />
               <div>
-                <h2 className="text-xl font-semibold">{t.assistant.emptyTitle}</h2>
-                <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                  {t.assistant.emptyBody}
-                </p>
+                <h2 className="text-xl font-semibold">{copy.emptyTitle}</h2>
+                <p className="mt-1 max-w-md text-sm text-muted-foreground">{copy.emptyBody}</p>
               </div>
               <div className="flex max-w-xl flex-wrap justify-center gap-2">
-                {t.assistant.suggestions.map((s) => (
+                {copy.suggestions.map((s) => (
                   <Button
                     key={s}
                     variant="outline"
@@ -159,7 +184,6 @@ export function ChatThread({ conversationId, initialMessages, onTurnFinished }: 
               </Button>
             </div>
           )}
-          <div ref={bottomRef} />
         </div>
       </div>
       <div className="border-t bg-background/95 px-4 py-3">
@@ -171,7 +195,7 @@ export function ChatThread({ conversationId, initialMessages, onTurnFinished }: 
           }}
         >
           <label htmlFor="chat-input" className="sr-only">
-            {t.assistant.placeholder}
+            {copy.placeholder}
           </label>
           <Textarea
             id="chat-input"
@@ -184,7 +208,7 @@ export function ChatThread({ conversationId, initialMessages, onTurnFinished }: 
                 sendText(input);
               }
             }}
-            placeholder={t.assistant.placeholder}
+            placeholder={copy.placeholder}
             maxLength={2000}
             rows={1}
             className="max-h-40 min-h-11 resize-none"

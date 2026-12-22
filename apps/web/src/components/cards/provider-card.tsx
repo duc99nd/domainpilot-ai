@@ -72,7 +72,7 @@ export function ProviderCard({
           <div className="text-xs text-muted-foreground">{t.common.fee}</div>
         </div>
       </div>
-      <ul className="grid gap-1 text-sm text-muted-foreground">
+      <ul className="grid grid-cols-1 gap-1 text-sm text-muted-foreground">
         <li className="flex items-center gap-2">
           <Building2 className="size-4 shrink-0" aria-hidden />
           <span className="truncate">{provider.clinic.name}</span>

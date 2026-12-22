@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { DemoNotice } from '@/components/layout/demo-notice';
 import { SiteHeader } from '@/components/layout/site-header';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { DomainProvider } from '@/lib/domain-client';
+import { rememberedDomain } from '@/lib/domain-server';
 import { I18nProvider } from '@/lib/i18n/client';
 import { getDictionary } from '@/lib/i18n/server';
 import './globals.css';
@@ -11,7 +13,7 @@ import './globals.css';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
   return {
-    title: { default: t.meta.title, template: `%s · CareGuide AI` },
+    title: { default: t.meta.title, template: `%s · DomainPilot AI` },
     description: t.meta.description,
     robots: { index: false, follow: false },
   };
@@ -31,25 +33,27 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           {t.nav.skip}
         </a>
         <I18nProvider locale={locale}>
-          <TooltipProvider>
-            <SiteHeader />
-            <DemoNotice text={t.demo.banner} />
-            <main id="main" className="flex flex-1 flex-col">
-              {children}
-            </main>
-            <footer className="border-t text-xs text-muted-foreground">
-              <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4">
-                <span>{t.footer.note}</span>
-                <Link
-                  href="/api/docs"
-                  className="underline-offset-4 hover:underline"
-                  prefetch={false}
-                >
-                  {t.footer.api}
-                </Link>
-              </div>
-            </footer>
-          </TooltipProvider>
+          <DomainProvider remembered={await rememberedDomain()}>
+            <TooltipProvider>
+              <SiteHeader />
+              <DemoNotice />
+              <main id="main" className="flex flex-1 flex-col">
+                {children}
+              </main>
+              <footer className="border-t text-xs text-muted-foreground">
+                <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4">
+                  <span>{t.footer.note}</span>
+                  <Link
+                    href="/api/docs"
+                    className="underline-offset-4 hover:underline"
+                    prefetch={false}
+                  >
+                    {t.footer.api}
+                  </Link>
+                </div>
+              </footer>
+            </TooltipProvider>
+          </DomainProvider>
         </I18nProvider>
       </body>
     </html>

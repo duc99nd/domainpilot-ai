@@ -14,6 +14,11 @@ export function formatDateTime(iso: string, locale: Locale): string {
   }).format(new Date(iso));
 }
 
+/** "Vietnamese", "tiếng Việt", …: the language a source is really written in. */
+export function languageName(language: string, locale: Locale): string {
+  return new Intl.DisplayNames([locale], { type: 'language' }).of(language) ?? language;
+}
+
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
   return ((parts.at(-2)?.[0] ?? '') + (parts.at(-1)?.[0] ?? '')).toUpperCase();

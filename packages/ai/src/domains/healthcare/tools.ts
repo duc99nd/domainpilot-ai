@@ -124,7 +124,7 @@ export function createHealthcareTools(
       effect: 'read',
       status: 'searching_providers',
       lookup: true,
-      async execute(filter, ctx) {
+      async execute(filter) {
         const clinics = await directory.searchClinics(filter);
         return {
           raw: clinics,

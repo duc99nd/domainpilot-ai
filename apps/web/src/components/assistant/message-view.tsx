@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { CareMessage, ChatActions } from '@/lib/chat-types';
+import { turnSource } from '@/lib/turn-source';
 import { useI18n } from '@/lib/i18n/client';
 import { cn } from '@/lib/utils';
 import {
@@ -62,8 +63,8 @@ export function MessageView({ message, actions, isLast, streaming, onRetry }: Pr
   return (
     <div className="flex gap-2" data-testid="assistant-message">
       <Bot className="mt-1 size-5 shrink-0 text-primary" aria-hidden />
-      <div className="grid min-w-0 flex-1 gap-3">
-        <span className="sr-only">{t.assistant.bot}</span>
+      <div className="grid min-w-0 flex-1 grid-cols-1 gap-3">
+        <span className="sr-only">{t.domains[actions.domain].assistant.bot}</span>
         {message.parts.map((part, i) => {
           const key = `${part.type}-${i}`;
           switch (part.type) {
@@ -94,10 +95,14 @@ export function MessageView({ message, actions, isLast, streaming, onRetry }: Pr
             className="rounded-2xl rounded-tl-sm bg-card px-4 py-3 shadow-xs ring-1 ring-border"
             data-testid="assistant-text"
           >
-            <RichText text={text} citationPrefix={prefix} maxCitation={citations.length} />
+            <RichText
+              text={text}
+              citationPrefix={prefix}
+              citations={citations.map((c) => c.index)}
+            />
           </div>
         )}
-        <CitationsList citations={citations} anchorPrefix={prefix} />
+        <CitationsList citations={citations} anchorPrefix={prefix} domain={actions.domain} />
         {suggestions?.type === 'data-suggestions' && !streaming && (
           <div className="flex flex-wrap gap-2" aria-label={t.cards.suggestions}>
             {suggestions.data.items.map((s) => (
@@ -138,26 +143,7 @@ function MessageFooter({
   const meta = message.metadata;
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      {meta?.degraded ? (
-        <Badge
-          variant="outline"
-          className="border-warning-foreground/30 bg-warning text-warning-foreground"
-          data-testid="degraded-badge"
-        >
-          {t.demo.degradedBadge}
-        </Badge>
-      ) : meta?.mock ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Badge variant="outline" tabIndex={0} data-testid="mock-badge">
-              {t.demo.mockBadge}
-            </Badge>
-          </TooltipTrigger>
-          <TooltipContent>{t.demo.mockHint}</TooltipContent>
-        </Tooltip>
-      ) : meta?.model ? (
-        <Badge variant="outline">{meta.model}</Badge>
-      ) : null}
+      {meta && <SourceBadge meta={meta} />}
       {meta?.latencyMs !== undefined && (
         <span>
           {t.assistant.meta.latency} {Math.round(meta.latencyMs)} ms
@@ -166,8 +152,8 @@ function MessageFooter({
           {meta.toolCalls &&
             meta.toolCalls.length > 0 &&
             ` · ${t.assistant.meta.tools}: ${meta.toolCalls.join(', ')}`}
-          {meta.inputTokens != null &&
-            ` · ${t.assistant.meta.tokens} ${meta.inputTokens}/${meta.outputTokens ?? 0}`}
+          {(meta.inputTokens != null || meta.outputTokens != null) &&
+            ` · ${t.assistant.meta.tokens} ${meta.inputTokens ?? '?'}/${meta.outputTokens ?? '?'}`}
         </span>
       )}
       <span className={cn('ml-auto flex gap-1')}>
@@ -201,5 +187,33 @@ function MessageFooter({
         )}
       </span>
     </div>
+  );
+}
+
+/** Who produced a turn, from what the server recorded rather than from its configuration. */
+function SourceBadge({ meta }: { meta: NonNullable<CareMessage['metadata']> }) {
+  const { t } = useI18n();
+  const source = turnSource(meta);
+  const { label, hint } = t.assistant.source[source];
+  const usesModel = source === 'llm' || source === 'mixed';
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge
+          variant="outline"
+          tabIndex={0}
+          data-testid="source-badge"
+          data-source={source}
+          className={cn(
+            source === 'fallback' &&
+              'border-warning-foreground/30 bg-warning text-warning-foreground',
+          )}
+        >
+          {label}
+          {usesModel && meta.model ? ` · ${meta.model}` : ''}
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
   );
 }

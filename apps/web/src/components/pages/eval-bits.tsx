@@ -75,7 +75,7 @@ export function MockBadge({ mode, t }: { mode: string; t: Dictionary }) {
   if (!isMockRun(mode)) return null;
   return (
     <Badge variant="outline" title={t.evaluations.mockWarning}>
-      {t.demo.mockBadge}
+      {t.assistant.source.rules.label}
     </Badge>
   );
 }

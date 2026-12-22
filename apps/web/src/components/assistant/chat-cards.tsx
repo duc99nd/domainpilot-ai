@@ -28,7 +28,7 @@ export function ProvidersCard({
     );
   if (data.items.length === 0) return null;
   return (
-    <section data-testid="providers-card" className="grid gap-3">
+    <section data-testid="providers-card" className="grid grid-cols-1 gap-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-muted-foreground">
           {t.cards.providersFound(data.total)}
@@ -50,7 +50,7 @@ export function ProvidersCard({
           </Button>
         )}
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {data.items.map((p, i) => (
           <ProviderCard
             key={p.id}
@@ -184,7 +184,7 @@ export function OpeningHours({ hours }: { hours: ClinicSummary['openingHours'] }
 export function ClinicsCard({ data }: { data: CareDataTypes['clinics'] }) {
   const { t } = useI18n();
   return (
-    <section data-testid="clinics-card" className="grid gap-3 sm:grid-cols-2">
+    <section data-testid="clinics-card" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {data.items.map((c) => (
         <article key={c.id} className="rounded-lg border bg-card p-4">
           <h3 className="font-semibold">{c.name}</h3>
@@ -219,7 +219,7 @@ export function AppointmentsCard({
     );
   }
   return (
-    <section data-testid="appointments-card" className="grid gap-3">
+    <section data-testid="appointments-card" className="grid grid-cols-1 gap-3">
       {data.items.map((a) => (
         <AppointmentItem key={a.id} appointment={a} conversationId={actions.conversationId} />
       ))}

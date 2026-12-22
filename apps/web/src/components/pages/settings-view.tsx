@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
+import { DOMAIN_IDS } from '@careguide/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -49,7 +50,11 @@ export function SettingsView() {
     setDeleting(true);
     setMessage(null);
     try {
-      const conversations = await api<Array<{ id: string }>>('/conversations');
+      // "All" means both assistants, whichever one is selected.
+      const lists = await Promise.all(
+        DOMAIN_IDS.map((d) => api<Array<{ id: string }>>(`/conversations?domain=${d}`)),
+      );
+      const conversations = lists.flat();
       const results = await Promise.allSettled(
         conversations.map((c) =>
           api<unknown>(`/conversations/${encodeURIComponent(c.id)}`, { method: 'DELETE' }),
@@ -84,7 +89,7 @@ export function SettingsView() {
           <p className="text-sm text-muted-foreground">{t.settings.languageHint}</p>
         </div>
         <div role="group" aria-labelledby="s-lang" className="flex gap-2">
-          {(['vi', 'en'] as const).map((l) => (
+          {(['en', 'vi'] as const).map((l) => (
             <Button
               key={l}
               variant={locale === l ? 'default' : 'outline'}
@@ -125,7 +130,9 @@ export function SettingsView() {
               <dt className="text-muted-foreground">{t.settings.embeddings}</dt>
               <dd>{info.embeddingProvider}</dd>
             </dl>
-            {info.mock && <p className="text-sm text-muted-foreground">{t.demo.mockHint}</p>}
+            {info.mock && (
+              <p className="text-sm text-muted-foreground">{t.assistant.source.rules.hint}</p>
+            )}
             {info.failureSimulation && (
               <div className="flex items-start justify-between gap-4 border-t pt-4">
                 <div>

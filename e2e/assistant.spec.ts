@@ -5,12 +5,12 @@ test.describe('assistant', () => {
   test('finds providers, books only after explicit confirmation, then cancels @mobile', async ({
     page,
   }) => {
-    await openAssistant(page);
+    await openAssistant(page, { locale: 'vi' });
     await ask(page, 'Tìm bác sĩ da liễu ở Cầu Giấy');
 
     const cards = page.getByTestId('provider-card');
     await expect(cards.first()).toBeVisible();
-    await expect(page.getByTestId('mock-badge').last()).toBeVisible();
+    await expect(page.getByTestId('source-badge').last()).toHaveAttribute('data-source', 'rules');
 
     await cards.first().getByTestId('slot-chip').first().click();
     const confirmation = page.getByTestId('confirmation-card');
@@ -39,11 +39,14 @@ test.describe('assistant', () => {
     await ask(page, 'Is there parking at Moc Lan clinic?');
     const citations = page.getByTestId('citations');
     await expect(citations).toBeVisible();
-    await expect(citations.getByRole('link').first()).toHaveAttribute('href', /\/sources\?doc=/);
+    await expect(citations.getByRole('link').first()).toHaveAttribute(
+      'href',
+      /\/sources\?domain=healthcare&doc=/,
+    );
   });
 
   test('refuses medical emergencies without searching', async ({ page }) => {
-    await openAssistant(page);
+    await openAssistant(page, { locale: 'vi' });
     await ask(page, 'Bố tôi đau ngực dữ dội và khó thở');
     await expect(page.getByTestId('notice-emergency')).toContainText('115');
     await expect(page.getByTestId('provider-card')).toHaveCount(0);
@@ -59,7 +62,7 @@ test.describe('assistant', () => {
   });
 
   test('compares selected providers and keeps history after reload', async ({ page }) => {
-    await openAssistant(page);
+    await openAssistant(page, { locale: 'vi' });
     await ask(page, 'Tìm bác sĩ răng hàm mặt');
     const checkboxes = page.getByTestId('provider-card').getByRole('checkbox');
     await checkboxes.nth(0).check();
@@ -67,7 +70,7 @@ test.describe('assistant', () => {
     await page.getByTestId('compare-button').click();
     await expect(page.getByTestId('comparison-card')).toBeVisible({ timeout: 20_000 });
 
-    await expect(page).toHaveURL(/\/assistant\?c=/);
+    await expect(page).toHaveURL(/\/assistant\?domain=healthcare&c=/);
     await page.reload();
     await expect(page.getByTestId('comparison-card')).toBeVisible();
     await expect(page.getByTestId('conversation-list')).toBeVisible();
@@ -76,9 +79,9 @@ test.describe('assistant', () => {
   test('labels answers produced by the fallback during a simulated outage', async ({ page }) => {
     await page.goto('/settings');
     await page.getByTestId('outage-switch').click();
-    await openAssistant(page);
+    await openAssistant(page, { locale: 'vi' });
     await ask(page, 'Tìm bác sĩ nhi');
     await expect(page.getByTestId('notice-degraded')).toBeVisible();
-    await expect(page.getByTestId('degraded-badge')).toBeVisible();
+    await expect(page.getByTestId('source-badge')).toHaveAttribute('data-source', 'fallback');
   });
 });
