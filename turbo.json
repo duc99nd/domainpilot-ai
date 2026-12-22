@@ -3,7 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "env": ["NEXT_DIST_DIR", "API_ORIGIN"],
+      "env": ["NEXT_DIST_DIR", "API_ORIGIN", "NEXT_OUTPUT"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**", ".next-e2e/**", "!.next-e2e/cache/**"]
     },
     "typecheck": {

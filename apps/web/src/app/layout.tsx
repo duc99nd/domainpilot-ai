@@ -45,13 +45,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 <footer className="border-t text-xs text-muted-foreground">
                   <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4">
                     <span>{t.footer.note}</span>
-                    <Link
-                      href="/api/docs"
-                      className="underline-offset-4 hover:underline"
-                      prefetch={false}
-                    >
-                      {t.footer.api}
-                    </Link>
+                    {process.env['PUBLIC_MODE'] !== 'true' && (
+                      <Link
+                        href="/api/docs"
+                        className="underline-offset-4 hover:underline"
+                        prefetch={false}
+                      >
+                        {t.footer.api}
+                      </Link>
+                    )}
                   </div>
                 </footer>
               </TooltipProvider>

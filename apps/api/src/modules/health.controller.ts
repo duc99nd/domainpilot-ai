@@ -1,51 +1,53 @@
-import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Inject, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Database } from '@careguide/database';
+import { missingData, type Database } from '@careguide/database';
 import type { AppConfig } from '../config.js';
 import { CONFIG, DATABASE } from '../common/tokens.js';
+
+/** Repeated probes within this time get the last answer, so nobody can load the database. */
+const REMEMBER_MS = 10_000;
 
 @ApiTags('health')
 @Controller()
 export class HealthController {
+  private readonly logger = new Logger('Readiness');
+  private last: { at: number; missing: Promise<string[]> } | null = null;
+
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(CONFIG) private readonly config: AppConfig,
   ) {}
 
   @Get('health')
-  @ApiOperation({ summary: 'Liveness: the process is up' })
+  @ApiOperation({ summary: 'Liveness: the process is up. Reads no data.' })
   health() {
     return { status: 'ok' };
   }
 
   @Get('ready')
-  @ApiOperation({ summary: 'Readiness: database reachable, seed and knowledge base present' })
+  @ApiOperation({ summary: 'Readiness: migrations, extensions, catalog, documents and slots' })
   async ready() {
-    try {
-      const [providers, chunks, slots] = await Promise.all([
-        this.db.provider.count(),
-        this.db.documentChunk.count(),
-        this.db.appointmentSlot.count({
-          where: { startsAt: { gt: new Date() }, status: 'AVAILABLE' },
-        }),
-      ]);
-      const embeddings = await this.db.chunkEmbedding.groupBy({
-        by: ['model'],
-        _count: { _all: true },
-      });
-      return {
-        status: providers > 0 ? 'ready' : 'not_seeded',
-        llmProvider: this.config.LLM_PROVIDER,
-        retrievalMode: this.config.RETRIEVAL_MODE,
-        embeddingProvider: this.config.EMBEDDING_PROVIDER,
-        counts: { providers, chunks, upcomingAvailableSlots: slots },
-        embeddings: embeddings.map((e) => ({ model: e.model, chunks: e._count._all })),
+    if (!this.last || Date.now() - this.last.at > REMEMBER_MS)
+      this.last = {
+        at: Date.now(),
+        missing: missingData(this.db).catch(() => ['database connection']),
       };
-    } catch {
+    const missing = await this.last.missing;
+    if (missing.length > 0) {
+      // Details are for the log of the owner; the reply is public.
+      this.logger.warn(`Not ready: ${missing.join(', ')}`);
       throw new ServiceUnavailableException({
-        status: 'unavailable',
-        code: 'DATABASE_UNREACHABLE',
+        code: 'NOT_READY',
+        message: 'The demo data is not complete',
+        ...(this.config.PUBLIC_MODE ? {} : { missing }),
       });
     }
+    if (this.config.PUBLIC_MODE) return { status: 'ready' };
+    return {
+      status: 'ready',
+      llmProvider: this.config.LLM_PROVIDER,
+      retrievalMode: this.config.RETRIEVAL_MODE,
+      embeddingProvider: this.config.EMBEDDING_PROVIDER,
+    };
   }
 }

@@ -2,13 +2,17 @@ import { Controller, Get, Inject, Param, ParseUUIDPipe } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Database } from '@careguide/database';
 import { DomainError } from '@careguide/domain';
-import { DATABASE } from '../common/tokens.js';
+import type { AppConfig } from '../config.js';
+import { CONFIG, DATABASE } from '../common/tokens.js';
 
 /** Read-only access to stored evaluation runs (produced by `pnpm ai:evaluate`). */
 @ApiTags('evaluations')
 @Controller('evaluations')
 export class EvaluationsController {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(CONFIG) private readonly config: AppConfig,
+  ) {}
 
   @Get('runs')
   @ApiOperation({ summary: 'Latest evaluation runs, newest first' })
@@ -43,6 +47,8 @@ export class EvaluationsController {
     if (!run) throw new DomainError('NOT_FOUND', 'Evaluation run not found');
     return {
       ...run,
+      // Questions, answers and errors of single cases have not been reviewed for the public.
+      ...(this.config.PUBLIC_MODE ? { cases: [] } : {}),
       startedAt: run.startedAt.toISOString(),
       finishedAt: run.finishedAt.toISOString(),
     };

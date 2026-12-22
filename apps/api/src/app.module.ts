@@ -36,6 +36,7 @@ import { HealthController } from './modules/health.controller.js';
 import { aiProviders } from './modules/ai.providers.js';
 import { ChatController } from './modules/chat.controller.js';
 import { KnowledgeController } from './modules/knowledge.controller.js';
+import { UpkeepMiddleware } from './modules/upkeep.js';
 import { StoreController } from './modules/store.controller.js';
 import { EvaluationsController } from './modules/evaluations.controller.js';
 
@@ -60,7 +61,12 @@ const config = loadConfig();
     { provide: CONFIG, useValue: config },
     {
       provide: DATABASE,
-      useFactory: (cfg: AppConfig) => createPrismaClient(cfg.DATABASE_URL),
+      useFactory: (cfg: AppConfig) =>
+        createPrismaClient(cfg.DATABASE_URL, {
+          max: cfg.DATABASE_POOL_MAX,
+          connectionTimeoutMillis: 10_000,
+          queryTimeoutMillis: 60_000,
+        }),
       inject: [CONFIG],
     },
     {
@@ -96,13 +102,14 @@ const config = loadConfig();
     OriginMiddleware,
     SessionMiddleware,
     RouteLimitMiddleware,
+    UpkeepMiddleware,
     { provide: APP_GUARD, useClass: ClientThrottlerGuard },
   ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer
-      .apply(OriginMiddleware, SessionMiddleware, RouteLimitMiddleware)
+      .apply(OriginMiddleware, SessionMiddleware, RouteLimitMiddleware, UpkeepMiddleware)
       .exclude('health', 'ready')
       .forRoutes('*path');
   }

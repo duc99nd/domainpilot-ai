@@ -17,6 +17,7 @@ export const ConfigSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().default(4000),
   DATABASE_URL: z.string().min(1),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(2).max(20).default(5),
   WEB_ORIGIN: z.string().default('http://localhost:3000'),
   SESSION_SECRET: z.string().min(16),
   LLM_PROVIDER: z.enum(['mock', 'openai', 'gemini', 'openai-compatible']).default('mock'),
@@ -171,6 +172,12 @@ function checkAccess(config: AppConfig): void {
     }
   }
   if (!config.PUBLIC_MODE) return;
+  const database = URL.canParse(config.DATABASE_URL) ? new URL(config.DATABASE_URL) : null;
+  if (
+    !['127.0.0.1', 'localhost'].includes(database?.hostname ?? '') &&
+    database?.searchParams.get('sslmode') !== 'verify-full'
+  )
+    fail('PUBLIC_MODE needs sslmode=verify-full in DATABASE_URL');
   const local = config.NODE_ENV === 'test' && LOOPBACK.test(config.WEB_ORIGIN);
   if (!local && !/^https:\/\/[a-z0-9.-]+$/.test(config.WEB_ORIGIN))
     fail('PUBLIC_MODE needs WEB_ORIGIN as https://host without a path');

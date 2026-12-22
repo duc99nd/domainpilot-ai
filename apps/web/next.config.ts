@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
 
 // The browser only ever talks to this Next.js origin. /api/* is proxied to the
@@ -12,7 +13,19 @@ const config: NextConfig = {
   devIndicators: false,
   // Do not write AGENTS.md files into the repository during dev/build.
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  // The container needs only the files that the server really uses; see Dockerfile.
+  ...(process.env['NEXT_OUTPUT'] === 'standalone'
+    ? {
+        output: 'standalone' as const,
+        outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
+      }
+    : {}),
+  experimental: {
+    agentUpgrade: false,
+    // Next.js cuts a reply that is silent for 30 seconds. The API ends every turn after 60
+    // seconds by itself, so it decides, and the visitor gets a proper message.
+    proxyTimeout: 90_000,
+  },
   transpilePackages: ['@careguide/shared'],
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${apiOrigin}/api/:path*` }];

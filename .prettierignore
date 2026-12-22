@@ -1,7 +1,7 @@
 pnpm-lock.yaml
 dist
 .next
-.next-e2e
+.next-*/
 .turbo
 coverage
 packages/database/src/generated

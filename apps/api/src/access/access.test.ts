@@ -138,6 +138,7 @@ describe('configuration', () => {
   const BASE = { DATABASE_URL: 'postgresql://x/y', SESSION_SECRET: 'r'.repeat(40) };
   const PUBLIC = {
     ...BASE,
+    DATABASE_URL: 'postgresql://user@db.example/demo?sslmode=verify-full',
     PUBLIC_MODE: 'true',
     WEB_ORIGIN: 'https://demo.example',
     ALLOW_FAILURE_SIMULATION: 'false',
@@ -167,6 +168,10 @@ describe('configuration', () => {
     ['a test server outside of tests', { AI_TEST_UPSTREAM: 'http://127.0.0.1:1' }],
     ['a test server elsewhere', { NODE_ENV: 'test', AI_TEST_UPSTREAM: 'http://evil.example' }],
     ['a paid demo mode', { AI_BYOK_ENABLED: 'true', LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'x' }],
+    [
+      'a key form next to a script of Cloudflare',
+      { AI_BYOK_ENABLED: 'true', AI_BYOK_MANUAL_KEYS: 'true', TURNSTILE_SITE_KEY: 'a' },
+    ],
     ['a sponsored mode without a key', { ...SPONSORED, SPONSORED_API_KEY: '' }],
     ['a sponsored model outside the catalog', { ...SPONSORED, SPONSORED_MODEL: 'other' }],
     [
@@ -174,6 +179,10 @@ describe('configuration', () => {
       { ...SPONSORED, SPONSORED_PROVIDER: 'gateway', SPONSORED_BASE_URL: 'https://g.example/v1' },
     ],
     ['public mode over http', { ...PUBLIC, WEB_ORIGIN: 'http://demo.example' }],
+    [
+      'public mode with an unverified database',
+      { ...PUBLIC, DATABASE_URL: 'postgresql://user@db.example/demo?sslmode=require' },
+    ],
     ['public mode with a weak secret', { ...PUBLIC, SESSION_SECRET: 'r'.repeat(20) }],
     ['public mode with failure simulation', { ...PUBLIC, ALLOW_FAILURE_SIMULATION: 'true' }],
     ['public mode with remote embeddings', { ...PUBLIC, EMBEDDING_PROVIDER: 'openai' }],

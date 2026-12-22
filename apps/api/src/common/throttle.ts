@@ -30,7 +30,7 @@ export function routeLimit(
   chatPerMinute: number,
 ): { name: string; perSession: number; perClient: number } | null {
   if (method === 'POST' && path === '/chat')
-    return { name: 'chat', perSession: chatPerMinute, perClient: chatPerMinute * 3 };
+    return { name: 'chat', perSession: chatPerMinute, perClient: chatPerMinute * 2 };
   if (method === 'GET' && /^\/knowledge\/(search$|documents\/)/.test(path))
     return { name: 'knowledge', perSession: 60, perClient: 180 };
   // Bookings, returns and their confirmations. The AI modes have limits of their own.
