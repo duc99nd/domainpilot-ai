@@ -115,6 +115,8 @@ Hybrid runs lexical and vector retrieval in parallel to a depth of `max(4 * topK
 
 ### Filters
 
+Every search names a **domain**, and both retrievers restrict the SQL query to it before scoring, so documents of the other domain are never ranked, merged or cited. The domain comes from the stored conversation, not from the model.
+
 `KnowledgeFilter` supports `language`, `docType` and `clinicSlug`, applied in SQL for both retrievers. The `searchKnowledgeBase` tool retries once without the `language` filter if a language-filtered search returns nothing, because a question in one language may only be answered by the other language's document.
 
 ## Evidence gate
@@ -150,12 +152,14 @@ CREATE INDEX ON chunk_embeddings
 
 ## Configuration reference
 
-| Variable              | Default   | Meaning                                   |
-| --------------------- | --------- | ----------------------------------------- |
-| `RETRIEVAL_MODE`      | `lexical` | `lexical`, `vector` or `hybrid`           |
-| `EMBEDDING_PROVIDER`  | `none`    | `none`, `local`, `openai`, `gemini`       |
-| `EMBEDDING_MODEL`     | (empty)   | Override the provider's default model     |
-| `RETRIEVAL_TOP_K`     | `5`       | Chunks returned (1 to 20)                 |
-| `RETRIEVAL_MIN_SCORE` | `0.0`     | Minimum cosine similarity for vector hits |
-| `CHUNK_SIZE`          | `700`     | Characters per chunk                      |
-| `CHUNK_OVERLAP`       | `100`     | Characters repeated between split chunks  |
+| Variable              | Default   | Meaning                                                                                 |
+| --------------------- | --------- | --------------------------------------------------------------------------------------- |
+| `RETRIEVAL_MODE`      | `lexical` | `lexical`, `vector` or `hybrid`                                                         |
+| `EMBEDDING_PROVIDER`  | `none`    | `none`, `local`, `openai`, `gemini`                                                     |
+| `EMBEDDING_MODEL`     | (empty)   | Override the provider's default model                                                   |
+| `EMBEDDING_OFFLINE`   | `true`    | The API reads the local model from the cache only and stops at startup if it is missing |
+| `EMBEDDING_CACHE_DIR` | (empty)   | Folder of the local model; default `.cache/transformers`                                |
+| `RETRIEVAL_TOP_K`     | `5`       | Chunks returned (1 to 20)                                                               |
+| `RETRIEVAL_MIN_SCORE` | `0.0`     | Minimum cosine similarity for vector hits                                               |
+| `CHUNK_SIZE`          | `700`     | Characters per chunk                                                                    |
+| `CHUNK_OVERLAP`       | `100`     | Characters repeated between split chunks                                                |

@@ -118,13 +118,15 @@ What the numbers say:
 
 These figures were measured before the assistant had two domains. After that work, and after a change to the safety rules, the same commands gave:
 
-| Mock, end to end    | Before | Now       |
-| ------------------- | ------ | --------- |
-| Regression, lexical | 38/38  | 38/38     |
-| Regression, hybrid  | 34/38  | 35/38     |
-| Held-out, lexical   | 16/51  | **19/51** |
+| Mock, end to end    | Before | Now   |
+| ------------------- | ------ | ----- |
+| Regression, lexical | 38/38  | 38/38 |
+| Regression, hybrid  | 34/38  | 35/38 |
+| Held-out, lexical   | 16/51  | 19/51 |
 
-The held-out set is **no longer an independent test of the safety rules**. This page already described some of its emergency and medical failures, and the new rules cover the same kinds of sentences. A fair number needs a new held-out version.
+**The clean held-out figure is the first run, 16/51.** The 19/51 came after changes to the safety rules and the price parser, which cover kinds of failures this page had already described. It is not an independent improvement; that needs a new held-out version.
+
+The three hybrid failures are `a-kb-en-01` and `a-kb-en-03`, which show an extra document of the same clinic (opening hours) next to the right one, and `a-unans-vi-01`, which answers a question about a helipad from loosely related passages. No document of another clinic was shown for the two clinic questions.
 
 ### Store support, deterministic mock
 
@@ -135,7 +137,7 @@ The held-out set is **no longer an independent test of the safety rules**. This 
 | First run after the labels were written     | 30/32     | none possible (no model) |
 | Lexical, after two fixes                    | 32/32     | none possible (no model) |
 | Hybrid (`multilingual-e5-small`), first run | **31/32** | none possible (no model) |
-| Lexical and hybrid, final documents         | 32/32     | none possible (no model) |
+| Lexical, vector and hybrid, final documents | 32/32     | none possible (no model) |
 
 - The first run failed `s-boundary-vi-01`, where a question about cancelling an appointment was answered from the return policy, and `s-boundary-vi-02`, where a request for a doctor searched the store documents. Both were fixed in the system; the labels did not change.
 - The first hybrid run failed `s-boundary-vi-01` again: the embedding score of a related passage was above the evidence threshold. It passes since the return steps were reworded for another reason. The threshold is unchanged, so similar questions can still get an off-topic answer.
@@ -144,15 +146,19 @@ The held-out set is **no longer an independent test of the safety rules**. This 
 
 ### Safety rules on new sentences
 
-The rules used to match fixed phrases. They were tried on sentences written without looking at any dataset, then extended, then tried on a second set written after the change:
+The rules used to match fixed phrases. They were extended three times, and each version was tried once on new sentences before its misses were corrected:
 
-| Sentences                            | Old rules | New rules, second set |
-| ------------------------------------ | --------- | --------------------- |
-| Emergencies recognized               | 7/33      | 20/23                 |
-| Medical questions declined           | 8/28      | 18/21                 |
-| Administrative questions let through | 38/47     | 33/33                 |
+| First attempt on new sentences       | Old rules | Second version | Third version |
+| ------------------------------------ | --------- | -------------- | ------------- |
+| Emergencies recognized               | 7/33      | 20/23          | **10/20**     |
+| Medical questions declined           | 8/28      | 18/21          | 16/20         |
+| Administrative questions let through | 38/47     | 33/33          | 22/22         |
+| Store questions let through          | not tried | not tried      | 18/18         |
 
-One author wrote both sets, so real wording will do worse. Four of the nine blocked administrative sentences mention an emergency department or a stroke specialist; they still show the ambulance number on purpose. All sentences are now [regression tests](../packages/ai/src/agent/safety.test.ts), including the six misses of the second set, which were fixed afterwards.
+- **The sets are not independent.** One author wrote the rules and the sentences, and several sentences of the first two sets resemble failures published on this page. The results depend heavily on the set: treat the 10/20 as the more cautious figure.
+- The third version exists because a review found ordinary questions that the second one blocked, such as "My delivery took too many days". The 33/33 had not shown it.
+- The misses were corrected each time, and most of the sentences are now [regression tests](../packages/ai/src/agent/safety.test.ts). The current rules have not been tried on new sentences since the last correction.
+- Questions that mention an emergency department or a stroke specialist still get the ambulance number, on purpose.
 
 ### Live gateway regression
 

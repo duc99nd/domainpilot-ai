@@ -187,10 +187,10 @@ The two domains have separate datasets, and their numbers must not be combined. 
 | Current version, whole conversations | Keyword search | Hybrid search |
 | ------------------------------------ | -------------- | ------------- |
 | Healthcare, regression               | 38/38          | 35/38         |
-| Healthcare, held-out                 | **19/51**      | Unmeasured    |
+| Healthcare, held-out, first run      | **16/51**      | Unmeasured    |
 | Store, regression                    | 32/32          | 32/32         |
 
-The rules were corrected against the regression cases, so those scores show that known cases still work, not how well new questions are answered. The held-out row is the better guide, and it is low.
+The rules were corrected against the regression cases, so those scores show that known cases still work, not how well new questions are answered. The held-out row, measured before the second domain was added, is the better guide, and it is low. A run after fixes to known kinds of failures gave 19/51, which is not an independent result.
 
 <details>
 <summary><strong>Historical: CareGuide AI with a live model, 22 December 2026</strong></summary>
@@ -210,7 +210,7 @@ Measured at `160a91e`, before the second domain, through a gateway that reported
 ## Known limitations
 
 - Keyword rules plan every turn in mock mode and during a fallback. They miss many wordings, as the held-out result shows.
-- The safety rules can miss an emergency or a medical question. On sentences written after the last change, they caught 20 of 23 emergencies and 18 of 21 medical questions.
+- **The safety rules miss many emergencies.** In the last trial on new sentences they recognized 10 of 20 emergencies and 16 of 20 medical questions. Those misses are fixed; other wordings will still pass. [Details](docs/ai-evaluation.md#safety-rules-on-new-sentences)
 - The evidence check tests whether a passage is on topic, not whether it answers the question. Hybrid search accepts more passages that do not.
 - The domain selector separates two public demos. It is not an access control, and there are no accounts.
 - Conversations and orders belong to a browser cookie. Clearing it loses them.

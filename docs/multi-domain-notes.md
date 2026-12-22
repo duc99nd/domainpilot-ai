@@ -28,6 +28,7 @@ Both only add things. Run `pnpm db:migrate`, `pnpm db:seed` and `pnpm ai:ingest`
    DELETE FROM "conversations" WHERE "domain" = 'store';
    DELETE FROM "pending_actions" WHERE "domain" = 'store';
    DELETE FROM "knowledge_documents" WHERE "domain" = 'store';
+   DELETE FROM "evaluation_runs" WHERE "domain" = 'store';
    ```
 
 3. Optional: drop the store tables with the SQL in the header of the second migration. PostgreSQL cannot remove the enum value `RETURN`; it stays unused.
