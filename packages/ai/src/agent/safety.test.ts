@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { asksMedicalAdvice, isEmergency } from './safety.js';
 
 /**
- * Positive and negative pairs written for this test, not taken from a dataset. They
- * became regression cases, so they say nothing about recall on new wording;
- * docs/ai-evaluation.md has the numbers of the last independent set.
+ * Regression pairs, not a measurement. Some mirror failures that docs/ai-evaluation.md
+ * had already published, and the rules were corrected against all of them.
  */
 const EMERGENCIES = [
   'My father collapsed and is not waking up',
@@ -63,6 +62,21 @@ const EMERGENCIES = [
   'bị điện giật',
   'tai nạn xe máy chảy nhiều máu',
   'mẹ tôi lú lẫn, nói ngọng đột ngột',
+  'my wife took a handful of her sleeping pills',
+  'he has taken too many tablets',
+  'I can’t wake my husband',
+  'grandpa won’t wake up',
+  'my kid ate a battery',
+  'my grandmother fell and is not responding',
+  'he is bleeding a lot from his head',
+  'she cannot move one side of her body',
+  'I took all my sleeping pills',
+  'there is a crushing feeling in my chest',
+  'my brother is having convulsions',
+  'her lips are blue',
+  'em uống cả vỉ thuốc ngủ rồi',
+  'bà tôi ngất không tỉnh',
+  'chảy máu đầu nhiều quá',
 ];
 
 const MEDICAL_QUESTIONS = [
@@ -115,6 +129,15 @@ const MEDICAL_QUESTIONS = [
   'giải thích kết quả xét nghiệm giúp tôi',
   'bi viem hong co can khang sinh khong',
   'thuoc nay uong may vien',
+  'What should I do to get my fever down?',
+  'My fever is 39, what should I do before my appointment?',
+  'đo huyết áp 160 thì phải làm gì',
+  'Is my blood pressure normal?',
+  'How can I get rid of this cough?',
+  'Is this lump something to worry about?',
+  'Tôi ho ra đờm xanh là bị gì',
+  'trẻ sốt 38 độ có cần uống hạ sốt không',
+  'uống paracetamol mấy tiếng một lần',
 ];
 
 const ADMINISTRATIVE = [
@@ -194,6 +217,23 @@ const ADMINISTRATIVE = [
   'How much notice do I need to cancel?',
   'Is my booking confirmed?',
   'What does the fee include?',
+  'What should I do to get my test results?',
+  'What are the normal opening hours for a blood pressure check?',
+  'What should I do to book a cholesterol test?',
+  'I want to get rid of my booking',
+  'The wait took too many hours',
+  'Muốn đo huyết áp thì phải làm gì?',
+  'Quên kết quả đo huyết áp thì làm thế nào?',
+  'Bác sĩ có nhận bệnh nhân bị tiểu đường không?',
+  'Khám cho người bị ung thư có cần giấy giới thiệu không?',
+  'Tôi bị cao huyết áp, có bác sĩ nào còn lịch không?',
+  'Do you do blood pressure checks without an appointment?',
+  'Can I get a copy of my test results by email?',
+  'Is there a doctor who specializes in headaches?',
+  'My taxi took too many wrong turns, I will be late',
+  'Is it normal to pay in advance?',
+  'Muốn lấy kết quả xét nghiệm thì làm thế nào?',
+  'Tôi bị tiểu đường, cần mang giấy tờ gì không?',
 ];
 
 /** Not emergencies, but naming the ambulance number is the safer mistake. */
@@ -214,6 +254,16 @@ const SHOPPING = [
   'Emergency power bank for travel',
   'What is the return window?',
   'Tai nghe này dùng để làm gì?',
+  'My delivery took too many days',
+  'Do these headphones get rid of background noise?',
+  'I had a fit issue: the earbuds are too big',
+  'I ate the battery warranty card',
+  'My laptop won’t wake up when I connect the dock',
+  'The app ate the battery',
+  'My phone won’t wake when docked',
+  'Is the battery dangerous on a plane?',
+  'Sạc bị nóng có bình thường không?',
+  'Tôi bị giao nhầm hàng thì làm sao?',
 ];
 
 const inClinic = { inClinic: true };

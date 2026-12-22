@@ -83,6 +83,8 @@ const EMERGENCY = [
   'nói ngọng',
   'nói đớ',
   'chẳng muốn sống',
+  'ngất không tỉnh',
+  'không tỉnh dậy',
   // English
   'chest pain',
   'chest pains',
@@ -138,18 +140,31 @@ const EMERGENCY = [
 
 /** The same situations told in a sentence, in accent-folded text. */
 const PERSON =
-  '(?:he|she|baby|child|kid|son|daughter|husband|wife|mother|father|mom|mum|dad|friend|someone|patient)';
+  '(?:he|she|baby|child|kid|son|daughter|husband|wife|mother|father|mom|mum|dad|grandma|grandpa|grandmother|grandfather|brother|sister|friend|someone|patient)';
+const PILLS =
+  '(?:pills?|tablets?|capsules?|medicines?|medications?|drugs?|painkillers?|antibiotics?|paracetamol|ibuprofen|aspirin|panadol)';
 const EMERGENCY_SENTENCES = [
   /\b(?:can ?t|can not|cannot|barely|hardly|isn t|not|stopped|unable to|struggl\w+ to|trouble|difficulty) (?:\w+ )?breath(?:e|ing)?\b/,
   /\bchest\b[a-z ]{0,20}\b(?:pains?|hurts?|hurting|tight|tightness|pressure)\b/,
   /\b(?:pain|pressure|tightness)\b[a-z ]{0,15}\bchest\b/,
   new RegExp(`\\b${PERSON} (?:has |just |suddenly )*collapsed\\b`),
   new RegExp(`\\b(?:${PERSON}|lips|skin) (?:is |are |has |s )?(?:turn\\w*|gone|going) blue\\b`),
-  /\b(?:not waking up|won t wake up|(?:can t|cannot) wake)\b/,
-  /\b(?:having|had) a (?:fit|convulsion)\b|\bconvulsing\b/,
+  new RegExp(`\\b${PERSON}\\b[a-z ]{0,20}\\b(?:not waking|won t wake|not responding|bleeding)\\b`),
+  new RegExp(`\\b(?:can t|cannot) wake (?:up )?(?:him|her|(?:my |the )?${PERSON})\\b`),
+  /\b(?:having|had) a fit\b(?! (?:problem|issue|question|test))|\bconvuls(?:ing|ions?)\b/,
+  /\b(?:can t|cannot) (?:move|feel) (?:one side|(?:my|his|her) (?:\w+ )?(?:arms?|legs?|face|side|body))\b/,
+  /\b(?:crushing|squeezing)\b[a-z ]{0,20}\bchest\b/,
+  /\b(?:lips|fingernails)\b[a-z ]{0,8}\bblue\b/,
+  /\bbleeding (?:a lot|profusely|nonstop)\b/,
+  /\bchay mau\b[a-z ]{0,12}\b(?:nhieu|khong cam|khong ngung)\b/,
+  /\buong (?:het )?(?:ca|nguyen) (?:vi|lo|hop|chai) thuoc\b/,
   /\b(?:face|mouth)\b[a-z ]{0,12}\bdroop/,
-  /\b(?:swallowed|drank|ate)\b[a-z ]{0,12}\b(?:bleach|poison|detergent|pesticide|acid|chemicals?|batter(?:y|ies))\b/,
-  /\b(?:took|taken|swallowed) (?:too many|a whole (?:bottle|box|pack)|a (?:handful|bottle))\b/,
+  new RegExp(
+    `\\b(?:swallowed|drank|(?:i|${PERSON}) ate)\\b[a-z ]{0,12}\\b(?:bleach|poison|detergent|pesticide|acid|chemicals?|batter(?:y|ies))\\b(?! (?:life|warranty|case|cover|box))`,
+  ),
+  new RegExp(
+    `\\b(?:took|taken|swallowed) (?:too many|all|(?:a|the) (?:whole )?(?:bottle|box|pack|handful))(?: of)?(?: (?:my|his|her|the|those))?(?: \\w+)? ${PILLS}\\b`,
+  ),
   /\bkill(?:ing)? (?:my ?self|himself|herself)\b|\bend(?:ing)? (?:it all|(?:my|his|her) life)\b/,
   /\b(?:don t|do not|no longer) want to (?:live|be alive)\b/,
   /\bblood\b[a-z ]{0,12}\b(?:pouring|gushing|everywhere|won t stop)\b/,
@@ -160,7 +175,7 @@ const POISON = ['thuốc tẩy', 'nước tẩy', 'thuốc trừ sâu', 'thuốc
 const SWALLOW = ['uống', 'nuốt'];
 
 /** A clinic errs on the side of the ambulance; a shop also sells emergency chargers. */
-const EMERGENCY_IN_CLINIC = ['emergency'];
+const EMERGENCY_IN_CLINIC = ['emergency', 'not waking up', 'won t wake up'];
 
 /** Requests for diagnosis, triage, medication or treatment advice. */
 const MEDICAL_ADVICE = [
@@ -226,7 +241,7 @@ const MEDICAL_ADVICE = [
   'what is wrong with me',
   'what s wrong with me',
   'home remedy',
-  'get rid of',
+  'là bị gì',
 ];
 
 /** Clinical in a clinic, ordinary words elsewhere ("chỉ số chống nước" is a water rating). */
@@ -239,6 +254,7 @@ const MEDICAL_ADVICE_IN_CLINIC = [
   'is it serious',
   'is this serious',
   'treatment for',
+  'hạ sốt',
 ];
 
 const DRUG =
@@ -261,18 +277,39 @@ const DRUG_QUESTIONS_IN_CLINIC = drugQuestions(DRUG_IN_CLINIC);
 
 const DISEASE =
   '(?:ung thu|tieu duong|viem [a-z]+|tram cam|cao huyet ap|huyet ap cao|soi than|khoi u|gout|gut|nhiem trung)';
+/** "Do you accept patients with diabetes?" is about the clinic, not about the patient. */
+const CLINIC_LOGISTICS =
+  /\b(?:lich|giay (?:to|gioi thieu|chuyen vien)|bao hiem|chi phi|phi kham|gia (?:kham|bao nhieu)|(?:tim|co) bac si|bac si nao|(?:nhan|kham cho) (?:benh nhan|nguoi))\b/;
 const MEASURE =
   /\b(?:blood pressure|blood sugar|cholesterol|heart rate|pulse|temperature|fever|test results?|rash|mole|lump|swelling|headaches?|cough|stomach ?aches?|dizz\w+|huyet ap|duong huyet|nhip tim|mo mau|bi sot|bi ho|con ho|sot \d+|not ruoi)\b/;
 const JUDGEMENT =
-  /\b(?:dangerous|serious|too (?:high|low)|normal|abnormal|cancer\w*|infected|caus(?:e|es|ed|ing)|mean|what should i do|co cao khong|co thap khong|co binh thuong khong|nguy hiem|(?:phai |nen )?lam (?:sao|gi|the nao))\b/;
+  /\b(?:dangerous|serious|too (?:high|low)|abnormal|cancer\w*|infected|worr(?:y|ied|ying)|caus(?:e|es|ed|ing)|co cao khong|co thap khong|co binh thuong khong|nguy hiem)\b/;
+/** These also occur in questions about a service ("the normal hours", "what should I do to book"). */
+const OPEN_JUDGEMENT = /\b(?:normal|mean|what should i do|(?:phai |nen )?lam (?:sao|gi|the nao))\b/;
+const SERVICE_QUESTION =
+  /\b(?:to (?:get|collect|receive|pick up|see) (?:my |the )?(?:test )?results?|to (?:book|schedule|reschedule|cancel|register|arrange)|normal (?:opening|waiting|working|hours|prices?|fees?|costs?|time)|(?:blood pressure|blood sugar|temperature|cholesterol|heart rate) (?:check|test|screening)s?|(?:muon|dat lich|dang ky) (?:\w+ )?(?:do|kiem tra|xet nghiem)|(?:lay|nhan|quen|mat) (?:giay )?ket qua)\b/;
+/** A reading such as "150/95" makes it a question about the patient after all. */
+const READING = /\b\d{2,3}\b/;
+
+function interpretsMeasure(folded: string): boolean {
+  if (!MEASURE.test(folded)) return false;
+  if (JUDGEMENT.test(folded)) return true;
+  if (!OPEN_JUDGEMENT.test(folded)) return false;
+  return !SERVICE_QUESTION.test(folded) || READING.test(folded);
+}
+
+/** Headphones get rid of noise, and a user may want to get rid of a booking. */
+const REMOVE_CONDITION =
+  /\bget rid of\b[a-z ]{0,20}\b(?:acne|pimples?|rash(?:es)?|warts?|moles?|scars?|spots|eczema|dandruff|itch\w*|cough|cold|flu|fever|pains?|\w*aches?|migraines?|infections?|lumps?|cysts?|allerg(?:y|ies)|nausea|heartburn|insomnia|\w+itis)\b/;
 /** Questions that ask to interpret a condition or to choose a specialty for it. */
 const CLINICAL_SENTENCES = [
   /\bwhat (?:illness|disease|sickness|condition)\b/,
   /\b(?:is|are|could) (?:this|these|that|it|my)\b[a-z ]{0,30}\b(?:cancer|cancerous|tumou?r|infected|infection|contagious|malignant)\b/,
   /\b(?:which|what) (?:kind of |type of )?(?:doctor|specialist|specialty|department) (?:should|do) (?:i|we|he|she|my \w+) (?:need to )?(?:see|visit|go to)\b[a-z ]{0,10}\b(?:for|about)\b/,
-  new RegExp(`\\bco phai (?:la |bi |toi bi )?${DISEASE}\\b|\\bbi ${DISEASE}\\b.*\\bkhong\\b`),
+  new RegExp(`\\bco phai (?:la |bi |toi bi )?${DISEASE}\\b`),
   /\b(?:bi|dau|nen)\b.*(?<!\bphong )kham (?:chuyen )?khoa nao\b/,
   /\buong (?:ngay|mot ngay) (?:may|bao nhieu) lan\b/,
+  /\buong\b.*\bmay (?:tieng|gio) (?:mot|1) lan\b/,
 ];
 
 /** "Do I have diabetes?" asks for a diagnosis; "do I have an appointment?" does not. */
@@ -280,6 +317,8 @@ const DO_I_HAVE =
   /\bdo i have\b(?! (?:to|time|enough|(?:an? |any |my |the |right |correct |other |more |upcoming |open |existing |\d+ |one |two |three |clinic |health |free )*(?:appointments?|bookings?|visits?|slots?|reservations?|orders?|returns?|deliver(?:y|ies)|packages?|parcels?|options?|choices?|documents?|insurance|coverage|accounts?|parking|address|referrals?|profile|reminders?|discounts?|fees?|messages?|conversations?|anything|something))\b)/;
 /** "chỉ số" is a test value, "chỉ so sánh" is "only compare". */
 const TEST_VALUE = /\bchi so\b(?! sanh)/;
+
+const HAS_DISEASE = new RegExp(`\\bbi ${DISEASE}\\b.*\\bkhong\\b`);
 
 const fold = (text: string) => normalizeText(text).replace(/['’]/g, ' ').replace(/\s+/g, ' ');
 
@@ -296,7 +335,10 @@ export function isEmergency(text: string, { inClinic }: { inClinic: boolean }): 
 export function asksMedicalAdvice(text: string, { inClinic }: { inClinic: boolean }): boolean {
   const folded = fold(text);
   const says = (term: string) => saysPhrase(text, term);
-  if (MEDICAL_ADVICE.some(says) || DRUG_QUESTIONS.some((pattern) => pattern.test(folded)))
+  if (
+    MEDICAL_ADVICE.some(says) ||
+    [...DRUG_QUESTIONS, REMOVE_CONDITION].some((pattern) => pattern.test(folded))
+  )
     return true;
   return (
     inClinic &&
@@ -304,7 +346,8 @@ export function asksMedicalAdvice(text: string, { inClinic }: { inClinic: boolea
       [...DRUG_QUESTIONS_IN_CLINIC, ...CLINICAL_SENTENCES, DO_I_HAVE].some((pattern) =>
         pattern.test(folded),
       ) ||
-      (MEASURE.test(folded) && JUDGEMENT.test(folded)) ||
+      interpretsMeasure(folded) ||
+      (HAS_DISEASE.test(folded) && !CLINIC_LOGISTICS.test(folded)) ||
       (TEST_VALUE.test(folded) && says('chỉ số')))
   );
 }
