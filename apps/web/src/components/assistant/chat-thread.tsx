@@ -58,6 +58,8 @@ export function ChatThread({
   const listRef = useRef<HTMLDivElement>(null);
   /** False while the reader has scrolled up: new content must not pull them down. */
   const following = useRef(true);
+  /** Where the list was last seen. Scroll events come a frame late, after a fast reply. */
+  const lastTop = useRef(0);
 
   // The API expects { conversationId, locale, text | action }; the chat id is the conversation id.
   const transport = useMemo(
@@ -126,14 +128,23 @@ export function ChatThread({
   // the demo notice out of view.
   useEffect(() => {
     const list = listRef.current;
-    if (list && following.current) list.scrollTop = list.scrollHeight;
+    if (!list) return;
+    const below = list.scrollHeight - list.scrollTop - list.clientHeight;
+    if (lastTop.current - list.scrollTop > FOLLOW_DISTANCE && below > FOLLOW_DISTANCE)
+      following.current = false;
+    if (following.current) list.scrollTop = list.scrollHeight;
+    lastTop.current = list.scrollTop;
   }, [messages, step, status]);
 
+  const follow = () => {
+    following.current = true;
+    lastTop.current = 0;
+  };
   const sendText = (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || busy || blocked) return;
     clearError();
-    following.current = true;
+    follow();
     if (messages.length === 0)
       window.history.replaceState(null, '', assistantHref(domain, conversationId));
     void sendMessage({ text: trimmed });
@@ -142,7 +153,7 @@ export function ChatThread({
   const sendAction = (action: ChatAction, label: string) => {
     if (busy || blocked) return;
     clearError();
-    following.current = true;
+    follow();
     void sendMessage({ text: label, metadata: { action } });
   };
   const actions: ChatActions = {
@@ -175,6 +186,7 @@ export function ChatThread({
         onScroll={(e) => {
           const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
           following.current = scrollHeight - scrollTop - clientHeight < FOLLOW_DISTANCE;
+          lastTop.current = scrollTop;
         }}
       >
         <div className="mx-auto grid max-w-3xl gap-6 px-4 py-6">
