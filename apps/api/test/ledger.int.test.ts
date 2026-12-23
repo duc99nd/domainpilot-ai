@@ -100,6 +100,17 @@ const code = (promise: Promise<unknown>) =>
   );
 
 describe('limits of the owner', () => {
+  it('ends a turn at midnight, when its address gets another pseudonym', async () => {
+    now = new Date('2026-06-10T23:59:58Z');
+    const visitor = await invited();
+    const admitted = await ledger.admit(request(visitor));
+    expect(await code(ledger.reserve(admitted, CALL))).toBe('ok');
+    later(3000);
+    expect(await code(ledger.reserve(admitted, CALL))).toBe('AI_BUSY');
+    await ledger.endTurn(admitted.id);
+    expect(await code(ledger.admit(request(visitor)))).toBe('ok');
+  });
+
   it('allows 50 requests per UTC day across sessions, and again after midnight', async () => {
     const visitor = await invited();
     await past(49, '2026-06-10T00:00:00Z');
@@ -369,6 +380,45 @@ describe('emergency stops', () => {
     expect((await ledger.ownerStatus(visitor)).reason).not.toBe('AI_PAUSED');
   });
 
+  it('a pause does not cut a longer one short', async () => {
+    const visitor = await invited();
+    const admitted = await ledger.admit(request(visitor));
+    const [a, b] = [await ledger.reserve(admitted, CALL), await ledger.reserve(admitted, CALL)];
+    await ledger.settle(a, { kind: 'unknown', reason: 'server', retryAfterMs: null });
+    await ledger.settle(b, { kind: 'unknown', reason: 'rate_limit', retryAfterMs: 1000 });
+    later(9 * 60_000);
+    expect((await ledger.ownerStatus(visitor)).reason).toBe('AI_PAUSED');
+    later(60_001);
+    expect((await ledger.ownerStatus(visitor)).reason).toBeNull();
+  });
+
+  it('a request that the provider does not accept pauses the payments for a while', async () => {
+    const visitor = await invited();
+    const admitted = await ledger.admit(request(visitor));
+    const call = await ledger.reserve(admitted, CALL);
+    await ledger.settle(call, { kind: 'unknown', reason: 'rejected', retryAfterMs: null });
+    expect((await ledger.ownerStatus(visitor)).reason).toBe('AI_PAUSED');
+    later(10 * 60_000 + 1);
+    expect((await ledger.ownerStatus(visitor)).reason).toBeNull();
+    // Its cost is not "unresolved", but the owner can close it after a look at the account.
+    expect(await ledger.unresolved()).toEqual([]);
+    expect(await ledger.reconcile('all', null)).toBe(0);
+    expect(await ledger.reconcile(call, 0)).toBe(1);
+    expect((await ledger.report()).ownerSpentUsd).toBe(0);
+  });
+
+  it('are ended together, except one that the owner set for one payer', async () => {
+    const visitor = await invited();
+    const admitted = await ledger.admit(request(visitor));
+    const call = await ledger.reserve(admitted, CALL);
+    await ledger.settle(call, { kind: 'unknown', reason: 'auth', retryAfterMs: null });
+    await ledger.pause('all', 'test');
+    await ledger.pause('visitor', 'test');
+    expect(await ledger.resume('all')).toEqual(['visitor']);
+    expect((await ledger.ownerStatus(visitor)).reason).toBeNull();
+    expect(await ledger.resume('visitor')).toEqual([]);
+  });
+
   it('a cost above its own upper bound stops the payments', async () => {
     const visitor = await invited();
     const admitted = await ledger.admit(request(visitor));
@@ -432,7 +482,13 @@ describe('requests without a confirmed cost', () => {
     const cli = (...argv: string[]) => run(argv, (line) => output.push(line));
     expect(await cli('unresolved')).toBe(0);
     expect(output.join('\n')).toContain(`${id}  2026-06-10T12:00:00.000Z  owner`);
-    for (const wrong of [['reconcile'], ['reconcile', 'x'], ['reconcile', 'all', '--usd', '0']])
+    for (const wrong of [
+      ['reconcile'],
+      ['reconcile', 'x'],
+      ['reconcile', 'all', '--usd', '0'],
+      // An unset variable in a shell. It must not become a cost of zero.
+      ['reconcile', id, '--usd', ''],
+    ])
       expect(await cli(...wrong)).toBe(2);
     expect(await cli('reconcile', id, '--usd', '-1').catch(() => 2)).toBe(2);
     expect(await cli('reconcile', id, '--usd', '0.0004')).toBe(0);

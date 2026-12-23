@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { nanoFromUsd, type ModelRoute } from './catalog.js';
 
 /**
@@ -238,7 +239,7 @@ export class MeteredTransport {
     }
     if (!response.ok) return this.failed(response, settle);
     return request.streaming
-      ? this.stream(response, settle, reasonFor)
+      ? this.stream(response, settle, reasonFor, reserveNano)
       : this.json(response, settle, reasonFor);
   };
 
@@ -320,7 +321,7 @@ export class MeteredTransport {
     let text: string;
     try {
       text = await readLimited(response, MAX_REPLY_BYTES);
-      reply = JSON.parse(text) as Reply;
+      reply = ReplySchema.parse(JSON.parse(text));
     } catch {
       const reason = reasonFor();
       await settle(unknown(reason));
@@ -340,29 +341,38 @@ export class MeteredTransport {
     response: Response,
     settle: (r: CallResult) => Promise<void>,
     reasonFor: () => UnknownReason,
+    reserveNano: number,
   ) {
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
     const encoder = new TextEncoder();
     let buffer = '';
     let bytes = 0;
-    let usage: ReportedUsage | undefined;
+    let usage: Reply['usage'];
+    /** The model has finished. A report before that may be only the count so far. */
+    let finished = false;
     const inspect = (line: string) => {
       if (!line.startsWith('data:')) return;
       const data = line.slice(5).trim();
+      if (data === '[DONE]') finished = true;
       if (!data || data === '[DONE]') return;
       let event: Reply;
       try {
-        event = JSON.parse(data) as Reply;
+        event = ReplySchema.parse(JSON.parse(data));
       } catch {
         throw new ProviderCallError('server');
       }
       const problem = this.problemWith(event);
       if (problem) throw new ProviderCallError(problem);
       usage = event.usage ?? usage;
+      finished ||= Boolean(event.choices?.some((c) => c.finish_reason));
     };
-    const outcome = (fallback: UnknownReason): CallResult =>
-      usage ? this.meter(usage) : unknown(fallback);
+    /** The report if it is final, or already shows too much. Otherwise the cost is not known. */
+    const outcome = (fallback: UnknownReason): CallResult => {
+      const metered = usage ? this.meter(usage) : unknown(fallback);
+      if (metered.kind === 'unknown' || finished) return metered;
+      return this.breachOf(metered, reserveNano) ? metered : unknown(fallback);
+    };
     const body = new ReadableStream<Uint8Array>({
       pull: async (controller) => {
         try {
@@ -377,12 +387,15 @@ export class MeteredTransport {
           if (complete) controller.enqueue(encoder.encode(complete));
           else if (!done) controller.enqueue(new Uint8Array());
           if (done) {
+            finished = true;
             await settle(outcome('missing_usage'));
             controller.close();
           }
         } catch (error) {
-          const reason = error instanceof ProviderCallError ? error.reason : reasonFor();
-          await settle(unknown(reason));
+          const reported = error instanceof ProviderCallError;
+          const reason = reported ? error.reason : reasonFor();
+          // A connection that breaks after the report does not make the cost unknown.
+          await settle(reported ? unknown(reason) : outcome(reason));
           await reader.cancel().catch(() => undefined);
           controller.error(new ProviderCallError(reason));
         }
@@ -396,19 +409,24 @@ export class MeteredTransport {
   }
 
   private problemWith(reply: Reply): UnknownReason | null {
-    if (reply.error) return reasonOf(Number(reply.error.code) || 500, reply.error);
+    if (reply.error) {
+      const error = reportedError(reply.error);
+      return reasonOf(Number(error.code) || 500, error);
+    }
     // Some events carry no model. One that names another model is a substitution.
     if (reply.model && !isSameModel(this.options.route.model, reply.model)) return 'model_mismatch';
     return null;
   }
 
-  private meter(usage: ReportedUsage | undefined): CallResult {
+  private meter(usage: Reply['usage']): CallResult {
     const { route } = this.options;
     const input = usage?.prompt_tokens;
+    const reported = usage?.completion_tokens;
     const total = usage?.total_tokens ?? 0;
-    if (!isCount(input) || !isCount(usage?.completion_tokens)) return unknown('missing_usage');
+    if (!usage || !isCount(input) || !isCount(reported) || !isCount(total))
+      return unknown('missing_usage');
     // Reasoning that is only part of the total is billed as output.
-    const output = Math.max(usage.completion_tokens, total - input);
+    const output = Math.max(reported, total - input);
     const byTokens = input * route.inputNanoPerToken + output * route.outputNanoPerToken;
     if (!route.reportsCost)
       return { kind: 'metered', inputTokens: input, outputTokens: output, costNano: byTokens };
@@ -426,24 +444,34 @@ export class MeteredTransport {
   }
 }
 
-interface ReportedUsage {
-  prompt_tokens?: number;
-  completion_tokens?: number;
-  total_tokens?: number;
-  cost?: number;
-  is_byok?: boolean;
-  cost_details?: { upstream_inference_cost?: number | null };
-}
-interface ReportedError {
-  code?: unknown;
-  type?: unknown;
-  metadata?: { limit_source?: unknown } | null;
-}
-interface Reply {
-  model?: string;
-  usage?: ReportedUsage;
-  error?: ReportedError;
-}
+const anything = z.unknown().optional();
+/** The parts of a reply that matter for the payment. Numbers are checked where they are used. */
+const ReplySchema = z.object({
+  model: z.string().nullish(),
+  usage: z
+    .object({
+      prompt_tokens: anything,
+      completion_tokens: anything,
+      total_tokens: anything,
+      cost: anything,
+      is_byok: anything,
+      cost_details: z.object({ upstream_inference_cost: anything }).nullish().catch(null),
+    })
+    .nullish(),
+  error: anything,
+  choices: z
+    .array(z.object({ finish_reason: anything }))
+    .nullish()
+    .catch(null),
+});
+type Reply = z.infer<typeof ReplySchema>;
+const ErrorSchema = z.object({
+  code: anything,
+  type: anything,
+  metadata: z.object({ limit_source: anything }).nullish().catch(null),
+});
+type ReportedError = Partial<z.infer<typeof ErrorSchema>>;
+const reportedError = (value: unknown): ReportedError => ErrorSchema.safeParse(value).data ?? {};
 
 const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
 const isAmount = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
@@ -469,7 +497,7 @@ function abortReason(signal: AbortSignal | undefined): UnknownReason | null {
 
 function errorIn(text: string): ReportedError {
   try {
-    return (JSON.parse(text) as Reply).error ?? {};
+    return reportedError(ReplySchema.parse(JSON.parse(text)).error);
   } catch {
     return {};
   }

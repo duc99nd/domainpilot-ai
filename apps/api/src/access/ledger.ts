@@ -1,6 +1,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import { CallRefusedError, type CallResult, type UnknownReason } from '@careguide/ai';
 import type { Database, Prisma } from '@careguide/database';
+import { describeError } from '../common/describe-error.js';
 
 /**
  * Who may send a request that costs money, and what was spent.
@@ -135,6 +137,8 @@ function ownerPause(reason: UnknownReason, retryAfterMs: number | null): number 
       return undefined;
     case 'rate_limit':
       return retryAfterMs ?? MINUTE;
+    // A rejected request may be the fault of one message or of a setting, so try again later.
+    case 'rejected':
     case 'timeout':
     case 'network':
     case 'server':
@@ -145,6 +149,8 @@ function ownerPause(reason: UnknownReason, retryAfterMs: number | null): number 
 }
 
 export class AiLedger {
+  private readonly logger = new Logger('AiLedger');
+
   constructor(
     private readonly db: Database,
     private readonly limits: AccessLimits,
@@ -331,6 +337,8 @@ export class AiLedger {
       await this.assertRunning(tx, turn.payer);
       const row = await tx.aiTurn.findUnique({ where: { id: turn.id } });
       if (!row || row.endedAt || row.leaseExpiresAt <= now) throw deny('AI_BUSY');
+      // Its address has another pseudonym today, so the limits of the day would not see it.
+      if (row.startedAt < startOfDay(now)) throw deny('AI_BUSY');
       const calls = await tx.aiDispatch.count({
         where: { turnId: turn.id, status: { not: 'RELEASED' } },
       });
@@ -396,8 +404,10 @@ export class AiLedger {
           settledAt: now,
         },
       });
-      if (count === 0) return;
       const dispatch = await tx.aiDispatch.findUniqueOrThrow({ where: { id: dispatchId } });
+      // The owner may have closed it by hand before a late result came in. The amount stays,
+      // but what the result says about the key or the price still counts.
+      if (count === 0 && !dispatch.reason?.startsWith('reconciled:')) return;
       // The connection of a visitor is paused where it lives, in the memory of the process.
       if (dispatch.payer !== 'owner') return;
       // More than the upper bound means that the price or the counting is wrong.
@@ -410,8 +420,8 @@ export class AiLedger {
       const until = pause === null ? null : new Date(now.getTime() + pause);
       const reason = known ? result.breach! : result.reason;
       const current = await tx.aiSwitch.findUnique({ where: { scope: 'owner:auto' } });
-      // A short pause never replaces one that waits for the owner.
-      if (current && current.until === null) return;
+      // A pause never replaces a longer one, or one that waits for the owner.
+      if (current && (!current.until || (until && until <= current.until))) return;
       await tx.aiSwitch.upsert({
         where: { scope: 'owner:auto' },
         create: { scope: 'owner:auto', reason, until, updatedAt: now },
@@ -439,12 +449,16 @@ export class AiLedger {
 
   /**
    * Record what the owner found in the account of the provider. Without an amount the full
-   * reservation is accepted as the cost. Returns how many requests were closed.
+   * reservation is accepted as the cost. By its id, a request that the provider refused can be
+   * closed too. Returns how many requests were closed.
    */
   async reconcile(id: string, costNano: number | null): Promise<number> {
     return this.locked(async (tx) => {
       const rows = await tx.aiDispatch.findMany({
-        where: { ...this.unresolvedWhere(), ...(id === 'all' ? {} : { id }) },
+        where:
+          id === 'all'
+            ? this.unresolvedWhere()
+            : { id, OR: [{ status: 'UNKNOWN' }, this.unresolvedWhere()] },
       });
       for (const row of rows)
         await tx.aiDispatch.update({
@@ -474,9 +488,12 @@ export class AiLedger {
     });
   }
 
-  async resume(scope: 'all' | Payer): Promise<void> {
-    await this.locked(async (tx) => {
-      await tx.aiSwitch.deleteMany({ where: { scope: { in: [scope, `${scope}:auto`] } } });
+  /** End a stop. For `all`, those that the server set by itself end too. Returns what remains. */
+  async resume(scope: 'all' | Payer): Promise<string[]> {
+    return this.locked(async (tx) => {
+      const automatic = scope === 'all' ? { endsWith: ':auto' } : `${scope}:auto`;
+      await tx.aiSwitch.deleteMany({ where: { OR: [{ scope }, { scope: automatic }] } });
+      return (await tx.aiSwitch.findMany({ orderBy: { scope: 'asc' } })).map((s) => s.scope);
     });
   }
 
@@ -526,6 +543,8 @@ export class AiLedger {
       );
     } catch (error) {
       if (error instanceof CallRefusedError) throw error;
+      // Visitors see one reason. A missing migration must not look like a short outage here.
+      this.logger.error(`The ledger failed: ${describeError(error)}`);
       throw new CallRefusedError('AI_STORE_UNAVAILABLE');
     }
   }
@@ -599,7 +618,7 @@ export class AiLedger {
     return {
       OR: [
         { status: 'UNKNOWN', reason: { in: AMBIGUOUS } },
-        // Its turn is over for certain, so no result will arrive any more.
+        // Its turn is over for certain. A result can only be waiting for the database.
         {
           status: 'RESERVED',
           createdAt: { lt: new Date(this.now().getTime() - this.limits.leaseMs) },

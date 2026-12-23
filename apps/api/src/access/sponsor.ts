@@ -64,7 +64,8 @@ export class SponsorPolicy {
     // A gateway cannot be asked: the owner confirms that it stops at an amount by itself.
     if (config.SPONSORED_PROVIDER === 'gateway')
       return config.SPONSORED_HARD_CAP_CONFIRMED ? null : 'AI_MODE_DISABLED';
-    if (!this.limit) return null;
+    // An old answer says nothing: a visitor who sees "off" would never ask for a new one.
+    if (!this.limit || this.limit.until <= this.now().getTime()) return null;
     return ownerLimitProblem(this.limit.value, {
       budgetNano: nanoWithinUsd(config.SPONSORED_MONTHLY_BUDGET_USD),
       nano: turns * DEFAULT_CALL_LIMITS.maxCallsPerTurn * maxCallNano(route),

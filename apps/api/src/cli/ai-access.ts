@@ -91,9 +91,14 @@ export async function run(argv: string[], print: (line: string) => void): Promis
       case 'stop':
       case 'resume':
         if (scope !== 'all' && scope !== 'owner' && scope !== 'visitor') break;
-        if (command === 'stop') await ledger.pause(scope, 'stopped by the owner');
-        else await ledger.resume(scope);
-        print(command === 'stop' ? `Stopped: ${scope}` : `Resumed: ${scope}`);
+        if (command === 'stop') {
+          await ledger.pause(scope, 'stopped by the owner');
+          print(`Stopped: ${scope}`);
+        } else {
+          const remaining = await ledger.resume(scope);
+          print(`Resumed: ${scope}`);
+          if (remaining.length > 0) print(`Still stopped: ${remaining.join(', ')}`);
+        }
         return 0;
       case 'unresolved': {
         for (const c of await ledger.unresolved())
@@ -105,6 +110,8 @@ export async function run(argv: string[], print: (line: string) => void): Promis
         return 0;
       }
       case 'reconcile': {
+        // An unset shell variable gives an empty text, which must not count as "free of charge".
+        if (values.usd?.trim() === '') break;
         const usd = values.usd === undefined ? null : Number(values.usd);
         if (!argument || !/^(all|[0-9a-f-]{36})$/.test(argument)) break;
         if (usd !== null && !(usd >= 0 && usd <= 100 && argument !== 'all')) break;

@@ -394,7 +394,10 @@ describe('sponsored turns', () => {
       const [row] = await db.aiDispatch.findMany();
       expect(row).toMatchObject({ reason });
       // A reported cost is kept, also when it should not be possible.
-      if ('usage' in fail && fail.usage) expect(row!.status).toBe('SETTLED');
+      if (reason === 'cost_above_bound')
+        expect(row).toMatchObject({ status: 'SETTLED', costNano: 500_000_000n });
+      else if (reason === 'tokens_above_limit')
+        expect(row).toMatchObject({ status: 'SETTLED', costNano: 120_000n, inputTokens: 5000 });
       else expect(row).toMatchObject({ status: 'UNKNOWN', costNano: null });
       const stop = await db.aiSwitch.findUniqueOrThrow({ where: { scope: 'owner:auto' } });
       expect(stop.until === null).toBe(forever);

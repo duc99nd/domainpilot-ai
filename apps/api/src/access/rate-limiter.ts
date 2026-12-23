@@ -1,5 +1,7 @@
+import { Logger } from '@nestjs/common';
 import { CallRefusedError } from '@careguide/ai';
 import type { Database } from '@careguide/database';
+import { describeError } from '../common/describe-error.js';
 
 export interface RateLimit {
   bucket: string;
@@ -9,6 +11,8 @@ export interface RateLimit {
 
 /** Fixed-window limits in the database: a restart or a second process does not reset them. */
 export class RateLimiter {
+  private readonly logger = new Logger('RateLimiter');
+
   constructor(
     private readonly db: Database,
     private readonly now: () => Date = () => new Date(),
@@ -27,7 +31,8 @@ export class RateLimiter {
           VALUES (${bucket}, ${new Date(start)}, ${new Date(end)}, 1)
           ON CONFLICT (bucket, start_at) DO UPDATE SET count = rate_windows.count + 1
           RETURNING count`;
-      } catch {
+      } catch (error) {
+        this.logger.error(`A limit could not be counted: ${describeError(error)}`);
         throw new CallRefusedError('AI_STORE_UNAVAILABLE');
       }
       if ((rows[0]?.count ?? 0) > limit) throw new CallRefusedError(code, end - now);

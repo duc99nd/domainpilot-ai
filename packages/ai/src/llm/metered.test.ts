@@ -92,6 +92,11 @@ describe('catalog', () => {
     expect(at('2027-03-23T00:00:00Z')).toBe(false);
     expect(isPriceCurrent({ priceReviewedOn: 'soon' }, new Date())).toBe(false);
   });
+
+  it('has prices that were reviewed in the last 90 days: check them if this fails', () => {
+    for (const provider of PROVIDER_CATALOG)
+      expect([provider.id, isPriceCurrent(provider, new Date())]).toEqual([provider.id, true]);
+  });
 });
 
 describe('metered transport', () => {
@@ -203,15 +208,31 @@ describe('metered transport', () => {
   });
 
   it.each([
-    ['a cost above the reservation', { cost: 1 }, 'cost_above_bound'],
-    ['more input than allowed', { prompt_tokens: 4097, total_tokens: 4107 }, 'tokens_above_limit'],
-    ['more output than allowed', { completion_tokens: 513 }, 'tokens_above_limit'],
-    ['hidden reasoning above the limit', { total_tokens: 700 }, 'tokens_above_limit'],
-  ])('reports %s together with the real numbers', async (_, usage, breach) => {
+    ['a cost above the reservation', { cost: 1 }, 'cost_above_bound', [100, 10, 1e9]],
+    [
+      'more input than allowed',
+      { prompt_tokens: 4097, total_tokens: 4107 },
+      'tokens_above_limit',
+      [4097, 10, 15_100],
+    ],
+    [
+      'more output than allowed',
+      { completion_tokens: 513 },
+      'tokens_above_limit',
+      [100, 513, 15_100],
+    ],
+    [
+      'hidden reasoning above the limit',
+      { total_tokens: 700 },
+      'tokens_above_limit',
+      [100, 600, 15_100],
+    ],
+  ])('reports %s together with the real numbers', async (_, usage, breach, numbers) => {
+    const [inputTokens, outputTokens, costNano] = numbers;
     upstream(() => json({ usage: { ...USAGE, ...usage } }));
     const g = gate();
     await post(new MeteredTransport({ route: ROUTE, gate: g.value, credential: () => KEY }));
-    expect(g.log[1]).toMatchObject({ kind: 'metered', breach });
+    expect(g.log[1]).toEqual({ kind: 'metered', breach, inputTokens, outputTokens, costNano });
   });
 
   it('adds what the upstream provider charges when the account has a key of its own', async () => {
@@ -349,6 +370,74 @@ describe('metered transport', () => {
     expect(await reply.text()).not.toContain(KEY);
     expect(g.log[1]).toMatchObject({ kind: 'unknown', reason: 'auth' });
     expect(transport.costNano).toBeNull();
+  });
+
+  it.each([
+    ['null', null],
+    ['a list', []],
+    ['a model that is a number', { model: 5, usage: USAGE }],
+    ['a count that is a text', { usage: { ...USAGE, total_tokens: 'many' } }],
+    ['usage that is a text', { usage: 'much' }],
+  ])('counts a reply that is %s as an unknown cost', async (_, reply) => {
+    upstream(() => json(reply));
+    const g = gate();
+    const transport = new MeteredTransport({ route: ROUTE, gate: g.value, credential: () => KEY });
+    await post(transport).catch(() => undefined);
+    expect(g.log).toMatchObject(['reserve', { kind: 'unknown' }]);
+    expect(transport.costNano).toBeNull();
+  });
+
+  describe('a stream that is cut off', () => {
+    const FINAL = [{ choices: [{ finish_reason: 'stop' }] }, { choices: [], usage: USAGE }];
+    /** Read some events, then either the connection breaks or the reader stops. */
+    async function cutAfter(events: object[], how: 'break' | 'stop') {
+      let sent = false;
+      upstream(
+        () =>
+          new Response(
+            new ReadableStream({
+              pull(controller) {
+                if (sent) return how === 'break' ? controller.error(new Error('reset')) : undefined;
+                sent = true;
+                const text = events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('');
+                controller.enqueue(new TextEncoder().encode(text));
+              },
+            }),
+          ),
+      );
+      const g = gate();
+      const transport = new MeteredTransport({
+        route: ROUTE,
+        gate: g.value,
+        credential: () => KEY,
+      });
+      const reader = (await post(transport, body({ stream: true }))).body!.getReader();
+      await reader.read();
+      if (how === 'stop') await reader.cancel();
+      else await expect(reader.read()).rejects.toThrow();
+      return g.log[1];
+    }
+
+    it.each(['break', 'stop'] as const)('after the final report keeps its cost (%s)', async (how) =>
+      expect(await cutAfter(FINAL, how)).toMatchObject({ kind: 'metered', costNano: 15_100 }),
+    );
+
+    it.each(['break', 'stop'] as const)(
+      'does not take a count so far as the end (%s)',
+      async (how) =>
+        expect(await cutAfter([{ choices: [{}], usage: USAGE }], how)).toMatchObject({
+          kind: 'unknown',
+          reason: how === 'break' ? 'network' : 'cancelled',
+        }),
+    );
+
+    it('stops the payer if the count so far is already too high', async () => {
+      const running = [{ choices: [{}], usage: { ...USAGE, cost: 0.5 } }];
+      expect(await cutAfter(running, 'break')).toMatchObject({
+        breach: 'cost_above_bound',
+        costNano: 500_000_000,
+      });
+    });
   });
 
   it('settles a stream once, also when nobody reads it to the end', async () => {

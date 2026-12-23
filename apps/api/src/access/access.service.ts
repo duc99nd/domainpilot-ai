@@ -92,8 +92,9 @@ export class AiAccess {
     );
   }
 
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
     this.vault.closeAll();
+    await this.outbox.flushAll();
   }
 
   async status(visitor: Visitor): Promise<AiStatus> {
