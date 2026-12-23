@@ -94,6 +94,17 @@ describe('booking workflow', () => {
     await expectCode(booking.confirm(attacker, 'x'.repeat(43), 'Attacker'), 'CONFIRMATION_INVALID');
   });
 
+  it('treats a stored action that it does not understand like an unknown token', async () => {
+    const user = await newUser(db);
+    const slot = await freeSlot(db, 30, 5);
+    const { token } = await booking.prepareBooking(user, slot.id);
+    await db.pendingAction.updateMany({
+      where: { userId: user },
+      data: { payload: { kind: 'BOOK', slot: slot.id } },
+    });
+    await expectCode(booking.confirm(user, token, 'Demo User'), 'CONFIRMATION_INVALID');
+  });
+
   it('rejects expired confirmations', async () => {
     const user = await newUser(db);
     const slot = await freeSlot(db, 30, 5);

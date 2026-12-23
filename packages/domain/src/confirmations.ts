@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Database, Prisma } from '@careguide/database';
 import type { DomainId } from '@careguide/shared';
+import { z } from 'zod';
 import { DomainError } from './errors.js';
 
 export type Tx = Prisma.TransactionClient;
@@ -25,15 +26,17 @@ export function hashToken(token: string): string {
 }
 
 /** Bookkeeping kept next to the payload of an action. */
-interface Outcome {
+const OutcomeSchema = z.object({
   /** Record that the action produced; makes a repeated confirmation return it again. */
-  resultId?: string;
+  resultId: z.string().optional(),
   /** Name of `resultId` in rows written before the store domain existed. */
-  resultAppointmentId?: string;
-  cancelled?: boolean;
-}
+  resultAppointmentId: z.string().optional(),
+  cancelled: z.boolean().optional(),
+});
 
 interface ConfirmHandlers<Payload> {
+  /** What this domain stores. Anything else is treated like an unknown token. */
+  payload: z.ZodType<Payload>;
   /** Checks the user's input. A failure leaves the confirmation usable. */
   validate?: (payload: Payload) => void;
   /** Runs once, inside the transaction that consumes the token. Returns the record's id. */
@@ -89,8 +92,10 @@ export class Confirmations {
   ): Promise<{ payload: Payload; resultId: string; replayed: boolean }> {
     const now = this.clock.now();
     const action = await this.find(userId, token);
-    const payload = action.payload as unknown as Payload & Outcome;
-    if (action.consumedAt) return this.replay(payload);
+    const parsed = handlers.payload.safeParse(action.payload);
+    if (!parsed.success) throw new DomainError('CONFIRMATION_INVALID', 'Confirmation not found');
+    const payload = parsed.data;
+    if (action.consumedAt) return this.replay(payload, action.payload);
     if (action.expiresAt <= now)
       throw new DomainError('CONFIRMATION_EXPIRED', 'This confirmation has expired');
     handlers.validate?.(payload);
@@ -107,7 +112,7 @@ export class Confirmations {
         const id = await handlers.execute(tx, payload, action.id, now);
         await tx.pendingAction.update({
           where: { id: action.id },
-          data: { payload: { ...payload, resultId: id } as unknown as Prisma.InputJsonValue },
+          data: { payload: { ...(action.payload as object), resultId: id } },
         });
         return id;
       });
@@ -115,7 +120,7 @@ export class Confirmations {
     } catch (error) {
       if (!(error instanceof ReplaySignal)) throw error;
       const fresh = await this.db.pendingAction.findUniqueOrThrow({ where: { id: action.id } });
-      return this.replay(fresh.payload as unknown as Payload & Outcome);
+      return this.replay(payload, fresh.payload);
     }
   }
 
@@ -136,15 +141,16 @@ export class Confirmations {
       });
       if (claimed.count > 0) return;
       const fresh = await tx.pendingAction.findUniqueOrThrow({ where: { id: action.id } });
-      if (!(fresh.payload as Outcome).cancelled)
+      if (!OutcomeSchema.parse(fresh.payload).cancelled)
         throw new DomainError('CONFIRMATION_USED', 'This action has already been confirmed');
     });
   }
 
-  private replay<Payload>(payload: Payload & Outcome) {
-    if (payload.cancelled)
+  private replay<Payload>(payload: Payload, stored: unknown) {
+    const outcome = OutcomeSchema.parse(stored);
+    if (outcome.cancelled)
       throw new DomainError('CONFIRMATION_CANCELLED', 'This confirmation was dismissed');
-    const resultId = payload.resultId ?? payload.resultAppointmentId;
+    const resultId = outcome.resultId ?? outcome.resultAppointmentId;
     if (!resultId)
       throw new DomainError('CONFIRMATION_USED', 'This confirmation is already being processed');
     return { payload, resultId, replayed: true };

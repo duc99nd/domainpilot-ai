@@ -11,6 +11,7 @@ import {
   type ConfirmationSummary,
   type PendingActionKind,
 } from '@careguide/shared';
+import { z } from 'zod';
 import {
   Confirmations,
   randomReference,
@@ -21,20 +22,15 @@ import {
 import { DomainError, isExclusionViolation, isUniqueViolation } from './errors.js';
 import { appointmentInclude, toAppointmentView, toSlotView } from './mappers.js';
 
-interface BookPayload {
-  kind: 'BOOK';
-  slotId: string;
-}
-interface CancelPayload {
-  kind: 'CANCEL';
-  appointmentId: string;
-}
-interface ReschedulePayload {
-  kind: 'RESCHEDULE';
-  appointmentId: string;
-  newSlotId: string;
-}
-type ActionPayload = BookPayload | CancelPayload | ReschedulePayload;
+const ActionPayloadSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('BOOK'), slotId: z.string() }),
+  z.object({ kind: z.literal('CANCEL'), appointmentId: z.string() }),
+  z.object({ kind: z.literal('RESCHEDULE'), appointmentId: z.string(), newSlotId: z.string() }),
+]);
+type ActionPayload = z.infer<typeof ActionPayloadSchema>;
+type BookPayload = Extract<ActionPayload, { kind: 'BOOK' }>;
+type CancelPayload = Extract<ActionPayload, { kind: 'CANCEL' }>;
+type ReschedulePayload = Extract<ActionPayload, { kind: 'RESCHEDULE' }>;
 
 /**
  * Appointment workflow. The database is the source of truth:
@@ -174,6 +170,7 @@ export class BookingService {
         userId,
         token,
         {
+          payload: ActionPayloadSchema,
           validate(payload) {
             if (payload.kind !== 'BOOK') return;
             const parsed = PatientNameSchema.safeParse(patientNameInput ?? '');
@@ -192,8 +189,6 @@ export class BookingService {
                 return this.executeCancel(tx, userId, payload, now);
               case 'RESCHEDULE':
                 return this.executeReschedule(tx, userId, payload, actionId, now);
-              default:
-                throw new DomainError('CONFIRMATION_INVALID', 'Unknown action');
             }
           },
         },

@@ -17,6 +17,7 @@ import {
   type ReturnResult,
   type ReturnSummary,
 } from '@careguide/shared';
+import { z } from 'zod';
 import {
   Confirmations,
   lockUser,
@@ -123,10 +124,8 @@ function toOrder(row: OrderRow, now: Date): Order {
   };
 }
 
-interface ReturnPayload {
-  kind: 'RETURN';
-  orderItemId: string;
-}
+const ReturnPayloadSchema = z.object({ kind: z.literal('RETURN'), orderItemId: z.string() });
+type ReturnPayload = z.infer<typeof ReturnPayloadSchema>;
 
 /**
  * Orders of one demo session and simulated return requests. Every query is scoped to the
@@ -207,9 +206,8 @@ export class OrderService {
         userId,
         token,
         {
-          validate(payload) {
-            if (payload.kind !== 'RETURN')
-              throw new DomainError('CONFIRMATION_INVALID', 'Confirmation not found');
+          payload: ReturnPayloadSchema,
+          validate() {
             if (!unopened)
               throw new DomainError('UNOPENED_REQUIRED', 'Only unopened items can be returned');
           },
