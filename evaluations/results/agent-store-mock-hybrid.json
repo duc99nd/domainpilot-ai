@@ -21,7 +21,7 @@
     "requestTimeoutMs": 60000,
     "maxRetries": null,
     "datasetVersion": "store-agent-v1.0",
-    "sourceCommit": "d210a9a"
+    "sourceCommit": "a2c2be3"
   },
   "startedAt": "2026-12-22T15:16:38.910Z",
   "finishedAt": "2026-12-22T15:16:49.592Z",

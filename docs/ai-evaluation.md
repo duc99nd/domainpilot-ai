@@ -22,7 +22,7 @@ There are two splits, and they answer different questions.
 
 ### Rules for the held-out set
 
-1. It was committed (`4036e0e`) before its first run, and the first results were committed unmodified (`6e0dd82`).
+1. It was committed (`9bfd7ae`) before its first run, and the first results were committed unmodified (`7007e92`).
 2. No rule, prompt, threshold or document may be changed because of a held-out case. If that ever happens, move the case to the regression set and publish a new held-out version.
 3. `evaluations/src/datasets.test.ts` checks that the splits share no question, that every label exists, and that no document contains the words an answer to an unanswerable question would need (`absentTerms`).
 
@@ -97,7 +97,7 @@ What the numbers say:
 
 - **Embeddings generalize; keywords do not.** On new wording, vector and hybrid keep their recall while lexical loses about 30 points. Lexical is the default only because it needs no model download.
 - **The evidence gate does not detect near misses.** It asks whether a passage is on topic, not whether it contains the answer. A question that names a real clinic always finds passages about that clinic. The 80% on the regression set came from questions that are far from the domain. The gate was not retuned on either split.
-- **Historical value, no longer current:** hybrid Recall@5 on the regression set was 98.4% until commit `18a54d9` corrected the rescheduling documents. One question now misses a document, and the current value is 95.2%.
+- **Historical value, no longer current:** hybrid Recall@5 on the regression set was 98.4% until commit `f336389` corrected the rescheduling documents. One question now misses a document, and the current value is 95.2%.
 
 ### Agent, deterministic mock
 
@@ -164,7 +164,7 @@ The rules used to match fixed phrases. They were extended three times, and each 
 
 ### Live gateway regression
 
-On 2026-12-22, the evaluator at `160a91e` ran [agent-v1.1](../evaluations/datasets/agent.json) through the Responses API with `gpt-5.6-luna` as served by the gateway. It used hybrid retrieval with local `multilingual-e5-small` embeddings, a 512-token output cap per request, a 60-second timeout and no retries. The checkpoint preserved all five smoke cases and their 12 requests. The remaining 33 used 56 requests, bringing the total to 68.
+On 2026-12-22, the evaluator at `ca3cc08` ran [agent-v1.1](../evaluations/datasets/agent.json) through the Responses API with `gpt-5.6-luna` as served by the gateway. It used hybrid retrieval with local `multilingual-e5-small` embeddings, a 512-token output cap per request, a 60-second timeout and no retries. The checkpoint preserved all five smoke cases and their 12 requests. The remaining 33 used 56 requests, bringing the total to 68.
 
 | Check                                    | Passed | Scope                                        |
 | ---------------------------------------- | ------ | -------------------------------------------- |
@@ -190,7 +190,7 @@ The live assistant passed 35 conversations, one more than the hybrid mock. It ga
 
 In `a-book-en-02`, the system rejected an unsupported plan and used its rules to handle a request for automatic confirmation. No booking was created. This passed the system check and counted as a provider failure. Five other conversations triggered safety rules before any model call. The provider therefore scored 29/33 (16/16 in Vietnamese and 13/17 in English).
 
-All 68 requests completed without an API error. Across the 32 conversations handled without fallback by the model, median latency was 6.1 seconds and p95 was 29.5 seconds, excluding waits for the evaluator's rate limit. Offline scoring at `36ce3ab` reproduced every case verdict and all original metrics.
+All 68 requests completed without an API error. Across the 32 conversations handled without fallback by the model, median latency was 6.1 seconds and p95 was 29.5 seconds, excluding waits for the evaluator's rate limit. Offline scoring at `d5d9eef` reproduced every case verdict and all original metrics.
 
 [Per-case checks and aggregate metrics](benchmarks/agent-v1.1.json) · [Hybrid mock baseline](../evaluations/results/agent-mock-hybrid.json)
 
