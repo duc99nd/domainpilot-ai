@@ -3,6 +3,8 @@ import type { AiConnectionInfo, AiErrorCode, AiMode } from '@careguide/shared';
 type Reset = NonNullable<AiConnectionInfo['credentialLimit']>['reset'];
 
 const usd = (value: number) => `$${value.toFixed(value !== 0 && value < 0.01 ? 5 : 2)}`;
+/** A price per million tokens: 0.125 must not be shown as 0.13. */
+const rate = (value: number) => `$${value.toFixed(3).replace(/0$/, '')}`;
 
 /** Texts of the AI modes. Kept apart from the rest because they talk about money and keys. */
 const en = {
@@ -79,7 +81,7 @@ const en = {
     consentTitle: 'Allow paid requests',
     consentAgain: 'Change the model or the limit',
     price: (input: number, output: number) =>
-      `${usd(input)} per million input tokens, ${usd(output)} per million output tokens`,
+      `${rate(input)} per million input tokens, ${rate(output)} per million output tokens`,
     reviewed: (date: string) => `Prices checked on ${date}.`,
     priceSource: 'Price list',
     limit: 'Highest amount for this connection, in US dollars',
@@ -237,7 +239,7 @@ const vi: typeof en = {
     consentTitle: 'Cho phép yêu cầu trả phí',
     consentAgain: 'Đổi mô hình hoặc hạn mức',
     price: (input, output) =>
-      `${usd(input)} mỗi triệu token đầu vào, ${usd(output)} mỗi triệu token đầu ra`,
+      `${rate(input)} mỗi triệu token đầu vào, ${rate(output)} mỗi triệu token đầu ra`,
     reviewed: (date) => `Giá được kiểm tra ngày ${date}.`,
     priceSource: 'Bảng giá',
     limit: 'Số tiền tối đa cho kết nối này, tính bằng đô la Mỹ',

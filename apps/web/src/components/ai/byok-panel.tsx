@@ -26,7 +26,10 @@ export function ByokPanel({ signIn }: { signIn: 'connected' | 'failed' | null })
   const [revoke, setRevoke] = useState<AiProviderInfo | null>(null);
 
   useEffect(() => {
-    if (signIn) setMessage({ text: t.ai.byok[signIn], ok: signIn === 'connected' });
+    if (!signIn) return;
+    setMessage({ text: t.ai.byok[signIn], ok: signIn === 'connected' });
+    // Back from the provider, the page would open at its top, far from the next step.
+    document.getElementById('ai-byok')?.scrollIntoView();
   }, [signIn, setMessage, t]);
 
   return (
@@ -39,7 +42,12 @@ export function ByokPanel({ signIn }: { signIn: 'connected' | 'failed' | null })
               {t.ai.byok.blocked}
             </p>
           ) : (
-            <Consent key={connection.version} connection={connection} provider={provider} />
+            <Consent
+              key={connection.version}
+              connection={connection}
+              provider={provider}
+              onAllowed={() => setMessage(null)}
+            />
           )}
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -273,6 +281,7 @@ function Usage({
   const idle = useCountdown(connection.idleExpiresAt);
   const { usage, credentialLimit: limit } = connection;
   const copy = t.ai.byok;
+  const tokens = (count: number | null) => count ?? (usage.calls === 0 ? 0 : copy.unknown);
   return (
     <div className="grid gap-2 text-sm" data-testid="byok-usage">
       <h4 className="font-medium">{copy.usage}</h4>
@@ -297,7 +306,7 @@ function Usage({
         </dd>
         <dt className="text-muted-foreground">{copy.tokens}</dt>
         <dd>
-          {usage.inputTokens ?? copy.unknown} / {usage.outputTokens ?? copy.unknown}
+          {tokens(usage.inputTokens)} / {tokens(usage.outputTokens)}
         </dd>
       </dl>
       <p className="text-muted-foreground">
@@ -313,9 +322,12 @@ function Usage({
 function Consent({
   connection,
   provider,
+  onAllowed,
 }: {
   connection: AiConnectionInfo;
   provider: AiProviderInfo;
+  /** The hint to choose a model and a limit has done its work. */
+  onAllowed: () => void;
 }) {
   const { t } = useI18n();
   const { status, post, mode, choose } = useAi();
@@ -336,6 +348,7 @@ function Consent({
         e.preventDefault();
         void run(async () => {
           await post('byok/consent', { connectionId: connection.id, model, maxCostUsd, accepted });
+          onAllowed();
           // Another version of the connection: a running conversation does not move over to it.
           if (mode === 'byok') choose('byok');
         });

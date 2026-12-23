@@ -163,6 +163,8 @@ test('an own account works by sign-in, after a separate consent @mobile', async 
   await expect(page.getByTestId('byok-connect')).toBeEnabled();
   await page.getByTestId('byok-connect').click();
   await expect(card).toContainText('Connected. Nothing has been charged.');
+  await expect(card.getByRole('heading', { name: 'Your own key' })).toBeInViewport();
+  await expect(card).toContainText('Limit at the provider: $1.00');
   // Neither code nor state stays in the address bar or the history.
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByTestId('ai-problem-byok')).toContainText('allow paid requests first');
@@ -176,6 +178,7 @@ test('an own account works by sign-in, after a separate consent @mobile', async 
   await page.locator('#byok-limit').fill('0.5');
   await page.getByTestId('byok-allow').click();
   await expect(page.getByTestId('ai-quota-byok')).toContainText('20 requests left');
+  await expect(card).not.toContainText('Choose a model and a limit to continue');
   await page.getByTestId('byok-test').click();
   await expect(card).toContainText('does not call a model');
   expect(fake.chats).toHaveLength(0);
@@ -198,6 +201,8 @@ test('an own account works by sign-in, after a separate consent @mobile', async 
 
   await page.goto('/settings');
   await expect(page.getByTestId('byok-usage')).toContainText('without a reported cost');
+  // It needs a new consent before anything else is sent.
+  await expect(page.getByTestId('ai-problem-byok')).toBeVisible();
   await page.getByTestId('byok-disconnect').click();
   await expect(card).toContainText('until you revoke it there');
   await expect(page.getByTestId('byok-revoke')).toBeVisible();
