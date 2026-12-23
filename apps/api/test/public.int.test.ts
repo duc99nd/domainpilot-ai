@@ -205,10 +205,14 @@ describe('public mode', () => {
 describe('daily upkeep', () => {
   // Far in the future, so nothing here touches the days that other tests use.
   const now = new Date('2031-03-03T05:00:00Z');
-  const cleanUp = () =>
-    db.appointmentSlot.deleteMany({
-      where: { startsAt: { gt: new Date('2031-01-01') }, appointments: { none: {} } },
+  const cleanUp = async () => {
+    const later = { gt: new Date('2031-01-01') };
+    await db.appointmentSlot.deleteMany({
+      where: { startsAt: later, appointments: { none: {} } },
     });
+    // Otherwise the next run of the tests finds this day already done.
+    await db.rateWindow.deleteMany({ where: { bucket: 'maintenance', startAt: later } });
+  };
   beforeAll(cleanUp);
   afterAll(async () => {
     await cleanUp();
