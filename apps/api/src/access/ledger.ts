@@ -66,11 +66,36 @@ export interface ConnectionUsage {
   unknownCalls: number;
 }
 
+/** A request whose real cost nobody has confirmed. Its full reservation counts as spent. */
+export interface UnresolvedCall {
+  id: string;
+  payer: Payer;
+  provider: string;
+  model: string;
+  reason: string;
+  createdAt: Date;
+  reservedNano: number;
+}
+
 type Tx = Prisma.TransactionClient;
 
 /** Any number; it only has to be the same in every process. */
 const LOCK_KEY = 7_120_427;
 const MINUTE = 60_000;
+/**
+ * The owner's payments stop when this many requests of a month wait for `reconcile`. One Stop
+ * or one timeout must not switch the mode off for everybody, but many of them need a look.
+ */
+export const MAX_UNRESOLVED_OWNER_CALLS = 10;
+/** Failures after which the provider may or may not have charged. */
+const AMBIGUOUS: UnknownReason[] = [
+  'cancelled',
+  'timeout',
+  'network',
+  'server',
+  'missing_usage',
+  'model_mismatch',
+];
 
 const deny = (code: string, retryAfterMs: number | null = null) =>
   new CallRefusedError(code, retryAfterMs);
@@ -104,7 +129,9 @@ function ownerPause(reason: UnknownReason, retryAfterMs: number | null): number 
   switch (reason) {
     // Every visitor can press Stop, so that must not switch the mode off for the others.
     // The reservation of the call stays, which keeps the budget safe.
+    // One stopped or flagged message says nothing about the messages of the others.
     case 'cancelled':
+    case 'forbidden':
       return undefined;
     case 'rate_limit':
       return retryAfterMs ?? MINUTE;
@@ -362,7 +389,7 @@ export class AiLedger {
         where: { id: dispatchId, status: 'RESERVED' },
         data: {
           status: known ? 'SETTLED' : 'UNKNOWN',
-          reason: known ? null : result.reason,
+          reason: known ? (result.breach ?? null) : result.reason,
           costNano: known ? BigInt(result.costNano) : null,
           inputTokens: known ? result.inputTokens : null,
           outputTokens: known ? result.outputTokens : null,
@@ -371,16 +398,17 @@ export class AiLedger {
       });
       if (count === 0) return;
       const dispatch = await tx.aiDispatch.findUniqueOrThrow({ where: { id: dispatchId } });
+      // The connection of a visitor is paused where it lives, in the memory of the process.
       if (dispatch.payer !== 'owner') return;
-      // A cost above its own upper bound means that the price or the metering is wrong.
+      // More than the upper bound means that the price or the counting is wrong.
       const pause = known
-        ? result.costNano > Number(dispatch.reservedNano)
+        ? result.breach
           ? null
           : undefined
         : ownerPause(result.reason, result.retryAfterMs);
       if (pause === undefined) return;
       const until = pause === null ? null : new Date(now.getTime() + pause);
-      const reason = known ? 'cost_above_bound' : result.reason;
+      const reason = known ? result.breach! : result.reason;
       const current = await tx.aiSwitch.findUnique({ where: { scope: 'owner:auto' } });
       // A short pause never replaces one that waits for the owner.
       if (current && current.until === null) return;
@@ -389,6 +417,46 @@ export class AiLedger {
         create: { scope: 'owner:auto', reason, until, updatedAt: now },
         update: { reason, until, updatedAt: now },
       });
+    });
+  }
+
+  /** Requests without a confirmed cost, oldest first: failed ones, and those lost in a crash. */
+  async unresolved(): Promise<UnresolvedCall[]> {
+    const rows = await this.db.aiDispatch.findMany({
+      where: this.unresolvedWhere(),
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      payer: r.payer as Payer,
+      provider: r.provider,
+      model: r.model,
+      reason: r.reason ?? 'no_result',
+      createdAt: r.createdAt,
+      reservedNano: Number(r.reservedNano),
+    }));
+  }
+
+  /**
+   * Record what the owner found in the account of the provider. Without an amount the full
+   * reservation is accepted as the cost. Returns how many requests were closed.
+   */
+  async reconcile(id: string, costNano: number | null): Promise<number> {
+    return this.locked(async (tx) => {
+      const rows = await tx.aiDispatch.findMany({
+        where: { ...this.unresolvedWhere(), ...(id === 'all' ? {} : { id }) },
+      });
+      for (const row of rows)
+        await tx.aiDispatch.update({
+          where: { id: row.id },
+          data: {
+            status: 'SETTLED',
+            reason: `reconciled:${row.reason ?? 'no_result'}`,
+            costNano: costNano === null ? row.reservedNano : BigInt(costNano),
+            settledAt: this.now(),
+          },
+        });
+      return rows.length;
     });
   }
 
@@ -527,6 +595,19 @@ export class AiLedger {
     });
   }
 
+  private unresolvedWhere(): Prisma.AiDispatchWhereInput {
+    return {
+      OR: [
+        { status: 'UNKNOWN', reason: { in: AMBIGUOUS } },
+        // Its turn is over for certain, so no result will arrive any more.
+        {
+          status: 'RESERVED',
+          createdAt: { lt: new Date(this.now().getTime() - this.limits.leaseMs) },
+        },
+      ],
+    };
+  }
+
   private ownerCalls(tx: Tx, since: Date): Promise<number> {
     return tx.aiDispatch.count({
       where: { payer: 'owner', createdAt: { gte: since }, status: { not: 'RELEASED' } },
@@ -546,9 +627,18 @@ export class AiLedger {
     return Number(known._sum.costNano ?? 0n) + Number(open._sum.reservedNano ?? 0n);
   }
 
+  private async assertReconciled(tx: Tx): Promise<void> {
+    const since = startOfMonth(this.now());
+    const open = await tx.aiDispatch.count({
+      where: { AND: [{ payer: 'owner', createdAt: { gte: since } }, this.unresolvedWhere()] },
+    });
+    if (open >= MAX_UNRESOLVED_OWNER_CALLS) throw deny('AI_PAUSED');
+  }
+
   /** Room for one more request within the hard limits. */
   private async assertOwnerCall(tx: Tx, nano = this.limits.ownerMaxCallNano): Promise<void> {
     const now = this.now();
+    await this.assertReconciled(tx);
     if (
       (await this.ownerCalls(tx, startOfDay(now))) >= this.limits.ownerCallsPerDay ||
       (await this.ownerCalls(tx, startOfMonth(now))) >= this.limits.ownerCallsPerMonth ||
@@ -564,6 +654,7 @@ export class AiLedger {
   private async assertCapacity(tx: Tx, turns: number, ipId: string): Promise<void> {
     const now = this.now();
     const { callsPerTurn } = this.limits;
+    await this.assertReconciled(tx);
     const grants = await tx.aiInvitation.findMany({
       where: { grantExpiresAt: { gt: now }, revokedAt: null },
     });

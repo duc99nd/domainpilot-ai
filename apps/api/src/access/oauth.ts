@@ -42,8 +42,8 @@ export class OAuthTransactions {
   }
 
   /** Removes the transaction before it is checked, so a second callback always fails. */
-  consume(state: unknown, userId: string): OAuthTransaction | null {
-    const transaction = typeof state === 'string' ? this.open.get(state) : undefined;
+  consume(state: string, userId: string): OAuthTransaction | null {
+    const transaction = this.open.get(state);
     // Somebody else's callback must not end a sign-in that is still going on.
     if (!transaction || transaction.userId !== userId) return null;
     this.open.delete(transaction.state);

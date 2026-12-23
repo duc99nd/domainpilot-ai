@@ -49,3 +49,9 @@ export function isCsrfToken(value: unknown, userId: string, secret: string): boo
   const given = Buffer.from(value);
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
+
+/** Who asks: the anonymous session and the pseudonym of its network. */
+export interface Visitor {
+  userId: string;
+  client: ClientId;
+}

@@ -175,7 +175,7 @@ describe('invitation', () => {
   });
 
   it('is unavailable without a spending limit at the provider', async () => {
-    // Another process, because this one remembers a good answer for ten minutes.
+    // Another process, because this one remembers a good answer for a minute.
     fake.keyLimit = () => null;
     const other = await startApi(
       {
@@ -378,9 +378,11 @@ describe('sponsored turns', () => {
     ['a timeout', { delayMs: 6000 }, 'timeout', false],
     ['a reply without usage', { usage: null }, 'missing_usage', true],
     ['another model', { model: 'openai/gpt-6-astra' }, 'model_mismatch', true],
+    ['a cost above the reservation', { usage: { cost: 0.5 } }, 'cost_above_bound', true],
+    ['more tokens than allowed', { usage: { prompt_tokens: 5000 } }, 'tokens_above_limit', true],
     ['a redirect', { redirect: 'http://127.0.0.1:1/elsewhere' }, 'network', false],
   ])(
-    'pauses the owner’s payments after %s and keeps the reservation',
+    'pauses the owner’s payments after %s and keeps the amount',
     async (_, fail, reason, forever) => {
       const { browser } = await invited();
       fake.onChat = () => fail;
@@ -389,9 +391,11 @@ describe('sponsored turns', () => {
       // No retry, no second provider: one request, then the rules answer and say so.
       expect(fake.chats).toHaveLength(1);
       expect(reply.meta!.ai).toMatchObject({ calls: 1 });
-      expect(await db.aiDispatch.findMany()).toMatchObject([
-        { status: 'UNKNOWN', reason, costNano: null },
-      ]);
+      const [row] = await db.aiDispatch.findMany();
+      expect(row).toMatchObject({ reason });
+      // A reported cost is kept, also when it should not be possible.
+      if ('usage' in fail && fail.usage) expect(row!.status).toBe('SETTLED');
+      else expect(row).toMatchObject({ status: 'UNKNOWN', costNano: null });
       const stop = await db.aiSwitch.findUniqueOrThrow({ where: { scope: 'owner:auto' } });
       expect(stop.until === null).toBe(forever);
       expect((await browser.ai()).sponsored).toMatchObject({
@@ -400,6 +404,17 @@ describe('sponsored turns', () => {
       });
     },
   );
+
+  it('goes on for others when the provider refuses the content of one message', async () => {
+    const { browser } = await invited();
+    fake.onChat = () => ({ status: 403 });
+    const flagged = await browser.chat(newConversation(), { text: PARKING, ai: paid() });
+    expect(flagged.meta).toMatchObject({ degraded: true, ai: { calls: 1 } });
+    fake.onChat = () => undefined;
+    expect(await db.aiSwitch.count()).toBe(0);
+    const next = await browser.chat(newConversation(), { text: PARKING, ai: paid() });
+    expect(next.meta!.ai.calls).toBe(2);
+  });
 
   it('answers in the demo mode only while the ledger cannot be used', async () => {
     const { browser } = await invited();

@@ -34,11 +34,17 @@ export function ByokPanel({ signIn }: { signIn: 'connected' | 'failed' | null })
       {connection && provider ? (
         <>
           <Usage connection={connection} provider={provider} />
-          <Consent key={connection.version} connection={connection} provider={provider} />
+          {connection.state === 'blocked' ? (
+            <p className="text-sm font-medium" data-testid="byok-blocked">
+              {t.ai.byok.blocked}
+            </p>
+          ) : (
+            <Consent key={connection.version} connection={connection} provider={provider} />
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
-              disabled={busy}
+              disabled={busy || connection.state === 'blocked'}
               data-testid="byok-test"
               onClick={() =>
                 void run(async () => {
@@ -265,7 +271,7 @@ function Usage({
   const { t } = useI18n();
   const { status } = useAi();
   const idle = useCountdown(connection.idleExpiresAt);
-  const { usage } = connection;
+  const { usage, credentialLimit: limit } = connection;
   const copy = t.ai.byok;
   return (
     <div className="grid gap-2 text-sm" data-testid="byok-usage">
@@ -296,9 +302,9 @@ function Usage({
       </dl>
       <p className="text-muted-foreground">
         {copy.daily(status!.byok.limits.callsPerDay)}{' '}
-        {connection.credentialLimitUsd === null
-          ? copy.noCredentialLimit
-          : copy.credentialLimit(connection.credentialLimitUsd)}
+        {limit
+          ? copy.credentialLimit(limit.limitUsd, limit.remainingUsd, limit.reset)
+          : copy.noCredentialLimit}
       </p>
     </div>
   );

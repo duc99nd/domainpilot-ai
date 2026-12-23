@@ -34,7 +34,7 @@ export interface FakeReply {
   /** Pause between the pieces of a streamed answer. */
   pieceMs?: number;
   /** Overwrites parts of the usage report; null leaves the report out. */
-  usage?: Record<string, number> | null;
+  usage?: Record<string, unknown> | null;
   model?: string;
   /** Close the connection after this many pieces. */
   breakAfter?: number;
@@ -54,6 +54,8 @@ export interface FakeUpstream {
   revoked: Set<string>;
   /** Spending limit that the key check reports for a key. */
   keyLimit: (key: string) => number | null;
+  /** Overwrites other parts of that answer, for example the period or the rest. */
+  keyInfo: Record<string, unknown>;
   reset(): void;
   close(): Promise<void>;
 }
@@ -92,8 +94,13 @@ export async function startFakeUpstream(port = 0): Promise<FakeUpstream> {
     const usage =
       reply.usage === null
         ? undefined
-        : { prompt_tokens: 1000, completion_tokens: 40, cost: 0.00012, ...reply.usage };
-    if (usage) usage['total_tokens'] ??= usage.prompt_tokens + usage.completion_tokens;
+        : {
+            prompt_tokens: 1000,
+            completion_tokens: 40,
+            total_tokens: 1040,
+            cost: 0.00012,
+            ...reply.usage,
+          };
 
     if (!call.streaming) {
       const tools = reply.tools ?? [
@@ -202,7 +209,19 @@ export async function startFakeUpstream(port = 0): Promise<FakeUpstream> {
     if (path === '/api/v1/key' || path === '/v1/models')
       return fake.revoked.has(credential)
         ? json(res, 401, { error: { message: `no such key: ${credential}` } })
-        : json(res, 200, { data: { limit: fake.keyLimit(credential) } });
+        : json(res, 200, {
+            data:
+              path === '/v1/models'
+                ? []
+                : {
+                    limit: fake.keyLimit(credential),
+                    limit_remaining: fake.keyLimit(credential),
+                    limit_reset: null,
+                    is_management_key: false,
+                    expires_at: null,
+                    ...fake.keyInfo,
+                  },
+          });
     json(res, 404, {});
   });
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
@@ -214,12 +233,14 @@ export async function startFakeUpstream(port = 0): Promise<FakeUpstream> {
     onChat: () => undefined,
     revoked: new Set(),
     keyLimit: () => 1,
+    keyInfo: {},
     reset() {
       fake.chats.length = 0;
       fake.others.length = 0;
       fake.onChat = () => undefined;
       fake.revoked.clear();
       fake.keyLimit = () => 1;
+      fake.keyInfo = {};
     },
     async close() {
       server.closeAllConnections();

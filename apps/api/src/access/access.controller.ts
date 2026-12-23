@@ -5,7 +5,6 @@ import {
   HttpCode,
   Inject,
   Post,
-  Query,
   Req,
   Res,
   UseGuards,
@@ -17,6 +16,7 @@ import { CallRefusedError } from '@careguide/ai';
 import {
   ConnectManualSchema,
   ConnectStartSchema,
+  OAuthCallbackSchema,
   ConnectionRefSchema,
   ConsentSchema,
   RedeemInvitationSchema,
@@ -26,8 +26,8 @@ import type { z } from 'zod';
 import { ACCESS, CONFIG, RATE_LIMITER } from '../common/tokens.js';
 import { ZodPipe } from '../common/zod.js';
 import type { AppConfig } from '../config.js';
-import type { AiAccess, Visitor } from './access.service.js';
-import { clientId, isCsrfToken } from './client.js';
+import type { AiAccess } from './access.service.js';
+import { clientId, isCsrfToken, type Visitor } from './client.js';
 import type { RateLimit, RateLimiter } from './rate-limiter.js';
 
 const MINUTE = 60_000;
@@ -87,17 +87,13 @@ export class AccessController {
     noStore(res);
     const visitor = this.visitor(req);
     await this.throttle('connect', visitor, { session: 6, client: 30, windowMs: 15 * MINUTE });
-    return { url: await this.access.connectStart(visitor, body) };
+    return { url: await this.access.connections.connectStart(visitor, body) };
   }
 
   /** The provider sends the browser here. The code leaves the address bar at once. */
   @Get('byok/callback')
   @ApiOperation({ summary: 'Return address of the sign-in' })
-  async callback(
-    @Req() req: Request,
-    @Res() res: Response,
-    @Query() query: Record<string, unknown>,
-  ) {
+  async callback(@Req() req: Request, @Res() res: Response) {
     noStore(res);
     const visitor = this.visitor(req);
     const result = await this.throttle('callback', visitor, {
@@ -105,7 +101,12 @@ export class AccessController {
       client: 60,
       windowMs: 15 * MINUTE,
     }).then(
-      () => this.access.connectCallback(visitor, { code: query['code'], state: query['state'] }),
+      // Repeated or malformed parameters fail like a wrong code: the browser needs a page.
+      () =>
+        this.access.connections.connectCallback(
+          visitor,
+          OAuthCallbackSchema.safeParse(req.query).data,
+        ),
       () => ({ returnTo: 'settings' as const, ok: false }),
     );
     res.redirect(
@@ -124,7 +125,7 @@ export class AccessController {
   ) {
     const visitor = this.visitor(req);
     await this.throttle('connect', visitor, { session: 6, client: 30, windowMs: 15 * MINUTE });
-    await this.access.connectManual(visitor, body);
+    await this.access.connections.connectManual(visitor, body);
     return this.reply(req, res);
   }
 
@@ -138,7 +139,7 @@ export class AccessController {
   ) {
     const visitor = this.visitor(req);
     await this.throttle('test', visitor, { session: 5, client: 30, windowMs: 5 * MINUTE });
-    await this.access.test(visitor, body.connectionId);
+    await this.access.connections.test(visitor, body.connectionId);
     return this.reply(req, res);
   }
 
@@ -150,7 +151,9 @@ export class AccessController {
     @Res({ passthrough: true }) res: Response,
     @Body(new ZodPipe(ConsentSchema)) body: z.output<typeof ConsentSchema>,
   ) {
-    this.access.consent(this.visitor(req), body);
+    const visitor = this.visitor(req);
+    await this.throttle('consent', visitor, { session: 10, client: 60, windowMs: 5 * MINUTE });
+    await this.access.connections.consent(visitor, body);
     return this.reply(req, res);
   }
 
@@ -158,7 +161,7 @@ export class AccessController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Forget the credential and stop its running requests' })
   async disconnect(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    this.access.disconnect(this.visitor(req));
+    this.access.connections.disconnect(this.visitor(req));
     return this.reply(req, res);
   }
 

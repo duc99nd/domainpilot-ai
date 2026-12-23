@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { CallRefusedError } from '@careguide/ai';
+import type { AppConfig } from '../config.js';
+import { readKeyLimit, type KeyLimit } from './provider-limits.js';
 
 const TURNSTILE_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const TIMEOUT_MS = 8000;
@@ -31,14 +33,16 @@ export class Upstream {
     return key;
   }
 
-  /** Ask the provider about a key. Both endpoints are documented as free of charge. */
-  async checkKey(url: string, credential: string): Promise<{ limitUsd: number | null }> {
+  /**
+   * Ask the provider whether it accepts a key, and for the spending limit of the key if the
+   * provider states one. Both endpoints are documented as free of charge.
+   */
+  async checkKey(url: string, credential: string): Promise<KeyLimit | null> {
     const reply = await this.request(url, { headers: { authorization: `Bearer ${credential}` } });
     if (reply.status === 401 || reply.status === 403)
       throw new CallRefusedError('BYOK_CREDENTIAL_REJECTED');
     if (!reply.ok) throw new CallRefusedError('PROVIDER_UNREACHABLE');
-    const limit = (reply.body as { data?: { limit?: unknown } } | null)?.data?.limit;
-    return { limitUsd: typeof limit === 'number' && limit >= 0 ? limit : null };
+    return readKeyLimit(reply.body);
   }
 
   async verifyTurnstile(input: {
@@ -88,4 +92,22 @@ export class Upstream {
       throw new CallRefusedError('PROVIDER_UNREACHABLE');
     }
   }
+}
+
+/** Turnstile for one action of this site. Skipped where it is not configured. */
+export async function verifyHuman(
+  config: AppConfig,
+  upstream: Upstream,
+  action: string,
+  token: string | undefined,
+): Promise<void> {
+  const secret = config.TURNSTILE_SECRET_KEY;
+  // `loadConfig` demands the secret in public mode.
+  if (!secret) return;
+  await upstream.verifyTurnstile({
+    secret,
+    token,
+    action,
+    hostname: new URL(config.WEB_ORIGIN).hostname,
+  });
 }

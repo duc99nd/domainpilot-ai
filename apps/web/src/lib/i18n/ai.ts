@@ -1,4 +1,6 @@
-import type { AiErrorCode, AiMode } from '@careguide/shared';
+import type { AiConnectionInfo, AiErrorCode, AiMode } from '@careguide/shared';
+
+type Reset = NonNullable<AiConnectionInfo['credentialLimit']>['reset'];
 
 const usd = (value: number) => `$${value.toFixed(value !== 0 && value < 0.01 ? 5 : 2)}`;
 
@@ -91,8 +93,11 @@ const en = {
     disconnected:
       'Disconnected. This server has dropped the credential. It stays valid at the provider until you revoke it there.',
     revoke: (provider: string) => `Revoke it at ${provider}`,
-    credentialLimit: (value: number) => `Limit at the provider: ${usd(value)}`,
-    noCredentialLimit: 'The provider reports no spending limit for this credential.',
+    credentialLimit: (limit: number, left: number, reset: Reset) =>
+      `Limit at the provider: ${usd(limit)}${{ daily: ' per day', weekly: ' per week', monthly: ' per month', none: '' }[reset ?? 'none']}, ${usd(left)} left.`,
+    noCredentialLimit:
+      'The provider states no spending limit for this credential. Only the limit on this page applies.',
+    blocked: 'This connection has ended. Disconnect it, then connect again if you want to go on.',
     idle: (time: string) => `Expires in ${time} without use`,
     usage: 'Usage of this connection',
     requestsLabel: 'Requests',
@@ -142,7 +147,14 @@ const en = {
     BYOK_CONSENT_REQUIRED: 'Choose a model and allow paid requests first.',
     BYOK_LIMIT: 'The number of requests for this connection or this day is used up.',
     BYOK_SPENDING_LIMIT: 'The amount that you allowed is not enough for another request.',
-    BYOK_CREDENTIAL_REJECTED: 'The provider does not accept this credential.',
+    BYOK_CREDENTIAL_REJECTED:
+      'The provider does not accept this credential. This server has dropped it.',
+    BYOK_PROVIDER_LIMIT:
+      'The key needs a spending limit at the provider with enough left for this amount. Raise it there, or allow less here.',
+    BYOK_COST_UNKNOWN:
+      'A request ended without a reported cost and is counted with the highest possible amount. Check it, then allow paid requests again.',
+    BYOK_COST_UNEXPECTED:
+      'The provider reported a cost, a size or a model that this site did not expect. No further request is sent with this connection.',
     BYOK_OAUTH_FAILED: 'The sign-in did not work. Nothing was connected.',
     BYOK_METHOD_UNAVAILABLE: 'This provider, model or connection is not available here.',
     PROVIDER_UNREACHABLE:
@@ -239,8 +251,11 @@ const vi: typeof en = {
     disconnected:
       'Đã ngắt kết nối. Máy chủ này đã bỏ khóa. Khóa vẫn còn hiệu lực ở nhà cung cấp cho đến khi bạn thu hồi tại đó.',
     revoke: (provider) => `Thu hồi tại ${provider}`,
-    credentialLimit: (value) => `Hạn mức tại nhà cung cấp: ${usd(value)}`,
-    noCredentialLimit: 'Nhà cung cấp không báo hạn mức chi tiêu nào cho khóa này.',
+    credentialLimit: (limit, left, reset) =>
+      `Hạn mức tại nhà cung cấp: ${usd(limit)}${{ daily: ' mỗi ngày', weekly: ' mỗi tuần', monthly: ' mỗi tháng', none: '' }[reset ?? 'none']}, còn ${usd(left)}.`,
+    noCredentialLimit:
+      'Nhà cung cấp không báo hạn mức chi tiêu cho khóa này. Chỉ có hạn mức trên trang này được áp dụng.',
+    blocked: 'Kết nối này đã dừng. Hãy ngắt kết nối rồi kết nối lại nếu bạn muốn dùng tiếp.',
     idle: (time) => `Hết hạn sau ${time} nếu không dùng`,
     usage: 'Mức dùng của kết nối này',
     requestsLabel: 'Yêu cầu',
@@ -290,7 +305,13 @@ const vi: typeof en = {
     BYOK_CONSENT_REQUIRED: 'Hãy chọn mô hình và cho phép yêu cầu trả phí trước.',
     BYOK_LIMIT: 'Đã hết số yêu cầu của kết nối này hoặc của hôm nay.',
     BYOK_SPENDING_LIMIT: 'Số tiền bạn cho phép không đủ cho một yêu cầu nữa.',
-    BYOK_CREDENTIAL_REJECTED: 'Nhà cung cấp không chấp nhận khóa này.',
+    BYOK_CREDENTIAL_REJECTED: 'Nhà cung cấp không chấp nhận khóa này. Máy chủ đã bỏ khóa.',
+    BYOK_PROVIDER_LIMIT:
+      'Khóa cần có hạn mức chi tiêu tại nhà cung cấp và còn đủ cho số tiền này. Hãy tăng hạn mức ở đó hoặc cho phép ít hơn ở đây.',
+    BYOK_COST_UNKNOWN:
+      'Một yêu cầu kết thúc mà không báo chi phí nên được tính ở mức cao nhất có thể. Hãy kiểm tra rồi cho phép yêu cầu trả phí lại.',
+    BYOK_COST_UNEXPECTED:
+      'Nhà cung cấp báo chi phí, độ dài hoặc mô hình ngoài dự kiến. Kết nối này sẽ không gửi thêm yêu cầu nào.',
     BYOK_OAUTH_FAILED: 'Đăng nhập không thành công. Chưa có kết nối nào.',
     BYOK_METHOD_UNAVAILABLE: 'Nhà cung cấp, mô hình hoặc cách kết nối này không dùng được ở đây.',
     PROVIDER_UNREACHABLE:

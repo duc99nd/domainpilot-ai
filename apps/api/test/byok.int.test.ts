@@ -85,6 +85,7 @@ beforeAll(async () => {
       {
         ...shared,
         AI_BYOK_MANUAL_KEYS: 'true',
+        AI_BYOK_WITHOUT_PROVIDER_LIMIT: 'true',
         AI_SPONSORED_ENABLED: 'true',
         SPONSORED_PROVIDER: 'gateway',
         SPONSORED_BASE_URL: 'https://gateway.example/v1',
@@ -132,7 +133,7 @@ describe('sign-in at the provider', () => {
       state: 'connected',
       model: null,
       maxCostUsd: 0,
-      credentialLimitUsd: 1,
+      credentialLimit: { limitUsd: 1, remainingUsd: 1, reset: null },
     });
     expect(state.providers.map((p) => [p.id, p.methods])).toEqual([['openrouter', ['oauth']]]);
     // Connecting asks no model.
@@ -164,6 +165,13 @@ describe('sign-in at the provider', () => {
       [thief, mine.search],
       [victim, '?code=abc&state=forged'],
       [victim, `?code=abc&state=${mine.searchParams.get('state')}x`],
+      // Repeated, nested or missing parameters fail like wrong ones, with a page.
+      [victim, `${mine.search}&code=other`],
+      [victim, `${mine.search}&state=other`],
+      [victim, mine.search.replace('code=', 'code[a]=')],
+      [victim, `?state=${mine.searchParams.get('state')}`],
+      [victim, `?code=${'x'.repeat(513)}&state=${mine.searchParams.get('state')}`],
+      [victim, ''],
     ] as const)
       expect((await b.request(`/ai/byok/callback${search}`)).headers.get('location')).toBe(failed);
     expect(exchanges()).toBe(1);
@@ -386,6 +394,51 @@ describe('paying with an own connection', () => {
     await browser.aiPost('byok/disconnect');
     expect((await running).error).toBe('PROVIDER_UNREACHABLE');
     await expect.poll(() => fake.chats.at(-1)!.cancelled).toBe(true);
+  });
+
+  it('stops a running answer when another model or amount is accepted', async () => {
+    const browser = from(hosted);
+    const first = await connected(browser);
+    fake.onChat = (call) => (call.streaming ? { answer: 'word '.repeat(300), pieceMs: 20 } : {});
+    const running = ask(browser, first);
+    await expect.poll(() => fake.chats.filter((c) => c.streaming).length).toBe(1);
+    // The same model with a lower amount is another consent too.
+    const { body } = await browser.aiPost('byok/consent', {
+      connectionId: first.id,
+      model: LUNA,
+      maxCostUsd: 0.1,
+      accepted: true,
+    });
+    expect((await running).error).toBe('PROVIDER_UNREACHABLE');
+    await expect.poll(() => fake.chats.at(-1)!.cancelled).toBe(true);
+    const second = body.byok.connection!;
+    expect(second).toMatchObject({ version: 2, maxCostUsd: 0.1, state: 'active' });
+    fake.onChat = () => undefined;
+    await expect.poll(async () => (await ask(browser, second)).error).toBeNull();
+    expect((await browser.ai()).byok.connection!.usage).toMatchObject({ unknownCalls: 1 });
+  });
+
+  it('offers no provider that states no limit, unless the installation allows it', async () => {
+    const browser = from(hosted);
+    expect((await browser.ai()).byok.providers.map((p) => p.id)).toEqual(['openrouter']);
+    expect((await from(own).ai()).byok.providers.map((p) => p.id)).toEqual([
+      'openrouter',
+      'openai',
+    ]);
+    // A key without a limit at the provider can be connected, but not used.
+    fake.keyLimit = () => null;
+    await signIn(browser);
+    const { connection } = (await browser.ai()).byok;
+    expect(connection!.credentialLimit).toBeNull();
+    const reply = await browser.aiPost('byok/consent', {
+      connectionId: connection!.id,
+      model: LUNA,
+      maxCostUsd: 0.1,
+      accepted: true,
+    });
+    expect([reply.status, reply.body.code]).toEqual([409, 'BYOK_PROVIDER_LIMIT']);
+    expect((await ask(browser, connection!)).error).toContain('BYOK_CONSENT_REQUIRED');
+    expect(fake.chats).toHaveLength(0);
   });
 
   it('checks the credential for free and forgets a revoked one', async () => {

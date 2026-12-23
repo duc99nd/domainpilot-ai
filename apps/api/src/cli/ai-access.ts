@@ -8,8 +8,11 @@
  *   pnpm ai:access stop [all|owner|visitor]
  *   pnpm ai:access resume [all|owner|visitor]
  *   pnpm ai:access report
+ *   pnpm ai:access unresolved
+ *   pnpm ai:access reconcile <id|all> [--usd 0.0004]
  */
 import { parseArgs } from 'node:util';
+import { nanoFromUsd, usdFromNano } from '@careguide/ai';
 import { createPrismaClient, loadRootEnv } from '@careguide/database';
 import { accessLimits } from '../access/access.service.js';
 import { AiLedger } from '../access/ledger.js';
@@ -17,13 +20,18 @@ import { loadConfig } from '../config.js';
 
 const USAGE = `Usage: ai:access issue [--label text] [--days 7]
        ai:access revoke <id> | list | report
-       ai:access stop|resume [all|owner|visitor]`;
+       ai:access stop|resume [all|owner|visitor]
+       ai:access unresolved | reconcile <id|all> [--usd 0.0004]`;
 
 export async function run(argv: string[], print: (line: string) => void): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { label: { type: 'string' }, days: { type: 'string', default: '7' } },
+    options: {
+      label: { type: 'string' },
+      days: { type: 'string', default: '7' },
+      usd: { type: 'string' },
+    },
   });
   const [command, argument] = positionals;
   const scope = argument ?? 'all';
@@ -87,6 +95,26 @@ export async function run(argv: string[], print: (line: string) => void): Promis
         else await ledger.resume(scope);
         print(command === 'stop' ? `Stopped: ${scope}` : `Resumed: ${scope}`);
         return 0;
+      case 'unresolved': {
+        for (const c of await ledger.unresolved())
+          print(
+            `${c.id}  ${c.createdAt.toISOString()}  ${c.payer}  ${c.provider} ${c.model}  ` +
+              `${c.reason}  at most $${usdFromNano(c.reservedNano).toFixed(6)}`,
+          );
+        print('Compare them with the account of the provider, then run reconcile.');
+        return 0;
+      }
+      case 'reconcile': {
+        const usd = values.usd === undefined ? null : Number(values.usd);
+        if (!argument || !/^(all|[0-9a-f-]{36})$/.test(argument)) break;
+        if (usd !== null && !(usd >= 0 && usd <= 100 && argument !== 'all')) break;
+        const closed = await ledger.reconcile(argument, usd === null ? null : nanoFromUsd(usd));
+        print(
+          `${closed} request${closed === 1 ? '' : 's'} closed with ` +
+            (usd === null ? 'the highest possible cost' : `a cost of $${usd}`),
+        );
+        return closed > 0 ? 0 : 1;
+      }
       case 'report': {
         const { ownerBudgetUsd, ...report } = await ledger.report();
         const budget = ownerBudgetUsd || 'not known here; see the settings of the site';

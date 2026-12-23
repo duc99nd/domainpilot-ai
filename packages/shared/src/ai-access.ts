@@ -51,6 +51,9 @@ export const AI_ERROR_CODES = [
   'BYOK_LIMIT',
   'BYOK_SPENDING_LIMIT',
   'BYOK_CREDENTIAL_REJECTED',
+  'BYOK_PROVIDER_LIMIT',
+  'BYOK_COST_UNKNOWN',
+  'BYOK_COST_UNEXPECTED',
   'BYOK_OAUTH_FAILED',
   'BYOK_METHOD_UNAVAILABLE',
   'PROVIDER_UNREACHABLE',
@@ -110,8 +113,12 @@ export interface AiConnectionInfo {
     /** Calls whose real cost the provider did not report. */
     unknownCalls: number;
   };
-  /** Spending limit of the credential as the provider reports it; null when it has none. */
-  credentialLimitUsd: number | null;
+  /** Spending limit of the credential as the provider reports it; null when it states none. */
+  credentialLimit: {
+    limitUsd: number;
+    remainingUsd: number;
+    reset: 'daily' | 'weekly' | 'monthly' | null;
+  } | null;
 }
 
 /** Everything the interface shows about the modes. No secrets and no totals of other visitors. */
@@ -157,6 +164,12 @@ export const ConnectManualSchema = z.strictObject({
   // Bounded and without spaces or control characters: it becomes an HTTP header.
   key: z.string().regex(/^[\x21-\x7e]{8,300}$/),
 });
+/** What the provider adds to the return address. It may add more; only these are used. */
+export const OAuthCallbackSchema = z.object({
+  state: z.string().regex(/^[\w-]{20,100}$/),
+  code: z.string().regex(/^[\x21-\x7e]{1,512}$/),
+});
+export type OAuthCallback = z.infer<typeof OAuthCallbackSchema>;
 export const ConnectionRefSchema = z.strictObject({ connectionId: z.string().min(16).max(64) });
 export const ConsentSchema = z.strictObject({
   connectionId: z.string().min(16).max(64),

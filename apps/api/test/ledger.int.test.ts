@@ -7,6 +7,7 @@ import {
   type AdmittedTurn,
   type TurnRequest,
 } from '../src/access/ledger.js';
+import { run } from '../src/cli/ai-access.js';
 import { RateLimiter } from '../src/access/rate-limiter.js';
 import { forgetLimits } from './harness.js';
 
@@ -371,9 +372,75 @@ describe('emergency stops', () => {
   it('a cost above its own upper bound stops the payments', async () => {
     const visitor = await invited();
     const admitted = await ledger.admit(request(visitor));
-    await ledger.settle(await ledger.reserve(admitted, CALL), { ...METERED, costNano: CENT + 1 });
+    await ledger.settle(await ledger.reserve(admitted, CALL), {
+      ...METERED,
+      costNano: CENT + 1,
+      breach: 'cost_above_bound',
+    });
     expect((await ledger.report()).switches).toMatchObject([
       { scope: 'owner:auto', reason: 'cost_above_bound', until: null },
     ]);
+    expect(await code(ledger.reserve(admitted, CALL))).toBe('AI_PAUSED');
+  });
+});
+
+describe('requests without a confirmed cost', () => {
+  const unknown = (reason: string, at = NOON) =>
+    past(1, at, { status: 'UNKNOWN', reason, costNano: null, reservedNano: BigInt(CENT) });
+
+  it('stop the payments of the owner when too many are open, until they are reconciled', async () => {
+    const visitor = await invited();
+    for (let i = 0; i < 9; i++) await unknown('cancelled');
+    // Neither of these can have cost the owner anything unexpected.
+    await unknown('auth');
+    await past(3, NOON, { status: 'UNKNOWN', reason: 'timeout', payer: 'visitor', costNano: null });
+    const admitted = await ledger.admit(request(visitor));
+    // Older than the lease, so its process is gone: the tenth.
+    await past(1, '2026-06-10T11:00:00Z', { status: 'RESERVED', costNano: null });
+    expect(await code(ledger.reserve(admitted, CALL))).toBe('AI_PAUSED');
+    expect((await ledger.ownerStatus(visitor)).reason).toBe('AI_PAUSED');
+    await ledger.endTurn(admitted.id);
+
+    const open = (await ledger.unresolved()).filter((c) => c.payer === 'owner');
+    expect(open).toHaveLength(10);
+    const crashed = open.find((c) => c.reason === 'no_result')!;
+    const before = (await ledger.report()).ownerSpentUsd;
+    // The full amount stays the cost, so nothing that was spent disappears from the budget.
+    expect(await ledger.reconcile(crashed.id, null)).toBe(1);
+    expect((await ledger.report()).ownerSpentUsd).toBe(before);
+    expect(await ledger.reconcile(crashed.id, null)).toBe(0);
+    expect((await ledger.ownerStatus(visitor)).reason).toBeNull();
+    // The provider charged less for this one, which frees the rest.
+    expect(await ledger.reconcile(open.find((c) => c.id !== crashed.id)!.id, 1000)).toBe(1);
+    expect((await ledger.report()).ownerSpentUsd).toBeCloseTo(before - 0.01 + 0.000001, 9);
+    await ledger.reconcile('all', null);
+    expect(await ledger.unresolved()).toEqual([]);
+  });
+
+  it('of an earlier month do not stop the payments of this one', async () => {
+    const visitor = await invited();
+    for (let i = 0; i < 10; i++) await unknown('timeout', '2026-05-31T23:59:59Z');
+    expect((await ledger.ownerStatus(visitor)).reason).toBeNull();
+    expect(await ledger.unresolved()).toHaveLength(10);
+  });
+
+  it('can be listed and closed from the command line', async () => {
+    await unknown('timeout');
+    const [{ id }] = (await ledger.unresolved()) as [{ id: string }];
+    process.env['DATABASE_URL'] = process.env['TEST_DATABASE_URL'];
+    const output: string[] = [];
+    const cli = (...argv: string[]) => run(argv, (line) => output.push(line));
+    expect(await cli('unresolved')).toBe(0);
+    expect(output.join('\n')).toContain(`${id}  2026-06-10T12:00:00.000Z  owner`);
+    for (const wrong of [['reconcile'], ['reconcile', 'x'], ['reconcile', 'all', '--usd', '0']])
+      expect(await cli(...wrong)).toBe(2);
+    expect(await cli('reconcile', id, '--usd', '-1').catch(() => 2)).toBe(2);
+    expect(await cli('reconcile', id, '--usd', '0.0004')).toBe(0);
+    expect(await cli('reconcile', id)).toBe(1);
+    expect(await db.aiDispatch.findUnique({ where: { id } })).toMatchObject({
+      status: 'SETTLED',
+      reason: 'reconciled:timeout',
+      costNano: 400_000n,
+    });
   });
 });

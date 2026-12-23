@@ -70,7 +70,12 @@ export default defineConfig({
     {
       // Like an installation that somebody runs for themselves: keys may be pasted.
       command: 'pnpm --filter @careguide/api start',
-      env: { ...modes, API_PORT: keyApiPort, AI_BYOK_MANUAL_KEYS: 'true' },
+      env: {
+        ...modes,
+        API_PORT: keyApiPort,
+        AI_BYOK_MANUAL_KEYS: 'true',
+        AI_BYOK_WITHOUT_PROVIDER_LIMIT: 'true',
+      },
       url: `http://127.0.0.1:${keyApiPort}/api/health`,
       reuseExistingServer: false,
       timeout: 60_000,

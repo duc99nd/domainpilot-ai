@@ -83,6 +83,11 @@ export const ConfigSchema = z.object({
   AI_BYOK_ENABLED: bool,
   /** Lets visitors paste a key. Only for an installation that its own users run. */
   AI_BYOK_MANUAL_KEYS: bool,
+  /**
+   * Also offers providers that do not state the spending limit of a key (OpenAI). Only the
+   * ledger of this installation then stands between a mistake and the account.
+   */
+  AI_BYOK_WITHOUT_PROVIDER_LIMIT: bool,
   AI_CALL_TIMEOUT_MS: z.coerce.number().int().min(1000).max(25_000).default(20_000),
 
   /** The owner's provider: an entry of the catalog, or an OpenAI-compatible gateway. */
@@ -190,6 +195,8 @@ function checkAccess(config: AppConfig): void {
     fail('PUBLIC_MODE needs EMBEDDING_PROVIDER=none and RETRIEVAL_MODE=lexical');
   if (config.ALLOW_FAILURE_SIMULATION) fail('PUBLIC_MODE needs ALLOW_FAILURE_SIMULATION=false');
   if (config.AI_BYOK_MANUAL_KEYS) fail('PUBLIC_MODE does not allow AI_BYOK_MANUAL_KEYS');
+  if (config.AI_BYOK_WITHOUT_PROVIDER_LIMIT)
+    fail('PUBLIC_MODE does not allow AI_BYOK_WITHOUT_PROVIDER_LIMIT');
   if (paid && !(config.TURNSTILE_SITE_KEY && config.TURNSTILE_SECRET_KEY))
     fail('PUBLIC_MODE with a paid mode needs TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY');
 }
