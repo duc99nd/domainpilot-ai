@@ -54,6 +54,8 @@ export interface FakeUpstream {
   revoked: Set<string>;
   /** Spending limit that the key check reports for a key. */
   keyLimit: (key: string) => number | null;
+  /** Holds the key check back, or answers it with an error status. */
+  onKeyCheck: (key: string) => Promise<{ status: number } | void> | { status: number } | void;
   /** Overwrites other parts of that answer, for example the period or the rest. */
   keyInfo: Record<string, unknown>;
   reset(): void;
@@ -206,7 +208,9 @@ export async function startFakeUpstream(port = 0): Promise<FakeUpstream> {
         user_id: 'fake',
       });
     }
-    if (path === '/api/v1/key' || path === '/v1/models')
+    if (path === '/api/v1/key' || path === '/v1/models') {
+      const error = await fake.onKeyCheck(credential);
+      if (error) return json(res, error.status, { error: { message: 'fake' } });
       return fake.revoked.has(credential)
         ? json(res, 401, { error: { message: `no such key: ${credential}` } })
         : json(res, 200, {
@@ -222,6 +226,7 @@ export async function startFakeUpstream(port = 0): Promise<FakeUpstream> {
                     ...fake.keyInfo,
                   },
           });
+    }
     json(res, 404, {});
   });
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
@@ -233,6 +238,7 @@ export async function startFakeUpstream(port = 0): Promise<FakeUpstream> {
     onChat: () => undefined,
     revoked: new Set(),
     keyLimit: () => 1,
+    onKeyCheck: () => undefined,
     keyInfo: {},
     reset() {
       fake.chats.length = 0;
@@ -240,6 +246,7 @@ export async function startFakeUpstream(port = 0): Promise<FakeUpstream> {
       fake.onChat = () => undefined;
       fake.revoked.clear();
       fake.keyLimit = () => 1;
+      fake.onKeyCheck = () => undefined;
       fake.keyInfo = {};
     },
     async close() {

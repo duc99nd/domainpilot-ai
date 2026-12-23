@@ -33,6 +33,8 @@ const refuse = (code: AiErrorCode, retryAfterMs: number | null = null) =>
 /** Connections of visitors to their own accounts: sign-in, consent, checks and failures. */
 export class VisitorConnections {
   private readonly oauth: OAuthTransactions;
+  /** The latest attempt of each session to connect. A disconnect or a newer one ends it. */
+  private readonly connecting = new Map<string, symbol>();
 
   constructor(
     private readonly config: AppConfig,
@@ -81,12 +83,9 @@ export class VisitorConnections {
     const { returnTo } = transaction;
     try {
       const provider = this.providerFor(transaction.provider, 'oauth');
-      const credential = await this.upstream.exchangeCode(
-        provider.oauth!.exchangeUrl,
-        query.code,
-        transaction.verifier,
+      await this.openConnection(visitor.userId, provider, 'oauth', () =>
+        this.upstream.exchangeCode(provider.oauth!.exchangeUrl, query.code, transaction.verifier),
       );
-      await this.openConnection(visitor.userId, provider, 'oauth', credential);
       return { returnTo, ok: true };
     } catch {
       return { returnTo, ok: false };
@@ -95,7 +94,7 @@ export class VisitorConnections {
 
   async connectManual(visitor: Visitor, input: { provider: string; key: string }): Promise<void> {
     const provider = this.providerFor(input.provider, 'manual');
-    await this.openConnection(visitor.userId, provider, 'manual', input.key);
+    await this.openConnection(visitor.userId, provider, 'manual', async () => input.key);
   }
 
   /** Check the credential again at the provider. Free of charge; no model is called. */
@@ -117,17 +116,23 @@ export class VisitorConnections {
     if (!isPriceCurrent(route, this.now())) throw refuse('AI_MODE_DISABLED');
     if (input.maxCostUsd > this.config.AI_BYOK_MAX_COST_USD) throw refuse('BYOK_SPENDING_LIMIT');
     const maxCostNano = nanoWithinUsd(input.maxCostUsd);
+    const asked = Symbol();
+    connection.asked = asked;
     await this.checkCredential(connection);
     const problem = this.limitProblem(connection, maxCostNano);
     if (problem) throw refuse(problem);
     // It may have been closed or refused while the provider was asked.
     this.connection(visitor.userId, connection.id);
     if (connection.blocked) throw refuse(connection.blocked);
+    // A later choice wins, and so does a failure that the visitor has not seen yet.
+    if (connection.asked !== asked) throw refuse(connection.review ?? 'BYOK_CONSENT_REQUIRED');
     connection.allow(route, maxCostNano);
     this.vault.touch(connection);
   }
 
   disconnect(visitor: Visitor): void {
+    this.connecting.delete(visitor.userId);
+    this.oauth.cancel(visitor.userId);
     this.vault.closeFor(visitor.userId);
   }
 
@@ -210,10 +215,18 @@ export class VisitorConnections {
     userId: string,
     provider: CatalogProvider,
     method: 'oauth' | 'manual',
-    credential: string,
+    obtain: () => Promise<string>,
   ): Promise<void> {
-    const limit = await this.upstream.checkKey(provider.keyCheckUrl, credential);
-    this.vault.open({ userId, provider: provider.id, method, credential, limit });
+    const attempt = Symbol();
+    this.connecting.set(userId, attempt);
+    try {
+      const credential = await obtain();
+      const limit = await this.upstream.checkKey(provider.keyCheckUrl, credential);
+      if (this.connecting.get(userId) !== attempt) throw refuse('BYOK_NOT_CONNECTED');
+      this.vault.open({ userId, provider: provider.id, method, credential, limit });
+    } finally {
+      if (this.connecting.get(userId) === attempt) this.connecting.delete(userId);
+    }
   }
 
   private connection(userId: string, id: string): Connection {

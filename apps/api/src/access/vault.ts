@@ -46,6 +46,8 @@ export class Connection {
   blocked: AiErrorCode | null = null;
   /** Why the consent has to be given again. */
   review: AiErrorCode | null = null;
+  /** The consent that is being checked at the provider. A later event makes it void. */
+  asked: symbol | null = null;
   /** No request before this moment, after a failure that may pass. */
   pausedUntil = 0;
   lastUsedAt: number;
@@ -81,6 +83,7 @@ export class Connection {
     this.#controller.abort();
     this.#controller = new AbortController();
     this.#consents += 1;
+    this.asked = null;
     this.review = null;
     this.consent = Object.freeze({
       version: this.#consents,
@@ -96,6 +99,7 @@ export class Connection {
    */
   suspend(reason: AiErrorCode): void {
     this.consent = null;
+    this.asked = null;
     this.review = reason;
   }
 

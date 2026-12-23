@@ -41,6 +41,11 @@ export class OAuthTransactions {
     return transaction;
   }
 
+  /** The visitor does not want a connection any more. */
+  cancel(userId: string): void {
+    for (const [state, t] of this.open) if (t.userId === userId) this.open.delete(state);
+  }
+
   /** Removes the transaction before it is checked, so a second callback always fails. */
   consume(state: string, userId: string): OAuthTransaction | null {
     const transaction = this.open.get(state);

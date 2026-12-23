@@ -48,7 +48,11 @@ export class ErrorsFilter implements ExceptionFilter {
       return;
     }
     if (exception instanceof HttpException) {
-      const body = exception.getResponse();
+      // The parser quotes the text around the mistake, which may be part of a key.
+      const body =
+        exception.cause instanceof SyntaxError
+          ? { code: 'VALIDATION_FAILED', message: 'The body is not valid JSON' }
+          : exception.getResponse();
       response
         .status(exception.getStatus())
         .json(typeof body === 'string' ? { code: 'HTTP_ERROR', message: body } : body);

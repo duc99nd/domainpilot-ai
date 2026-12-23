@@ -112,7 +112,7 @@ export const ConfigSchema = z.object({
   AI_BYOK_CALLS_PER_CONNECTION: upTo(20),
   AI_BYOK_CALLS_PER_DAY: upTo(40),
   /** The highest limit a visitor can confirm for one connection. */
-  AI_BYOK_MAX_COST_USD: z.coerce.number().min(0).max(5).default(1),
+  AI_BYOK_MAX_COST_USD: z.coerce.number().min(0).max(1).default(1),
 
   TURNSTILE_SITE_KEY: text,
   TURNSTILE_SECRET_KEY: text,
@@ -155,6 +155,9 @@ function checkAccess(config: AppConfig): void {
   // Otherwise the mode that promises "no request leaves the server" could make paid requests.
   if ((paid || config.PUBLIC_MODE) && config.LLM_PROVIDER !== 'mock')
     fail('LLM_PROVIDER must be mock when PUBLIC_MODE or an AI_*_ENABLED mode is on');
+  // The question of a visitor would go to the owner's account, past the ledger.
+  if (paid && ['openai', 'gemini'].includes(config.EMBEDDING_PROVIDER))
+    fail('EMBEDDING_PROVIDER must be none or local when an AI_*_ENABLED mode is on');
   // A form for keys must not share its page with a script of somebody else.
   if (config.AI_BYOK_MANUAL_KEYS && config.TURNSTILE_SITE_KEY)
     fail('AI_BYOK_MANUAL_KEYS cannot be combined with TURNSTILE_SITE_KEY');

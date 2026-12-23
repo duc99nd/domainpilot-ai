@@ -145,6 +145,9 @@ describe('log lines about errors', () => {
       'sk-fake',
     );
     expect(describeError('Alex Marker')).toBe('Unknown error');
+    // A message can look like a line of the stack.
+    const imitation = describeError(new Error('bad value\n    at home of Alex Marker (a.ts:1:2)'));
+    expect(imitation).toMatch(/^Error at access\.test\.ts:\d+:\d+$/);
   });
 });
 
@@ -247,6 +250,16 @@ describe('credential vault', () => {
 });
 
 describe('OAuth transactions', () => {
+  it('end when the visitor disconnects, without touching those of others', () => {
+    const transactions = new OAuthTransactions();
+    const begin = (userId: string) =>
+      transactions.begin({ userId, provider: 'openrouter', returnTo: 'settings' })!;
+    const [mine, theirs] = [begin('me'), begin('them')];
+    transactions.cancel('me');
+    expect(transactions.consume(mine.state, 'me')).toBeNull();
+    expect(transactions.consume(theirs.state, 'them')).not.toBeNull();
+  });
+
   it('expire, work once and belong to one session', () => {
     let now = 0;
     const transactions = new OAuthTransactions(10 * MINUTE, () => now);
@@ -294,6 +307,11 @@ describe('configuration', () => {
 
   it.each([
     ['a raised limit', { AI_SPONSORED_TURNS: '6' }],
+    ['a raised amount for visitors', { AI_BYOK_MAX_COST_USD: '2' }],
+    [
+      'embeddings on the bill of the owner next to a paid mode',
+      { AI_BYOK_ENABLED: 'true', EMBEDDING_PROVIDER: 'openai', OPENAI_API_KEY: 'x' },
+    ],
     ['a raised daily limit', { AI_SPONSORED_CALLS_PER_DAY: '51' }],
     ['a test server outside of tests', { AI_TEST_UPSTREAM: 'http://127.0.0.1:1' }],
     ['a test server elsewhere', { NODE_ENV: 'test', AI_TEST_UPSTREAM: 'http://evil.example' }],

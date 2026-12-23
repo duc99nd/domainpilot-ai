@@ -488,6 +488,16 @@ describe('secrecy', () => {
     });
     fake.onChat = () => ({ status: 401, raw: `{"error":{"message":"bad key ${key}"}}` });
     replies.push(second, accepted, await ask(browser, accepted.body.byok.connection!));
+    // A parser likes to quote the place of the mistake.
+    const broken = await fetch(`${own.base}/ai/byok/key`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: WEB_ORIGIN },
+      body: `{"provider":"openrouter","key":${key}}`,
+    });
+    expect([broken.status, await broken.json()]).toEqual([
+      400,
+      { code: 'VALIDATION_FAILED', message: 'The body is not valid JSON' },
+    ]);
     replies.push(await browser.ai(), browser.cookie);
     expect(fake.chats.every((c) => c.credential === key)).toBe(true);
     expect(fake.chats).toHaveLength(3);

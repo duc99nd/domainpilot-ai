@@ -6,11 +6,13 @@
 export function describeError(error: unknown): string {
   if (!(error instanceof Error)) return 'Unknown error';
   const { code } = error as { code?: unknown };
-  const place = /\n\s+at (.+)/.exec(error.stack ?? '')?.[1];
+  // The stack begins with the message, which could imitate a line of it.
+  const calls = (error.stack ?? '').split(error.message).at(-1)!;
+  const place = /^\s+at .*?([^/\\(]+:\d+:\d+)\)?$/m.exec(calls)?.[1];
   return [
     error.name,
     typeof code === 'string' && /^\w{1,40}$/.test(code) ? code : null,
-    place ? `at ${place.replace(/^.*?([^/\\(]+:\d+:\d+)\)?$/, '$1')}` : null,
+    place ? `at ${place}` : null,
   ]
     .filter(Boolean)
     .join(' ');

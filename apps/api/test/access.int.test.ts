@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { catalogRoute } from '@careguide/ai';
 import { createPrismaClient, type Database } from '@careguide/database';
 import type { ChatRequest } from '@careguide/shared';
 import { AiAccess, accessLimits, type StartedTurn } from '../src/access/access.service.js';
@@ -20,6 +21,8 @@ const HAIKU = 'anthropic/claude-haiku-5.5';
 const KEY = 'sk-fake-visitor-key';
 const OWNER_KEY = 'sk-fake-owner-key';
 const MINUTE = 60_000;
+/** The day of the last price review, so that these tests do not depend on the next one. */
+const NOON = `${catalogRoute('openrouter', LUNA)!.priceReviewedOn}T12:00:00Z`;
 
 let db: Database;
 let fake: FakeUpstream;
@@ -65,8 +68,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   fake.reset();
-  // Close to the real time: the price of the catalog must be current.
-  now = new Date('2026-12-23T12:00:00Z');
+  now = new Date(NOON);
   access = build();
   await db.$executeRaw`TRUNCATE ai_dispatches, ai_turns, ai_invitations, ai_switches`;
   await forgetLimits(db);
@@ -182,7 +184,75 @@ describe('consent of a visitor', () => {
   });
 });
 
+describe('decisions that overlap', () => {
+  /** The next key check waits until it is released; later ones do not. */
+  function holdKeyCheck() {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const hold = { waiting: false, release };
+    fake.onKeyCheck = () => {
+      if (hold.waiting) return;
+      hold.waiting = true;
+      return held;
+    };
+    return hold;
+  }
+
+  it('leave the later of two consents, whichever check ends first', async () => {
+    const who = await connected(0.3);
+    const hold = holdKeyCheck();
+    const first = code(accept(who, 0.5));
+    await expect.poll(() => hold.waiting).toBe(true);
+    expect(await code(accept(who, 0.1))).toBe('ok');
+    hold.release();
+    expect(await first).toBe('BYOK_CONSENT_REQUIRED');
+    expect(await connectionOf(who)).toMatchObject({ state: 'active', maxCostUsd: 0.1 });
+  });
+
+  it('do not accept a consent that was given before an unknown cost was seen', async () => {
+    const who = await connected();
+    const turn = await begin(who, 'byok');
+    const hold = holdKeyCheck();
+    const waiting = code(accept(who, 0.4));
+    await expect.poll(() => hold.waiting).toBe(true);
+    fake.onChat = () => ({ status: 500 });
+    await send(turn);
+    await turn.end();
+    hold.release();
+    expect(await waiting).toBe('BYOK_COST_UNKNOWN');
+    expect(await code(begin(who, 'byok'))).toBe('BYOK_COST_UNKNOWN');
+  });
+
+  it('store no credential after a disconnect or a newer connection', async () => {
+    const who = visitor();
+    const connect = (key: string) =>
+      code(access.connections.connectManual(who, { provider: 'openrouter', key }));
+    const left = holdKeyCheck();
+    const first = connect(KEY);
+    await expect.poll(() => left.waiting).toBe(true);
+    access.connections.disconnect(who);
+    left.release();
+    expect(await first).toBe('BYOK_NOT_CONNECTED');
+    expect(await connectionOf(who)).toBeNull();
+
+    const older = holdKeyCheck();
+    const second = connect(KEY);
+    await expect.poll(() => older.waiting).toBe(true);
+    expect(await connect('sk-fake-newer-key')).toBe('ok');
+    older.release();
+    expect(await second).toBe('BYOK_NOT_CONNECTED');
+    expect(vault.find(who.userId)!.credential()).toBe('sk-fake-newer-key');
+  });
+});
+
 describe('failures of a visitor’s connection', () => {
+  it('keep the connection when a key check fails for another reason than the key', async () => {
+    const who = await connected();
+    fake.onKeyCheck = () => ({ status: 403 });
+    expect(await code(accept(who, 0.2))).toBe('PROVIDER_UNREACHABLE');
+    expect(await connectionOf(who)).toMatchObject({ state: 'active', maxCostUsd: 0.5 });
+  });
+
   it('drop the credential as soon as the provider refuses it', async () => {
     const who = await connected();
     const connection = vault.find(who.userId)!;
@@ -295,7 +365,7 @@ describe('limits at the provider', () => {
     ['a limit above the budget', { limit: 5, limit_remaining: 1 }, 'AI_MODE_DISABLED'],
     ['a limit that returns every day', { limit_reset: 'daily' }, 'AI_MODE_DISABLED'],
     ['a management key', { is_management_key: true }, 'AI_MODE_DISABLED'],
-    ['an expired key', { expires_at: '2026-12-23T11:00:00Z' }, 'AI_MODE_DISABLED'],
+    ['an expired key', { expires_at: NOON.replace('T12', 'T11') }, 'AI_MODE_DISABLED'],
     ['too little left for a turn', { limit_remaining: 0.001 }, 'SPONSOR_LIMIT'],
   ])('switch the sponsored mode off for %s', async (_, info, expected) => {
     const who = await invited();
@@ -313,6 +383,19 @@ describe('limits at the provider', () => {
   it('that cannot be read switch the sponsored mode off', async () => {
     fake.revoked.add(OWNER_KEY);
     expect(await code(invited())).toBe('AI_MODE_DISABLED');
+  });
+
+  it('that could not be read once are not shown as a reason for longer than a minute', async () => {
+    const who = await invited();
+    later(MINUTE + 1);
+    fake.onKeyCheck = () => ({ status: 500 });
+    expect(await code(begin(who, 'sponsored'))).toBe('AI_MODE_DISABLED');
+    expect((await access.status(who)).sponsored.reason).toBe('AI_MODE_DISABLED');
+    // The interface sends nothing while it shows a reason, so the reason has to end by itself.
+    later(MINUTE + 1);
+    expect((await access.status(who)).sponsored.reason).toBeNull();
+    // Showing it is not trusting it: the next turn still asks.
+    expect(await code(begin(who, 'sponsored'))).toBe('AI_MODE_DISABLED');
   });
 });
 
@@ -342,6 +425,35 @@ describe('a ledger that is away when a result arrives', () => {
       { status: 'SETTLED', costNano: 120_000n },
       { status: 'SETTLED', costNano: 120_000n },
     ]);
+  });
+
+  it('gets the result at the latest when the server stops', async () => {
+    const who = await invited();
+    const turn = await begin(who, 'sponsored');
+    fake.onChat = () => ({ delayMs: 300 });
+    const reply = send(turn);
+    await expect.poll(() => fake.chats.length).toBe(1);
+    await away();
+    await reply.finally(back);
+    expect(await rows()).toMatchObject([{ status: 'RESERVED' }]);
+    await access.onModuleDestroy();
+    expect(await rows()).toMatchObject([{ status: 'SETTLED', costNano: 120_000n }]);
+  });
+
+  it('hears of a refused key even if the owner has closed the request by hand', async () => {
+    const who = await invited();
+    const turn = await begin(who, 'sponsored');
+    fake.onChat = () => ({ delayMs: 300, status: 401 });
+    const reply = send(turn);
+    await expect.poll(() => fake.chats.length).toBe(1);
+    await away();
+    await reply.finally(back);
+    await turn.end();
+    later(5 * MINUTE);
+    expect(await access.ledger.reconcile('all', null)).toBe(1);
+    expect(await code(begin(who, 'sponsored'))).toBe('AI_PAUSED');
+    expect(await db.aiSwitch.findMany()).toMatchObject([{ scope: 'owner:auto', reason: 'auth' }]);
+    expect(await rows()).toMatchObject([{ status: 'SETTLED', reason: 'reconciled:no_result' }]);
   });
 
   it('does not forget that the provider refused the key of the owner', async () => {

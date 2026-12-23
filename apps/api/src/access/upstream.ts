@@ -39,8 +39,8 @@ export class Upstream {
    */
   async checkKey(url: string, credential: string): Promise<KeyLimit | null> {
     const reply = await this.request(url, { headers: { authorization: `Bearer ${credential}` } });
-    if (reply.status === 401 || reply.status === 403)
-      throw new CallRefusedError('BYOK_CREDENTIAL_REJECTED');
+    // Only 401 is about the key. A 403 can come from a firewall or a region.
+    if (reply.status === 401) throw new CallRefusedError('BYOK_CREDENTIAL_REJECTED');
     if (!reply.ok) throw new CallRefusedError('PROVIDER_UNREACHABLE');
     return readKeyLimit(reply.body);
   }
