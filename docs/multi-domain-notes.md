@@ -1,4 +1,4 @@
-# Notes for reviewers: multi-domain support
+# The multi-domain change: migrations and rollback
 
 ## What changed
 

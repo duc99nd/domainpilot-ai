@@ -126,6 +126,8 @@ These figures were measured before the assistant had two domains. After that wor
 
 **The clean held-out figure is the first run, 16/51.** The 19/51 came after changes to the safety rules and the price parser, which cover kinds of failures this page had already described. It is not an independent improvement; that needs a new held-out version.
 
+The saved [`agent-mock-hybrid.json`](../evaluations/results/agent-mock-hybrid.json) is the earlier 34/38, because the live run below is compared with it.
+
 The three hybrid failures are `a-kb-en-01` and `a-kb-en-03`, which show an extra document of the same clinic (opening hours) next to the right one, and `a-unans-vi-01`, which answers a question about a helipad from loosely related passages. No document of another clinic was shown for the two clinic questions.
 
 ### Store support, deterministic mock

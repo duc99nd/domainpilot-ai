@@ -121,7 +121,7 @@ Every search names a **domain**, and both retrievers restrict the SQL query to i
 
 ## Evidence gate
 
-Retrieval returns candidates; the **evidence gate** decides which count as support (`selectEvidence` in `graph.ts`). A chunk is kept if either:
+Retrieval returns candidates; the **evidence gate** decides which count as support (`selectEvidence` in `rag/evidence.ts`). A chunk is kept if either:
 
 - its **term coverage** is at least `EVIDENCE_MIN_COVERAGE = 0.34`, where coverage is the share of the query's expanded terms that appear in the chunk's folded text, or
 - its cosine **similarity** is at least `EVIDENCE_MIN_SIMILARITY = 0.83` (only set when a vector retriever scored the chunk).
@@ -138,11 +138,13 @@ The gate checks whether a passage is **on topic**, not whether it **contains the
 
 ## Citation filter
 
+![An answer about parking with a numbered marker and the source card that it refers to.](screenshots/assistant-citations.png)
+
 When a real LLM writes the answer, the prompt asks it to cite passages as `[1]`, `[2]`. `CitationFilter` (`prompts.ts`) sits in the token stream and removes any marker that does not refer to a kept passage (for example `[7]` when there are 3). It buffers only from `[` to `]` (at most 6 characters), so it does not delay the first token, and anything that is not a valid `[n]` marker is passed through unchanged. Passages reach the model inside `<document>` tags with instruction-like lines replaced (`sanitizeRetrievedText`), and the system prompt tells the model to treat them as untrusted data.
 
 ## Why no HNSW index
 
-The seeded corpus is 436 chunks (118 documents with the default 700/100 chunking). At that size an exact sequential cosine scan over one model's vectors is fast and gives exact results; an approximate index would add build cost, tuning and recall loss for no benefit. Because the vector column has no fixed dimension, an HNSW index would have to be a per-model partial index on a cast column. The migration documents the shape to use if the corpus grows:
+The seeded corpus is 472 chunks: 436 of healthcare and 36 of the store (126 files with the default 700/100 chunking). At that size an exact sequential cosine scan over one model's vectors is fast and gives exact results; an approximate index would add build cost, tuning and recall loss for no benefit. Because the vector column has no fixed dimension, an HNSW index would have to be a per-model partial index on a cast column. The migration documents the shape to use if the corpus grows:
 
 ```sql
 CREATE INDEX ON chunk_embeddings

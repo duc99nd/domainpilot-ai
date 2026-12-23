@@ -1,265 +1,236 @@
 # DomainPilot AI
 
-DomainPilot AI is a bilingual assistant for healthcare booking and e-commerce support. Each domain has its own tools and knowledge base. Users review and confirm changes before they take effect.
+DomainPilot AI is a bilingual assistant (English and Vietnamese) that answers questions from documents, looks up records and prepares changes for the user to confirm. One pipeline serves two separate demos: booking doctors and supporting an online store.
 
 ![Booking an appointment, switching to the store, comparing headphones, opening the return policy and preparing a return.](docs/screenshots/domainpilot-highlights.gif)
 
-[Quick start](#quick-start) · [Try it in a minute](#try-it-in-a-minute) · [Results](#evaluation) · [AI modes](docs/ai-modes.md) · [Deployment](docs/deployment.md) · [Add a domain](docs/adding-a-domain.md) · [Still image](docs/screenshots/assistant-store.png)
+_Recorded offline: rules plan and answer here, and no language model is called. The badge under each reply says which of the two answered._
+
+[Quick start](#quick-start) · [Architecture](#architecture) · [AI modes](docs/ai-modes.md) · [Evaluation](docs/ai-evaluation.md) · [Add a domain](docs/adding-a-domain.md) · [Deployment](docs/deployment.md)
 
 > **Demo only.** Every clinic, doctor, product, order and document is fictional. Nothing is sold, shipped or refunded. The healthcare assistant does not diagnose or give medical advice. In an emergency in Vietnam, call **115**.
 
-The new recordings run **offline**: rules plan and answer, and no language model is called. The badge under each reply says so.
+## What it does
 
-## Two demos, one pipeline
+- **Answers with sources.** Replies about policies cite the passage they rely on. Without a matching passage, the assistant says that it found no answer.
+- **Never changes anything by itself.** The model can read and prepare. A booking, a cancellation or a return exists only after the user confirms it in the interface.
+- **Works without a model.** Rules plan and answer by default. A language model is optional, and a failure falls back to the rules visibly.
+- **Knows who pays.** Paid requests need a budget or the visitor's own account, and the highest possible cost is reserved before each one is sent.
 
-|                      | Healthcare: CareGuide AI                                    | Store support: Cobalt Lane                               |
-| -------------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
-| Ask for              | A doctor by specialty, district, fee, time or language      | A product by type, price, features or stock              |
-| Follow up            | "Compare the first two", "cheaper ones?"                    | "Compare the first two", "Which one is in stock?"        |
-| Documents            | 118 clinic documents: parking, payment, insurance, policies | 8 store policies: returns, shipping, warranty, payment   |
-| Records              | Doctors, clinics, free times, your appointments             | Products, prices, stock, the demo orders of your session |
-| Needs a confirmation | Book, reschedule, cancel                                    | Request a return                                         |
-| Answered by rules    | Emergencies and medical questions, before any model call    | The same emergency rules; medical questions are declined |
+## Two example domains
 
-Both work in English and Vietnamese. New sessions start in English.
+|                      | Healthcare: CareGuide AI                                                     | Store support: Cobalt Lane                                               |
+| -------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Ask for              | A doctor by specialty, district, fee, time or language                       | A product by type, price, features or stock                              |
+| Documents            | 59 clinic documents in both languages: parking, payment, insurance, policies | 4 store policies in both languages: returns, shipping, warranty, payment |
+| Records              | Doctors, clinics, free times, your appointments                              | Products, prices, stock, the demo orders of your session                 |
+| Needs a confirmation | Book, reschedule, cancel                                                     | Request a return                                                         |
+| Answered by rules    | Emergencies and medical questions, before any model call                     | The same emergency rules; medical questions are declined                 |
 
-<details>
-<summary><strong>Book an appointment</strong> · healthcare</summary>
-
-Choosing a time only prepares a booking. It appears in the appointment list after the user confirms.
+**Healthcare.** Choosing a time only prepares a booking. It appears in the appointment list after the user confirms.
 
 ![A patient finds a dermatologist, picks a time, enters a fictional name, confirms and opens the appointment list.](docs/screenshots/healthcare-booking.gif)
 
-</details>
-
-<details>
-<summary><strong>Search and compare products</strong> · store</summary>
-
-The follow-ups keep the price limit and the two compared products. Prices and stock come from tables, not from documents.
+**Store.** Follow-up questions keep the price limit and the compared products. Prices and stock come from tables, not from documents.
 
 ![A search for wireless headphones, a comparison table of the first two and a stock check.](docs/screenshots/store-comparison.gif)
 
-</details>
-
 <details>
-<summary><strong>Check the source of an answer</strong> · store</summary>
+<summary>More recordings: sources, returns, changing an appointment, limits, mobile</summary>
 
-The citation opens the return policy. For a question that no policy covers, the assistant says that it found no answer.
+**Open the source of an answer**, then ask something that no policy covers.
 
 ![An answer about returns, its source document, and a question about gift wrapping that has no answer.](docs/screenshots/store-sources.gif)
 
-</details>
-
-<details>
-<summary><strong>Request a return</strong> · store</summary>
-
-The server checks the delivery date. One simulated request is created after the user states that the item is unopened and confirms.
+**Request a return.** The server checks the delivery date, and one simulated request is created after the confirmation.
 
 ![An order is chosen, the review card is confirmed and the return reference appears in the order list.](docs/screenshots/store-return.gif)
 
-</details>
+**Reschedule and cancel.** Each needs a confirmation of its own.
 
-<details>
-<summary><strong>Earlier recordings of CareGuide AI</strong> · Vietnamese, historical</summary>
+![An appointment is moved to another time and then cancelled, with a review card before each change.](docs/screenshots/healthcare-manage.gif)
 
-These show the healthcare assistant at commit `793f23e`, before the second domain. A live gateway reported `gpt-5.6-luna` for the searches, comparisons and knowledge questions. Safety rules, buttons and confirmations ran without a model, although the badge of that version still showed the model name. Waiting times are shortened.
+**Compare two providers** by fees, languages and opening hours.
 
-**Book an appointment**
+![Two dentists are selected and compared side by side.](docs/screenshots/healthcare-comparison.gif)
 
-![A patient searches for a dermatologist, chooses a time, confirms the booking and opens the saved appointment.](docs/screenshots/careguide-booking.gif)
+**Safety rules** answer medical questions and emergencies before any model could.
 
-**Change and cancel it**
+![A question about medication is declined, and an emergency is answered with the number 115.](docs/screenshots/assistant-limits.gif)
 
-![The same appointment is rescheduled and then cancelled. The history shows both entries.](docs/screenshots/careguide-manage.gif)
+**On a phone, in Vietnamese**
 
-**Compare two doctors**
-
-![CareGuide uses the previous search results to build a side-by-side comparison.](docs/screenshots/careguide-compare.gif)
-
-**Open a cited document**
-
-![The user opens the parking source, returns to the chat and asks about an undocumented facility.](docs/screenshots/careguide-sources.gif)
-
-**Refine a search on mobile**
-
-<img src="docs/screenshots/careguide-mobile.gif" width="340" alt="Mobile chat narrows the dermatologist list to English speakers and opens a booking for review.">
-
-**Safety rules**
-
-![The chat shows a refusal followed by an emergency notice, without displaying a provider list.](docs/screenshots/careguide-rules.gif)
+<img src="docs/screenshots/mobile.gif" width="300" alt="A search for a dermatologist in Vietnamese is narrowed to English speakers, and a booking is prepared.">
 
 </details>
 
-## Quick start
+## AI modes and your own key
 
-Requirements: Node.js 24 (see `.nvmrc`), pnpm 12 (`corepack enable`), and Docker.
+| Mode             | Who pays                                      | Limits                                                                      | Default |
+| ---------------- | --------------------------------------------- | --------------------------------------------------------------------------- | ------- |
+| **Demo**         | Nobody: rules answer                          | 20 messages per minute                                                      | On      |
+| **Live AI**      | The site owner, for people with an invitation | 5 turns in 15 minutes, 50 requests per day, a monthly budget (0 by default) | Off     |
+| **Your own key** | The visitor, through their own account        | 20 requests per connection, up to the amount that the visitor accepts       | Off     |
 
-```bash
-pnpm install
-pnpm demo
-```
+No mode ever falls back to another payer, and a conversation is never sent on to a different one. On a public site visitors sign in at OpenRouter with OAuth and PKCE; a field for pasted keys exists only on an installation that you run for yourself.
 
-`pnpm demo` creates `.env` from `.env.example` if it is missing, starts Postgres with pgvector in Docker, applies migrations, seeds the fictional data (14 days of slots from today), ingests the knowledge base and starts both apps:
+![An account is connected, a limit of 50 cents is accepted, one question is answered and the account is disconnected.](docs/screenshots/ai-mode-own-account.gif)
 
-- Web app: http://127.0.0.1:3000
-- API and OpenAPI docs: http://127.0.0.1:4000/api/docs
+_Recorded with a stand-in for the provider: no real account, key, model or charge. The paid modes have not met a real provider yet, so they stay switched off._
 
-It is safe to run again: each step skips work that is already done.
-
-### Try it in a minute
-
-No API key is needed.
-
-1. Open http://127.0.0.1:3000 and choose **Store support**. Send **Show me wireless headphones under 2,000,000 VND**, then **Compare the first two**.
-2. Ask **Can I return an unopened headset?** and open the numbered source.
-3. Send **I want to return an order**, press **Return** on a delivered item and check the review card. Nothing is created until you confirm.
-4. Switch to **Healthcare**. A separate conversation opens. Send **Find a dermatologist in Cau Giay** and pick a time.
-
-### Using a real model (optional)
-
-Set these in `.env`, then restart:
-
-```bash
-LLM_PROVIDER=openai        # or gemini
-OPENAI_API_KEY=...         # or GOOGLE_API_KEY=...
-```
-
-Any other service with an OpenAI-compatible API (a gateway, a proxy or a local model server) works through the generic provider:
-
-```bash
-LLM_PROVIDER=openai-compatible
-LLM_BASE_URL=https://gateway.example/v1
-LLM_API_KEY=...
-LLM_MODEL=...
-LLM_API_PROTOCOL=chat-completions   # or responses
-```
-
-The model must support function calling. Embeddings are configured separately and can stay local.
-
-Keys stay on the server; the browser only talks to the same-origin `/api` proxy. Calls to a provider count against your own account and may cost money, depending on its billing status. A gateway operator can read what you send, so use fictional data only.
-
-### Who pays for the model
-
-The settings page offers three modes. A site starts with the first one only; the owner switches on the others.
-
-| Mode             | Who pays                               | Limits                                               |
-| ---------------- | -------------------------------------- | ---------------------------------------------------- |
-| **Demo**         | Nobody: rules answer                   | 5 to 20 messages per minute                          |
-| **Live AI**      | The owner, for people with a code      | 5 turns in 15 minutes, a monthly budget              |
-| **Your own key** | The visitor, through their own account | 20 requests per connection, a limit the visitor sets |
-
-Before each request the server reserves its highest possible cost in the database. If a limit is reached, the request is not sent, and no mode falls back to another payer. Keys of visitors stay in the memory of the server for 30 minutes at most. These modes were tested with stand-ins for the providers, not with real accounts. [How it works, costs and commands](docs/ai-modes.md)
-
-### Semantic search (optional)
-
-```bash
-pnpm ai:ingest --embeddings local   # multilingual-e5-small on CPU, model cached in .cache/
-```
-
-Then set `RETRIEVAL_MODE=hybrid` and `EMBEDDING_PROVIDER=local`.
+[How the modes work, what they can cost, and what to check first](docs/ai-modes.md)
 
 ## Architecture
 
 ```mermaid
 flowchart LR
   B[Browser] -->|"/api/* (same origin)"| W[Next.js web app]
-  W -->|rewrite| A[NestJS API]
-  A --> G["Shared pipeline: guard, plan, tools, evidence check, reply"]
+  W --> A[NestJS API]
+  A --> G["Agent (LangGraph):<br/>guard, plan, tools,<br/>evidence check, answer"]
   G --> H["Healthcare module"]
   G --> S["Store module"]
   H --> P[(PostgreSQL + pgvector)]
   S --> P
-  G -.->|"optional, metered in the AI modes"| L["Model provider"]
+  A --> C["Ledger: who pays,<br/>reservations, limits"]
+  C --> P
+  G -.->|optional| T["Metered transport"]
+  T --> C
+  T -.-> L[Model provider]
 ```
 
-- **A conversation belongs to one domain.** The server fixes it at creation and rejects any other value later. Search, citations, history and confirmations are filtered by it.
-- **The model can only read or prepare.** Changes need a single-use token and the user's click. Tokens are bound to the user, the domain and the action, and a double click creates one record.
+- **A conversation belongs to one domain.** The server fixes it at creation. Tools, documents, history and confirmations are filtered by it, in SQL.
+- **PostgreSQL does the coordination.** Bookings, single-use tokens, rate limits and spending limits rely on transactions and constraints, so there is no Redis and no queue.
 - **Failures are visible.** Each reply says whether a model, the rules, a button or a fallback produced it.
 
 | Path                | Contents                                                                            |
 | ------------------- | ----------------------------------------------------------------------------------- |
 | `apps/web`          | Next.js app: assistant, products, orders, directory, appointments, sources, results |
-| `apps/api`          | NestJS API: streaming chat, confirmations, records; OpenAPI at `/api/docs`          |
-| `packages/ai`       | LangGraph pipeline, one module per domain, retrieval, model providers               |
+| `apps/api`          | NestJS API: streaming chat, confirmations, AI modes; OpenAPI at `/api/docs`         |
+| `packages/ai`       | Agent pipeline, one module per domain, retrieval, model providers                   |
 | `packages/domain`   | Search, booking, orders, returns and confirmations in database transactions         |
 | `packages/database` | Prisma schema, migrations, fictional seed data                                      |
 | `packages/shared`   | Zod schemas, policies, Vietnamese text and time helpers                             |
 | `evaluations`       | Datasets, scoring and results                                                       |
 
-The repository contains a Dockerfile and a plan for hosting without monthly costs. Nothing is deployed yet. [Deployment guide](docs/deployment.md)
+The packages are called `@careguide/*`, after the first domain. [Architecture](docs/architecture.md) · [Decisions and their alternatives](docs/engineering-decisions.md)
 
-More: [architecture](docs/architecture.md), [agent workflow](docs/agent-workflow.md), [RAG pipeline](docs/rag-pipeline.md), [decisions](docs/engineering-decisions.md), [multi-domain migration and rollback](docs/multi-domain-notes.md).
+## Retrieval pipeline
 
-### Add a domain
+1. **Ingest.** Markdown documents are split along their headings and indexed only if their hash has changed. Accents are folded, so "cau giay" finds "Cầu Giấy".
+2. **Search.** Keyword search in PostgreSQL by default; optionally `multilingual-e5-small` vectors on the CPU, merged with reciprocal rank fusion.
+3. **Check the evidence.** A passage counts only if enough terms of the question appear in it, or if it is similar enough. Without one, the model is not asked.
+4. **Cite.** Only accepted passages get a number. While the answer is streamed, a marker such as `[7]` is removed if there is no passage 7.
 
-Register an id, write a module with typed tools, add documents in both languages and evaluation cases. The [guide](docs/adding-a-domain.md) has an example of each. Domains are compiled in; there is no plugin upload.
+An exact scan over fewer than 500 chunks is fast, so there is no approximate vector index. [Details and configuration](docs/rag-pipeline.md)
+
+## Tools and confirmation
+
+The model chooses from typed tools with Zod schemas. Each one is declared as `read` or `prepare`; there is none that writes.
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant A as Agent
+  participant D as PostgreSQL
+  U->>A: "Book Tuesday at 9:00"
+  A->>D: prepareAppointment (checks the slot)
+  D-->>U: review card with a single-use token
+  Note over A: The model never sees the token
+  U->>D: Confirm (POST from the button)
+  D-->>U: one appointment, also after a double click
+```
+
+The token is stored as a hash, expires after ten minutes and is bound to the session, the domain and the action. If two people confirm the same slot, a unique index lets one of them win. The tool log keeps categories, numbers and catalog ids; of free text it keeps only the length. [Agent workflow](docs/agent-workflow.md)
+
+## Credentials and spending
+
+- **A visitor's credential stays in the memory of the API**, for 30 minutes at most. It is not written to the database, logs, cookies or browser storage, and never sent back. A refused key is dropped at once.
+- **A turn relies on one consent.** Another model, amount or account, an expiry or a disconnect stops the running turn, and the server checks again right before each request.
+- **Reserve, send once, settle.** The ledger reserves the worst case under a database lock and corrects it with the reported cost. There are no retries. An unknown cost stays reserved until somebody reconciles it.
+- **Two barriers.** Besides the ledger, the key itself needs a spending limit at the provider. If the server cannot read it, the paid mode stays off, unless the owner vouches for the limit of a gateway or allows OpenAI keys on a private installation.
+- **A stop that works in the middle of a turn:** `pnpm ai:access stop`.
+
+[Security controls and known gaps](SECURITY.md)
 
 ## Evaluation
 
-The two domains have separate datasets, and their numbers must not be combined. **No language model has been measured on the current version.** All current results come from the rule-based mock.
+What a number means depends on who answered:
 
-| Current version, whole conversations | Keyword search | Hybrid search |
-| ------------------------------------ | -------------- | ------------- |
-| Healthcare, regression               | 38/38          | 35/38         |
-| Healthcare, held-out, first run      | **16/51**      | Unmeasured    |
-| Store, regression                    | 32/32          | 32/32         |
+| Evidence                | What it covers                                                | State                                                                                                               |
+| ----------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Rules, offline          | Whole conversations in both domains, current version          | Below                                                                                                               |
+| Real model, historical  | 38 healthcare conversations, before the second domain         | 35 of 38 end to end, 29 of 33 where the model was needed; 22 December 2026, `gpt-5.6-luna` as reported by a gateway |
+| Automated tests         | Behaviour of the code, with scripted models and providers     | [Below](#tests)                                                                                                     |
+| Stand-ins for providers | Sign-in, spending limits, failures of the paid modes          | Automated; no real request                                                                                          |
+| **Not verified**        | A real model on this version, a real account, a deployed site | Open                                                                                                                |
 
-The rules were corrected against the regression cases, so those scores show that known cases still work, not how well new questions are answered. The held-out row, measured before the second domain was added, is the better guide, and it is low. A run after fixes to known kinds of failures gave 19/51, which is not an independent result.
+| Rules, passed conversations     | Keyword search | Hybrid search |
+| ------------------------------- | -------------- | ------------- |
+| Healthcare, regression          | 38/38          | 35/38         |
+| Healthcare, held-out, first run | **16/51**      | Unmeasured    |
+| Healthcare, held-out, now       | 19/51          | Unmeasured    |
+| Store, regression               | 32/32          | 32/32         |
 
-<details>
-<summary><strong>Historical: CareGuide AI with a live model, 22 December 2026</strong></summary>
+The rules were corrected against the regression cases, so those rows only show that known cases still work. The held-out questions were written and committed before their first run, so 16/51 is the better guide to new wording. It is low: keyword rules miss many phrasings, which is the reason to use a model. The later 19/51 follows fixes and is no independent proof.
 
-Measured at `160a91e`, before the second domain, through a gateway that reported `gpt-5.6-luna`, with hybrid search. **35 of 38** regression conversations passed end to end, against 34 of 38 for the mock at that time. The model handled 33 of them, and 29 passed without a fallback. All six checks for unconfirmed bookings passed. [Failure analysis](docs/ai-evaluation.md#live-gateway-regression) · [Per-case results](docs/benchmarks/agent-v1.1.json)
+[Datasets, metrics, failure analysis and all results](docs/ai-evaluation.md)
 
-| Retrieval, `multilingual-e5-small` | Recall@5 regression | Recall@5 held-out | Unanswerable rejected, regression | Unanswerable rejected, held-out |
-| ---------------------------------- | ------------------- | ----------------- | --------------------------------- | ------------------------------- |
-| Lexical (Postgres FTS)             | 93.5%               | 63.0%             | 4 of 5                            | 3 of 24                         |
-| Vector                             | 95.2%               | 96.3%             | 4 of 5                            | 0 of 24                         |
-| Hybrid (RRF)                       | 95.2%               | 97.7%             | 3 of 5                            | 0 of 24                         |
+## Quick start
 
-</details>
+You need Node.js 24 (see `.nvmrc`), pnpm 12 (`corepack enable`) and Docker. No API key.
 
-[Methods, limits and all results](docs/ai-evaluation.md)
+```bash
+pnpm install
+pnpm demo
+```
 
-## Known limitations
+This starts PostgreSQL in Docker, applies the migrations, loads the fictional data and starts the web app at http://127.0.0.1:3000 and the API at http://127.0.0.1:4000/api/docs. It is safe to run again.
 
-- Keyword rules plan every turn in mock mode and during a fallback. They miss many wordings, as the held-out result shows.
-- **The safety rules miss many emergencies.** In the last trial on new sentences they recognized 10 of 20 emergencies and 16 of 20 medical questions. Those misses are fixed; other wordings will still pass. [Details](docs/ai-evaluation.md#safety-rules-on-new-sentences)
-- The evidence check tests whether a passage is on topic, not whether it answers the question. Hybrid search accepts more passages that do not.
-- The domain selector separates two public demos. It is not an access control, and there are no accounts.
-- Conversations and orders belong to a browser cookie. Clearing it loses them.
-- The gateway decides which model answers. Its label cannot be checked from here.
-- Live AI and own keys have never met a real provider. [What to check first](docs/ai-modes.md#before-you-switch-a-mode-on)
+1. Choose **Store support** and send **Show me wireless headphones under 2,000,000 VND**, then **Compare the first two**.
+2. Ask **Can I return an unopened headset?** and open the numbered source.
+3. Send **I want to return an order**, press **Return** on a delivered item and check the review card.
+4. Switch to **Healthcare**, send **Find a dermatologist in Cau Giay** and pick a time.
 
-## Commands
+## Configuration
 
-| Command                                 | What it does                                                                          |
-| --------------------------------------- | ------------------------------------------------------------------------------------- |
-| `pnpm dev`                              | API and web app in watch mode                                                         |
-| `pnpm validate`                         | Format check, lint, typecheck, unit tests and build                                   |
-| `pnpm test:integration`                 | API and database tests on `TEST_DATABASE_URL`                                         |
-| `pnpm test:e2e`                         | Browser tests on their own database and ports (`PW_CHANNEL=chrome` uses your Chrome)  |
-| `pnpm db:up` / `db:migrate` / `db:seed` | Start Postgres, apply migrations, load fictional data                                 |
-| `pnpm ai:ingest`                        | Index the documents (incremental)                                                     |
-| `pnpm ai:evaluate --domain all`         | Run the evaluations; results are kept per domain                                      |
-| `pnpm ai:access <command>`              | Invitations, emergency stop and usage of the [AI modes](docs/ai-modes.md#invitations) |
-| `pnpm db:release --confirm <host>`      | Prepare the database of a deployed demo                                               |
-| `pnpm demo:record --gifs`               | Record the demo videos offline (needs `ffmpeg`)                                       |
-| `pnpm screenshots`                      | Take the still images again                                                           |
+Everything is set in `.env`, which `pnpm demo` creates from [`.env.example`](.env.example).
 
-Tests and CI use mock mode and need no secrets. A live recording is a separate opt-in with a request budget; see [`scripts/record-demo.mjs`](scripts/record-demo.mjs).
+| Goal                                         | Settings                                                                                                                                    |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules only, no key (default)                 | `LLM_PROVIDER=mock`                                                                                                                         |
+| A model for every message, on your own bill  | `LLM_PROVIDER=openai` with `OPENAI_API_KEY`, or `gemini` with `GOOGLE_API_KEY`                                                              |
+| An OpenAI-compatible gateway or local server | `LLM_PROVIDER=openai-compatible` with `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` and `LLM_API_PROTOCOL` (`chat-completions` or `responses`) |
+| Semantic search on the CPU                   | `pnpm ai:ingest --embeddings local`, then `RETRIEVAL_MODE=hybrid` and `EMBEDDING_PROVIDER=local`                                            |
+| Invitations and own accounts                 | `AI_SPONSORED_ENABLED`, `AI_BYOK_ENABLED`; read [AI modes](docs/ai-modes.md#before-you-switch-a-mode-on) first                              |
 
-## Privacy and security
+A model must support function calling. Keys stay on the server. A provider or gateway can read what you send, so use fictional data only.
 
-- An anonymous, HMAC-signed `httpOnly` cookie identifies each browser; there are no accounts and no real personal data.
-- The API deletes conversations and visitors without activity for 30 days, once a day. The tool audit log stores redacted inputs. Confirmation tokens are stored only as hashes and stripped from saved messages.
-- Message content is not written to logs.
-- See [SECURITY.md](SECURITY.md) for reporting a vulnerability.
+## Tests
 
-## Contributing
+| Command                         | What it runs                                                                        |
+| ------------------------------- | ----------------------------------------------------------------------------------- |
+| `pnpm validate`                 | Formatting, ESLint, types, 728 unit tests and the production build                  |
+| `pnpm test:integration`         | 216 tests against PostgreSQL: concurrency, spending limits, stand-ins for providers |
+| `pnpm test:e2e`                 | 46 browser tests on desktop and mobile, on their own database and ports             |
+| `pnpm ai:evaluate --domain all` | The offline evaluation                                                              |
+| `node scripts/test-image.mjs`   | The container image, without root and with a read-only file system                  |
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Third-party licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Tests and CI use the rules or scripted models, need no secret and make no outside request to a model. Other commands: [CONTRIBUTING.md](CONTRIBUTING.md#scripts).
+
+## Add a domain
+
+Register an id, write a module with typed tools and rules, add documents in both languages, and write evaluation cases. Domains are compiled in; there is no plugin upload. The [guide](docs/adding-a-domain.md) has an example of each step.
+
+## Limitations and trade-offs
+
+- **The rules understand little.** They keep the demo free and reproducible, at the price of the held-out result above.
+- **The safety rules miss emergencies.** In the last trial with new sentences they recognized 10 of 20 emergencies and 16 of 20 medical questions. Those misses are fixed; other wordings will still pass. [Details](docs/ai-evaluation.md#safety-rules-on-new-sentences)
+- **On topic is not answered.** The evidence check cannot tell whether a passage contains the answer. Hybrid search lets more such passages through.
+- **No accounts.** A signed cookie identifies a browser. Clearing it loses its conversations and orders, and the domain selector is not an access control.
+- **One API process.** Credentials in its memory end with a restart, and a second instance would need sticky sessions.
+- **The paid modes are unproven.** They have been tested against stand-ins only. Token limits rely on a conservative estimate, and the limit at the provider is what holds if it is wrong.
+- **Nothing is deployed.** The [deployment guide](docs/deployment.md) describes a setup without monthly costs that has been tried only as a local container.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Third-party packages and data: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).

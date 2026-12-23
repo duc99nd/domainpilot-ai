@@ -48,7 +48,7 @@ A domain that you already own is assumed. Its renewal, and credit for a language
 
 1. **Host name.** The files use `demo.example.com`. Choose a subdomain that you control and that has no DNS record yet.
 2. **Accounts.** Render and Neon, without a payment method if possible, so that nothing can be charged.
-3. **Repository access.** Render needs to read this private repository. Grant access to this one only.
+3. **Repository access.** Render needs to read the repository. If yours is private, grant access to this one only.
 4. **Paid AI modes.** Leave both off for the first release.
 
 ## Runbook
@@ -232,22 +232,6 @@ The same script checks that the image contains no key, test or private file, tha
 node scripts/test-image.mjs domainpilot:local
 ```
 
-## Review before the change
+## Requests to outside services
 
-What stood in the way of a public site at commit `d5ec5d5`, and what was done. "Test" names where it is checked.
-
-| Severity | Finding                                                                                             | Where                                                                  | Change                                                                              | Test                                   |
-| -------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------- |
-| High     | Limits only in memory: a restart or a second process started over, and nothing limited a paid model | `apps/api/src/app.module.ts:41`, `packages/ai/src/llm/provider.ts:303` | Ledger and limits in PostgreSQL, checked before each request                        | `ledger`, `sponsored`, `byok`          |
-| High     | Behind the proxy every visitor had the same address, so limits hit everybody at once                | `apps/api/src/app.module.ts:80`                                        | Address from the right end of `X-Forwarded-For`, only with a configured proxy count | `access.test.ts`, `public`             |
-| High     | A request without a cookie wrote a user row before any limit, also for public pages                 | `apps/api/src/common/session.ts:67`                                    | Public reads create no session; new sessions are limited first                      | `public`                               |
-| Medium   | No check where a write comes from; only `SameSite=Lax`                                              | `apps/api/src/main.ts:18`                                              | Origin check for all writes, CSRF token for the AI modes, `__Host-` cookie          | `public`, `sponsored`                  |
-| Medium   | API description, single evaluation cases and the outage simulation were public                      | `main.ts:32`, `evaluations.controller.ts:39`                           | Off in `PUBLIC_MODE`; the start fails with unsafe settings                          | `public`, `access.test.ts`             |
-| Medium   | `/api/ready` returned 200 without data, and published counts                                        | `health.controller.ts:37`                                              | 503 with missing data; the public reply has no details                              | `public`                               |
-| Medium   | No rule for scripts in the browser                                                                  | `apps/web/next.config.ts:20`                                           | Content Security Policy with a nonce                                                | `e2e/pages.spec.ts`                    |
-| Medium   | Free slots ended after 14 days, and old data stayed until somebody ran a script                     | `packages/database/src/purge.ts:9`                                     | Daily upkeep by the API                                                             | `public`                               |
-| Medium   | The API read `.env` with every `NODE_ENV`                                                           | `apps/api/src/main.ts:8`                                               | Not in tests and production. The image contains no `.env`                           | `Dockerfile`, harness                  |
-| Low      | Two first requests at the same time created two sessions                                            | `apps/web/src/lib/api.ts:28`                                           | The first request goes alone                                                        | `e2e/pages.spec.ts`                    |
-| Low      | Next.js cut a reply after 30 silent seconds                                                         | `apps/web/next.config.ts:17`                                           | 90 seconds; the API ends a turn after 60                                            | Tried by hand with a slow local server |
-
-All possible requests to outside services: the planner, its repair and the answer (`packages/ai/src/agent/graph.ts`), the embeddings of a question (`packages/ai/src/rag/embeddings.ts`), and for the AI modes the sign-in, key check and Turnstile (`apps/api/src/access/upstream.ts`). In the public default none of them is active.
+All of them: the planner, its repair and the answer (`packages/ai/src/agent/graph.ts`), the embeddings of a question (`packages/ai/src/rag/embeddings.ts`), and for the AI modes the sign-in, key check and Turnstile (`apps/api/src/access/upstream.ts`). In the public default none of them is active.

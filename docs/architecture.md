@@ -25,7 +25,7 @@ flowchart LR
   Nest --> AI
   Nest --> Domain
   AI --> Domain
-  AI -.->|"only if LLM_PROVIDER is not mock"| LLM
+  AI -.->|"only with a configured provider<br/>or in a paid AI mode"| LLM
   Domain --> DB
   AI --> DB
   DB --> PG
@@ -82,7 +82,7 @@ Rules that keep the layering honest:
 
 1. **Browser.** `chat-thread.tsx` builds a `DefaultChatTransport` whose `prepareSendMessagesRequest` rewrites the body to `{ conversationId, locale, text | action, simulateOutage? }`. A button click (select slot, compare, show slots) is sent as a structured `action` instead of text.
 2. **Proxy.** Next.js rewrites `/api/chat` to the API. The session cookie travels with it.
-3. **API.** `OriginMiddleware` refuses writes from other sites. `SessionMiddleware` verifies or issues the signed cookie. Limits per session and address are counted in PostgreSQL (`CHAT_RATE_LIMIT_PER_MINUTE`, default 20). `AccessService` decides who pays for the turn; see [AI modes](ai-modes.md). `ZodPipe` validates the body against `ChatRequestSchema` (exactly one of `text` or `action`).
+3. **API.** `OriginMiddleware` refuses writes from other sites. `SessionMiddleware` verifies or issues the signed cookie. Limits per session and address are counted in PostgreSQL (`CHAT_RATE_LIMIT_PER_MINUTE`, default 20). `AiAccess` decides who pays for the turn; see [AI modes](ai-modes.md). `ZodPipe` validates the body against `ChatRequestSchema` (exactly one of `text` or `action`).
 4. **ChatService.runTurn** (in `packages/ai`) checks conversation ownership, loads the conversation state and the last 6 turns (each truncated to 500 characters), stores the user message, then runs the LangGraph agent (see [agent workflow](agent-workflow.md)).
 5. **Streaming.** The controller maps agent events to UI message stream parts:
 
@@ -136,7 +136,7 @@ sequenceDiagram
   B-->>W: Same appointment, replayed = true
 ```
 
-Key properties, all in `packages/domain/src/booking.ts`:
+Key properties, in `packages/domain/src/confirmations.ts` and `booking.ts`:
 
 - **Token.** `randomBytes(32)` encoded as base64url, returned once. Only `sha256(token)` is stored (`pending_actions.token_hash`, unique). Lifetime is `BOOKING_POLICY.confirmationTtlMinutes` = 10 minutes.
 - **Ownership.** A token owned by another user is indistinguishable from an unknown one (`CONFIRMATION_INVALID`, HTTP 404).
@@ -189,14 +189,14 @@ Hand-written SQL at the end of the migration (Prisma cannot express these):
 ## Security and privacy controls
 
 - **Keys stay server-side.** `OPENAI_API_KEY`, `GOOGLE_API_KEY` and `LLM_API_KEY` are read only by the API process. The web app proxies `/api/*`; the browser never sees provider endpoints. `GET /api/assistant/info` returns provider, model and mode only, never secrets. `loadConfig` refuses to start in production with a `SESSION_SECRET` that begins with `change-me`.
-- **Validation at every boundary.** Zod schemas validate HTTP bodies and queries (`ZodPipe`), tool arguments (`ToolInputSchemas`), front matter and conversation state.
+- **Validation at every boundary.** Zod schemas validate HTTP bodies and queries (`ZodPipe`), tool arguments (the `input` of each tool), front matter and conversation state.
 - **Rate limiting.** Counters in `rate_windows` survive a restart. A coarse limit of 300 requests per minute in the memory of the process comes first. The UI shows a dedicated message on HTTP 429.
 - **Input limits.** `CHAT_MAX_INPUT_CHARS` (default 1000) is enforced by the guard; `AGENT_MAX_TOOL_CALLS` (default 6) bounds tool use per turn; LLM calls have `LLM_TIMEOUT_MS`.
-- **Redacted tool audit.** Each tool call is stored in `tool_executions` with free text reduced to its length (`[redacted:N chars]`) by `redactToolInput` in `chat-service.ts`.
+- **Redacted tool audit.** Each tool call is stored in `tool_executions`. A tool lists the arguments that may be kept (`logged`); of others `auditInput` stores only the size (`[redacted:N chars]`), and of a refused call nothing.
 - **No tokens at rest.** Only the SHA-256 hash of a confirmation token is stored, and `stripSecrets` sets the token to `null` before a confirmation card is persisted. Reloaded cards render as historical and inactive.
 - **Prompt-injection handling.** A deterministic guard flags override phrases and shows a notice; retrieved text is quoted in `<document>` tags with instruction-like lines removed (`sanitizeRetrievedText`); prompts tell the model that passages are data; and the model cannot call confirm tools. Details in [agent workflow](agent-workflow.md).
 - **Ownership checks.** Appointments, conversations and pending actions are always filtered by the session user id; foreign ids look like missing ones.
-- **Error hygiene.** `ErrorsFilter` maps `DomainError` to stable JSON codes and hides internals; logs contain error type and message only, never request bodies.
+- **Error hygiene.** `ErrorsFilter` maps `DomainError` to stable JSON codes and hides internals; logs contain the type, code and place of an error, never its message or a request body.
 - **Retention.** Once a day the API adds free slots and deletes what is older than `RETENTION_DAYS` (default 30), releasing any slots that inactive visitors held (`packages/database/src/maintenance.ts`). `db:purge` runs the same task by hand.
 - **Browser headers.** `apps/web/src/proxy.ts` sets a Content Security Policy with a nonce for each page. `apps/web/next.config.ts` adds `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` and a `Permissions-Policy`.
 - **Network exposure.** The API listens on `127.0.0.1` and Postgres is published on `127.0.0.1` only. CORS allows only `WEB_ORIGIN` with credentials.

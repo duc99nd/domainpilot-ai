@@ -38,7 +38,7 @@ The module also needs rules (`plan`) for mock mode and for fallback, and fixed r
 ```md
 ---
 title: Opening hours
-docType: opening-hours
+docType: general
 language: en
 clinic: null
 ---
@@ -50,7 +50,7 @@ clinic: null
 The Hanoi shop is open from 9:00 to 18:00, Monday to Saturday.
 ```
 
-The folder decides the domain. Run `pnpm ai:ingest`. Searches, citations and document pages are filtered by domain before anything is ranked. Keep prices, stock and personal records out of documents: they belong in tables.
+The folder decides the domain, and `STORE_DOC_TYPES` in `packages/shared/src/schemas.ts` lists the types that it accepts. Run `pnpm ai:ingest`. Searches, citations and document pages are filtered by domain before anything is ranked. Keep prices, stock and personal records out of documents: they belong in tables.
 
 ## 4. An evaluation case
 

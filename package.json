@@ -1,5 +1,5 @@
 {
-  "name": "careguide-ai",
+  "name": "domainpilot-ai",
   "private": true,
   "description": "DomainPilot AI: a bilingual assistant for healthcare booking and e-commerce support, with separate tools and knowledge bases, LangGraph, hybrid RAG and reproducible evaluations.",
   "license": "MIT",

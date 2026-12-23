@@ -24,9 +24,9 @@ Short records of the choices that shaped the codebase: the context, the decision
 - `vector` embeddings,
 - booking transactions.
 
-Rate limiting uses the in-memory store of `@nestjs/throttler`.
+Rate limits and the spending ledger are counted there too, so a restart or a second process does not reset them. A coarse limit of `@nestjs/throttler` in memory comes first and keeps most of a flood away from the database.
 
-**Trade-off.** Throttling is per process, so a horizontally scaled deployment would need a shared store, and Redis would be justified then. For a single-instance demo, Redis would be an extra service with no benefit.
+**Trade-off.** Each counted request costs a write. A site with much traffic would move the counters to Redis; for this demo it would be an extra service with no benefit.
 
 ## 3. Booking integrity lives in the database
 
@@ -55,7 +55,7 @@ Rate limiting uses the in-memory store of `@nestjs/throttler`.
 
 The confirm tools are **not exposed to the language model**. Replaying a consumed token returns the original appointment (idempotency) instead of failing.
 
-**Trade-off.** One extra click. That is the point: the spec forbids the model from changing appointments without explicit confirmation, and this enforces it structurally rather than by prompt.
+**Trade-off.** One extra click. That is the point: the model must never change an appointment by itself, and this enforces it by structure rather than by prompt.
 
 ## 5. Anonymous, signed session instead of accounts
 
@@ -81,7 +81,7 @@ The confirm tools are **not exposed to the language model**. Replaying a consume
 
 Embeddings are opt-in, either local `multilingual-e5-small` or OpenAI/Gemini. Each row records its model and dimension count, and a CHECK constraint compares that count with `vector_dims`.
 
-**Why no HNSW index.** About 436 chunks scan exactly in a few milliseconds, and an approximate index would only add recall loss. The migration explains when to add one.
+**Why no HNSW index.** Fewer than 500 chunks scan exactly in a few milliseconds, and an approximate index would only add recall loss. The migration explains when to add one.
 
 **Measured.** See [ai-evaluation.md](ai-evaluation.md): vector ranks best (MRR 93.5%), vector and hybrid keep about 96–98% recall on held-out wording while lexical drops to 63%, and the evidence gate does not separate near-miss questions from answerable ones.
 
@@ -136,7 +136,7 @@ The web app uses `@ai-sdk/react` `useChat` with a custom `DefaultChatTransport`:
 ## 12. Data retention and logging
 
 - Once a day the API deletes conversations and visitors without activity for 30 days (`RETENTION_DAYS`), and adds free slots. A free host has no scheduled jobs, so the first request of a day starts it; a database lock and a marker keep it to one run.
-- The tool audit table stores tool names, status, durations and **redacted** inputs (no free-text queries).
+- The tool audit table stores tool names, status, durations and **redacted** inputs: only arguments that the tool allows.
 - Error logs record error types only, never message content.
 - Confirmation tokens are stripped from stored message parts.
 
@@ -159,6 +159,8 @@ The web app uses `@ai-sdk/react` `useChat` with a custom `DefaultChatTransport`:
 - **An unknown result stays spent.** After a timeout nobody knows whether the provider charged. Counting too much is the harmless mistake.
 - **Models and addresses come from the code.** A visitor cannot enter an address, so the server cannot be used to reach other systems.
 - **Prices expire.** After 90 days without a review the models switch themselves off.
+- **The provider holds a second limit.** The ledger could be wrong about a price or a token count. A key without a readable limit is therefore not used, unless the owner confirms the limit of a gateway or allows OpenAI keys on a private installation.
+- **Consent is a value, not a flag.** A turn keeps the object with version, model and amount that it started with, and the vault lends the credential only to the current one. Changing anything creates a new object, so no field can change in the middle of a turn.
 
 **Trade-off.** Each paid request waits for two short transactions, and a failed request can use up part of the budget.
 

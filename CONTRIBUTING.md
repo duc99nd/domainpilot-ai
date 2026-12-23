@@ -43,7 +43,7 @@ All scripts are defined in the root `package.json`.
 | `pnpm lint`             | ESLint across workspaces                                                                                                                                          |
 | `pnpm typecheck`        | TypeScript type checks across workspaces                                                                                                                          |
 | `pnpm test`             | Unit tests across workspaces (no database needed)                                                                                                                 |
-| `pnpm test:integration` | Builds `@careguide/database`, then runs Vitest integration tests against `TEST_DATABASE_URL`                                                                      |
+| `pnpm test:integration` | Builds the API and its packages, then runs Vitest integration tests against `TEST_DATABASE_URL`                                                                   |
 | `pnpm test:e2e`         | Playwright end-to-end tests against the real API and web app                                                                                                      |
 | `pnpm format`           | Prettier, writes changes                                                                                                                                          |
 | `pnpm format:check`     | Prettier, check only                                                                                                                                              |
@@ -54,6 +54,9 @@ All scripts are defined in the root `package.json`.
 | `pnpm ai:evaluate`      | Runs the retrieval and agent evaluation suites; accepts `--suite`, `--dataset`, `--modes`, `--embeddings`, `--provider`, `--cases`, `--smoke`, `--k`, `--no-save` |
 | `pnpm demo`             | One-command local demo (database, migrations, seed, ingest, dev servers)                                                                                          |
 | `pnpm validate`         | `format:check`, `lint`, `typecheck`, `test` and `build`, in that order                                                                                            |
+| `pnpm demo:record`      | Records the demo videos offline; `--gifs` also renews those in `docs/screenshots`. Needs `ffmpeg`                                                                 |
+| `pnpm ai:access`        | Invitations, emergency stop, usage and reconciliation of the [AI modes](docs/ai-modes.md#invitations)                                                             |
+| `pnpm db:release`       | Prepares the database of a deployed demo; asks for its host name with `--confirm`                                                                                 |
 | `pnpm screenshots`      | Regenerates the images in `docs/screenshots` with Playwright (desktop project)                                                                                    |
 
 Useful workspace scripts not exposed at the root: `pnpm --filter @careguide/database db:reset` (drop, migrate, seed), `db:purge` (retention job), `kb:generate` (regenerate per-clinic knowledge-base files from the catalogue).
@@ -63,7 +66,7 @@ Useful workspace scripts not exposed at the root: `pnpm --filter @careguide/data
 ```text
 apps/
   api/            NestJS API: session cookie, throttling, chat streaming, confirmations
-  web/            Next.js app (Vietnamese by default, English available)
+  web/            Next.js app (English by default, Vietnamese available)
 packages/
   shared/         Zod schemas, booking policy, text normalization, time helpers
   database/       Prisma schema, migration with hand-written SQL, seed, purge job
@@ -74,8 +77,8 @@ evaluations/      Datasets, metrics, ingestion and evaluation CLIs, saved result
 data/
   knowledge-base/ Fictional Markdown documents (vi and en) with front matter
 e2e/              Playwright specs
-scripts/          demo.mjs, dev-api.mjs, db-init.sql, integration test setup
-docs/             Architecture, RAG pipeline, agent workflow, study guide
+scripts/          Local demo, browser tests, recordings, release and container start
+docs/             Architecture, retrieval, agent, AI modes, deployment, evaluation
 ```
 
 Start with [docs/architecture.md](docs/architecture.md). Dependencies point one way: `shared` has no internal dependencies; `database` and `domain` use `shared`; `ai` uses `domain`, `database` and `shared`; `apps/web` imports only `shared`.
@@ -112,11 +115,10 @@ docker compose exec postgres psql -U careguide -d careguide -f /docker-entrypoin
 
 ### End-to-end tests
 
-Playwright starts the built API (`pnpm --filter @careguide/api start`) on port 4000 and the built web app on port 3000, both in mock mode, and reuses already-running servers when not in CI. Prepare the database and build first:
+`pnpm test:e2e` builds the apps and prepares everything it needs: a database of its own (the name of yours with `_e2e_test` added), ports 3100, 4100 and 4101, and a stand-in for the providers. Running development servers and their data are not touched.
 
 ```bash
-pnpm db:up && pnpm db:migrate && pnpm db:seed && pnpm ai:ingest
-pnpm build
+pnpm db:up
 pnpm exec playwright install chromium   # skip if you use PW_CHANNEL=chrome
 pnpm test:e2e
 ```
