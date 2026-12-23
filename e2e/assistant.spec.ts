@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { ask, openAssistant } from './helpers';
 
 test.describe('assistant', () => {
-  test('finds providers, books only after explicit confirmation, then cancels @mobile', async ({
+  test('finds providers, books only after explicit confirmation, then moves and cancels @mobile', async ({
     page,
   }) => {
     await openAssistant(page, { locale: 'vi' });
@@ -27,11 +27,27 @@ test.describe('assistant', () => {
     await page.goto('/appointments');
     const item = page.getByTestId('appointment-item').filter({ hasText: reference! });
     await expect(item).toBeVisible();
-    await item.getByRole('button', { name: /Huỷ lịch|Cancel/ }).click();
+
+    // Moving it needs a confirmation of its own, and keeps one appointment.
+    const before = await item.locator('p').first().textContent();
+    await item.getByRole('button', { name: 'Đổi lịch' }).click();
+    await item.getByTestId('slot-time').last().click();
+    await expect(item.getByTestId('confirmation-card')).toBeVisible();
+    await expect(item).toContainText(before!);
     await item.getByTestId('confirm-button').click();
-    // The outcome stays visible after the list reloads without the cancelled item.
-    await expect(page.getByTestId('appointments-result')).toContainText(reference!);
+    const result = page.getByTestId('appointments-result');
+    await expect(result).toBeVisible();
     await expect(item).toHaveCount(0);
+    const moved = page.getByTestId('appointment-item');
+    await expect(moved).toHaveCount(1);
+    await expect(moved.locator('p').first()).not.toHaveText(before!);
+    const newReference = /CG-[A-Z0-9]{6}/.exec((await moved.textContent())!)![0];
+
+    await moved.getByRole('button', { name: 'Huỷ lịch' }).click();
+    await moved.getByTestId('confirm-button').click();
+    // The outcome stays visible after the list reloads without the cancelled item.
+    await expect(result).toContainText(newReference);
+    await expect(moved).toHaveCount(0);
   });
 
   test('answers a knowledge question with citations', async ({ page }) => {

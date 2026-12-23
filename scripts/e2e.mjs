@@ -53,6 +53,8 @@ export function isolatedEnv() {
     // Empty, not missing: a value in .env must not fill the gap.
     AI_SPONSORED_ENABLED: '',
     AI_BYOK_ENABLED: '',
+    AI_BYOK_MANUAL_KEYS: '',
+    AI_BYOK_WITHOUT_PROVIDER_LIMIT: '',
     SPONSORED_API_KEY: '',
     TURNSTILE_SITE_KEY: '',
     TURNSTILE_SECRET_KEY: '',
