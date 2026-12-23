@@ -1,3 +1,4 @@
+export * from './audit.js';
 export * from './chat-service.js';
 export * from './domain.js';
 export * from './graph.js';

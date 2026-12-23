@@ -85,6 +85,11 @@ export interface ToolDefinition<Input extends z.ZodType = z.ZodType> {
   effect: 'read' | 'prepare';
   /** Progress label shown while the tool runs. */
   status: StatusStep;
+  /**
+   * Arguments that the audit log may keep: fixed choices, numbers, dates and ids of the
+   * catalog. Never free text, and never a reference to a booking or an order.
+   */
+  logged?: ReadonlyArray<Input extends z.ZodType<infer Value> ? keyof Value & string : string>;
   /** The reply is always a template, even with a real model (transactional results). */
   templated?: boolean;
   /** Returns the facts a user asks about, as opposed to a list of options. */

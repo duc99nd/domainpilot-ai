@@ -92,6 +92,16 @@ export function createHealthcareTools(
       ),
       effect: 'read',
       status: 'searching_providers',
+      logged: [
+        'specialty',
+        'minFeeVnd',
+        'maxFeeVnd',
+        'date',
+        'weekday',
+        'timeOfDay',
+        'language',
+        'consultationType',
+      ],
       async execute(requested, ctx) {
         const criteria = { ...requested, ...(await clinicFilter(requested.clinicSlug)) };
         const result = await search.search(criteria, { pageSize: 6, now: ctx.now });
@@ -123,6 +133,7 @@ export function createHealthcareTools(
         .strict(),
       effect: 'read',
       status: 'searching_providers',
+      logged: ['openOn'],
       lookup: true,
       async execute(filter) {
         const clinics = await directory.searchClinics(filter);
@@ -145,6 +156,7 @@ export function createHealthcareTools(
       input: z.object({ providerId: ProviderIdSchema }).strict(),
       effect: 'read',
       status: 'searching_providers',
+      logged: ['providerId'],
       lookup: true,
       async execute({ providerId }, ctx) {
         assertKnown(ctx, providerId);
@@ -177,6 +189,7 @@ export function createHealthcareTools(
         .strict(),
       effect: 'read',
       status: 'checking_availability',
+      logged: ['providerId', 'date', 'timeOfDay'],
       templated: true,
       lookup: true,
       async execute({ providerId, date, timeOfDay, rescheduleAppointmentId }, ctx) {
@@ -218,6 +231,7 @@ export function createHealthcareTools(
       input: z.object({ providerIds: z.array(ProviderIdSchema).min(2).max(4) }).strict(),
       effect: 'read',
       status: 'comparing',
+      logged: ['providerIds'],
       async execute({ providerIds }, ctx) {
         providerIds.forEach((id) => assertKnown(ctx, id));
         const comparison = await directory.compareProviders(providerIds, ctx.now);
@@ -301,6 +315,7 @@ export function createHealthcareTools(
         .strict(),
       effect: 'read',
       status: 'loading_appointments',
+      logged: ['scope', 'purpose'],
       templated: true,
       lookup: true,
       async execute({ scope, purpose }, ctx) {

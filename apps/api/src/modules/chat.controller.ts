@@ -24,6 +24,7 @@ import { ChatRequestSchema, DomainIdSchema, type DomainId } from '@careguide/sha
 import type { AiAccess, StartedTurn } from '../access/access.service.js';
 import { clientId } from '../access/client.js';
 import type { RateLimiter } from '../access/rate-limiter.js';
+import { describeError } from '../common/describe-error.js';
 import { UserId } from '../common/session.js';
 import { ACCESS, AGENT, CONFIG, RATE_LIMITER } from '../common/tokens.js';
 import { ZodPipe, jsonSchema } from '../common/zod.js';
@@ -141,12 +142,7 @@ export class ChatController {
         if (isDomainError(error) || error instanceof CallRefusedError) return error.code;
         // The credential was removed, or the turn took too long.
         if (turn?.signal?.aborted) return 'PROVIDER_UNREACHABLE';
-        // Log error type only; never the conversation content.
-        this.logger.error(
-          error instanceof Error
-            ? `${error.name}: ${error.message.slice(0, 200)}`
-            : 'Unknown chat error',
-        );
+        this.logger.error(describeError(error));
         return 'INTERNAL_ERROR';
       },
     });

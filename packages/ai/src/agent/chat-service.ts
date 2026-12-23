@@ -11,6 +11,7 @@ import {
 } from '@careguide/shared';
 import { MockProvider, type ChatTurn, type LlmProvider } from '../llm/provider.js';
 import type { KnowledgeRetriever } from '../rag/retrieval.js';
+import { auditInput, toolLabel } from './audit.js';
 import { KNOWLEDGE_TOOL } from './common-tools.js';
 import type { DomainModule, DomainRegistry, ToolCall, ToolResult } from './domain.js';
 import { runAgent, type AgentEvent } from './graph.js';
@@ -176,8 +177,8 @@ export class ChatService {
         emit: record,
         signal: options.signal,
         onToolResult: async (call, result) => {
-          toolNames.push(call.name);
-          await this.audit(userId, conversation.id, domain.id, call, result);
+          toolNames.push(toolLabel(domain.tools, call.name));
+          await this.audit(userId, conversation.id, domain, call, result);
         },
       },
     );
@@ -296,11 +297,11 @@ export class ChatService {
       .filter((t) => t.content.length > 0);
   }
 
-  /** Audit log with redacted input: free text is reduced to its length. */
+  /** Audit log without anything the user or the model wrote; see `auditInput`. */
   private async audit(
     userId: string,
     conversationId: string,
-    domain: DomainId,
+    { id: domain, tools }: DomainModule,
     call: ToolCall,
     result: ToolResult,
   ): Promise<void> {
@@ -310,29 +311,15 @@ export class ChatService {
         userId,
         conversationId,
         domain,
-        // The name comes from the model: it may be anything, of any length.
-        toolName: call.name.slice(0, 60),
+        toolName: toolLabel(tools, call.name),
         status: result.ok ? 'ok' : 'error',
-        input: redactToolInput(call) as Prisma.InputJsonValue,
+        input: auditInput(tools, call, result) as Prisma.InputJsonValue,
         resultCount: result.ok ? resultCount(result) : null,
         errorCode: result.ok ? null : result.errorCode,
         durationMs: result.durationMs,
       },
     });
   }
-}
-
-export function redactToolInput(call: ToolCall): Record<string, unknown> {
-  const args = (call.args ?? {}) as Record<string, unknown>;
-  const redacted: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(args)) {
-    if (key === 'query' || key === 'question' || key === 'nameQuery')
-      redacted[key] = `[redacted:${String(value).length} chars]`;
-    else if (key === 'suggestions')
-      redacted[key] = `[${Array.isArray(value) ? value.length : 0} items]`;
-    else redacted[key] = value;
-  }
-  return redacted;
 }
 
 function resultCount(result: Extract<ToolResult, { ok: true }>): number | null {

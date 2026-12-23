@@ -72,6 +72,7 @@ export function createStoreTools({ products, orders }: StoreServices): ToolCatal
       input: ProductCriteriaSchema,
       effect: 'read',
       status: 'searching_products',
+      logged: ['category', 'wireless', 'noiseCancelling', 'minPriceVnd', 'maxPriceVnd', 'inStock'],
       async execute(criteria) {
         const result = await products.search(criteria);
         return {
@@ -88,6 +89,7 @@ export function createStoreTools({ products, orders }: StoreServices): ToolCatal
       input: z.object({ productIds: ProductIds.min(2).max(4) }).strict(),
       effect: 'read',
       status: 'comparing',
+      logged: ['productIds'],
       lookup: true,
       async execute({ productIds }) {
         await find(productIds);
@@ -107,6 +109,7 @@ export function createStoreTools({ products, orders }: StoreServices): ToolCatal
       input: z.object({ productIds: ProductIds.min(1).max(4) }).strict(),
       effect: 'read',
       status: 'checking_stock',
+      logged: ['productIds'],
       lookup: true,
       async execute({ productIds }) {
         const items = (await find(productIds)).map(({ id, name, stock, availability }) => ({
@@ -130,6 +133,7 @@ export function createStoreTools({ products, orders }: StoreServices): ToolCatal
       input: z.object({ purpose: z.enum(['list', 'track', 'return']).default('list') }).strict(),
       effect: 'read',
       status: 'loading_orders',
+      logged: ['purpose'],
       lookup: true,
       templated: true,
       async execute({ purpose }, ctx) {

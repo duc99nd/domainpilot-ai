@@ -56,6 +56,7 @@ export function knowledgeTool({
     input: knowledgeInput(filters),
     effect: 'read',
     status: 'retrieving_knowledge',
+    logged: ['language', 'docType'],
     lookup: true,
     async execute(input, ctx) {
       const { query, ...rest } = input as { query: string } & KnowledgeFilter;

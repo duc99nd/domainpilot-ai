@@ -4,6 +4,7 @@ import type { Response } from 'express';
 import { CallRefusedError } from '@careguide/ai';
 import { isDomainError } from '@careguide/domain';
 import type { AiErrorCode } from '@careguide/shared';
+import { describeError } from './describe-error.js';
 
 /** HTTP status of the refusals of the AI modes. */
 const REFUSAL_STATUS: Partial<Record<AiErrorCode | 'RATE_LIMITED', number>> = {
@@ -53,10 +54,7 @@ export class ErrorsFilter implements ExceptionFilter {
         .json(typeof body === 'string' ? { code: 'HTTP_ERROR', message: body } : body);
       return;
     }
-    // Log the error type and message only; request bodies are never logged.
-    const message =
-      exception instanceof Error ? `${exception.name}: ${exception.message}` : 'Unknown error';
-    this.logger.error(message.slice(0, 500));
+    this.logger.error(describeError(exception));
     response.status(500).json({ code: 'INTERNAL_ERROR', message: 'Something went wrong' });
   }
 }
