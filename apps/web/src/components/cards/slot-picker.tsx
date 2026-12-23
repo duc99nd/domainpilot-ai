@@ -18,7 +18,7 @@ interface Props {
   selectedSlotId?: string | null;
 }
 
-/** Date tabs plus time chips. Slots come from the database; nothing here is invented. */
+/** Date buttons plus time chips. Slots come from the database; nothing here is invented. */
 export function SlotPicker({
   slots,
   onSelect,
@@ -51,7 +51,7 @@ export function SlotPicker({
         <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t.cards.pickDate}</p>
         <div
           className="flex gap-1.5 overflow-x-auto pb-1"
-          role="tablist"
+          role="group"
           aria-label={t.cards.pickDate}
         >
           {allDates.map((date) => {
@@ -60,8 +60,7 @@ export function SlotPicker({
               <button
                 key={date}
                 type="button"
-                role="tab"
-                aria-selected={date === activeDate}
+                aria-pressed={date === activeDate}
                 onClick={() => {
                   setActiveDate(date);
                   if (!byDate.has(date)) onPickDate?.(date);

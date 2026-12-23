@@ -10,6 +10,8 @@ export class ApiError extends Error {
 }
 
 export async function parse<T>(response: Response): Promise<T> {
+  // A deletion answers without a body.
+  if (response.status === 204) return undefined as T;
   if (response.ok) return (await response.json()) as T;
   let code = response.status === 429 ? 'RATE_LIMITED' : 'INTERNAL_ERROR';
   let message = response.statusText;

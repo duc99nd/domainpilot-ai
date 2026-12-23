@@ -43,7 +43,7 @@ test.describe('assistant', () => {
     await expect(moved.locator('p').first()).not.toHaveText(before!);
     const newReference = /CG-[A-Z0-9]{6}/.exec((await moved.textContent())!)![0];
 
-    await moved.getByRole('button', { name: 'Huỷ lịch' }).click();
+    await moved.getByRole('button', { name: 'Hủy lịch' }).click();
     await moved.getByTestId('confirm-button').click();
     // The outcome stays visible after the list reloads without the cancelled item.
     await expect(result).toContainText(newReference);
@@ -100,4 +100,54 @@ test.describe('assistant', () => {
     await expect(page.getByTestId('notice-degraded')).toBeVisible();
     await expect(page.getByTestId('source-badge')).toHaveAttribute('data-source', 'fallback');
   });
+});
+
+test('asks before it deletes a conversation, and says when one cannot be loaded @mobile', async ({
+  page,
+}, { project }) => {
+  await openAssistant(page);
+  await ask(page, 'Is there parking at Moc Lan clinic?');
+  const openHistory = async () => {
+    if (project.name === 'mobile') await page.getByRole('button', { name: 'History' }).click();
+  };
+  const list = page.getByTestId('conversation-list').filter({ visible: true });
+  const trash = list.getByRole('button', { name: /^Delete conversation/ });
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Delete conversation?' });
+
+  await openHistory();
+  await trash.click();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+
+  // The server is away: nothing disappears, and the visitor can try again.
+  await page.route('**/api/conversations/*', (route) => route.abort());
+  await trash.click();
+  await dialog.getByTestId('confirm-delete-chat').click();
+  await expect(dialog.getByRole('alert')).toContainText('was not deleted');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await list.getByRole('button', { name: /^Is there parking/ }).click();
+  await page.reload();
+  await expect(page.getByText('This conversation could not be loaded.')).toBeVisible();
+  await page.unroute('**/api/conversations/*');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByTestId('assistant-message')).toHaveCount(1);
+
+  await openHistory();
+  await trash.click();
+  await dialog.getByTestId('confirm-delete-chat').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('chat-empty')).toBeVisible();
+});
+
+test('the settings delete all conversations and say so', async ({ page }) => {
+  await openAssistant(page);
+  await ask(page, 'Is there parking at Moc Lan clinic?');
+  await openAssistant(page, { domain: 'store' });
+  await ask(page, 'What is the return policy?');
+  await page.goto('/settings');
+  await page.getByTestId('delete-history').click();
+  await page.getByTestId('confirm-delete-history').click();
+  await expect(page.getByText('Deleted 2 conversations.')).toBeVisible();
+  await openAssistant(page);
+  await expect(page.getByText('No conversations yet.')).toBeVisible();
 });

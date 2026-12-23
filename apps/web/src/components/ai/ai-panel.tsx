@@ -188,13 +188,9 @@ function Invitation() {
       className="grid gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        const entered = code;
-        setCode('');
         void run(async () => {
-          await post('invitation', {
-            code: entered,
-            ...(human ? { turnstileToken: human } : {}),
-          });
+          await post('invitation', { code, ...(human ? { turnstileToken: human } : {}) });
+          setCode('');
         }).finally(() => {
           // A token works once.
           setHuman(null);

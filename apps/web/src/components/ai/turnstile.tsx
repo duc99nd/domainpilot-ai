@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { useI18n } from '@/lib/i18n/client';
 
 const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
@@ -57,6 +58,7 @@ export function TurnstileCheck({
   const report = useRef(onToken);
   report.current = onToken;
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let widget: string | null = null;
@@ -70,7 +72,10 @@ export function TurnstileCheck({
           language: locale,
           callback: (token) => report.current(token),
           'expired-callback': () => report.current(null),
-          'error-callback': () => setFailed(true),
+          'error-callback': () => {
+            report.current(null);
+            setFailed(true);
+          },
         });
       },
       () => setFailed(true),
@@ -79,16 +84,27 @@ export function TurnstileCheck({
       gone = true;
       if (widget) window.turnstile?.remove(widget);
     };
-  }, [siteKey, action, locale]);
+  }, [siteKey, action, locale, attempt]);
 
   return (
     <div className="grid gap-2 text-sm">
       <p className="text-muted-foreground">{t.ai.human}</p>
       <div ref={box} data-testid={`turnstile-${action}`} />
       {failed && (
-        <p role="alert" className="text-destructive">
-          {t.ai.humanFailed}
-        </p>
+        <div role="alert" className="grid justify-items-start gap-2">
+          <p className="text-destructive">{t.ai.humanFailed}</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setFailed(false);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            {t.common.retry}
+          </Button>
+        </div>
       )}
     </div>
   );

@@ -107,7 +107,7 @@ export const MESSAGES = {
   },
   noEvidence: {
     vi: 'Tôi không tìm thấy thông tin này trong tài liệu của phòng khám, nên không thể trả lời chắc chắn. Bạn có thể xem trang "Nguồn tài liệu" hoặc liên hệ trực tiếp phòng khám.',
-    en: 'I couldn’t find this in the clinic knowledge base, so I can’t answer it reliably. You can browse the Sources page or contact the clinic directly.',
+    en: 'I couldn’t find this in the clinic knowledge base, so I can’t answer it reliably. You can browse the Knowledge page or contact the clinic directly.',
   },
   /** Short banners shown above the answer; the answer itself carries the full explanation. */
   notices: {

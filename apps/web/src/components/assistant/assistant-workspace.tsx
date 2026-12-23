@@ -8,6 +8,14 @@ import { ModeSwitcher } from '@/components/ai/mode-switcher';
 import { DOMAIN_ICONS } from '@/components/layout/domain-icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAi } from '@/lib/ai-client';
@@ -72,22 +80,33 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
   const [conversations, setConversations] = useState<ConversationSummary[] | null>(null);
   const [active, setActive] = useState<ActiveConversation | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [listFailed, setListFailed] = useState(false);
+  /** The conversation of the address could not be loaded. The number counts new tries. */
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [removing, setRemoving] = useState<ConversationSummary | null>(null);
+  const [removeState, setRemoveState] = useState<'idle' | 'busy' | 'failed'>('idle');
 
   const refresh = useCallback(() => {
     api<ConversationSummary[]>(`/conversations?domain=${domain}`)
-      .then(setConversations)
-      .catch(() => setConversations([]));
+      .then((list) => {
+        setConversations(list);
+        setListFailed(false);
+      })
+      .catch(() => setListFailed(true));
   }, [domain]);
 
   useEffect(() => refresh(), [refresh]);
 
   useEffect(() => {
     let cancelled = false;
+    setLoadFailed(false);
     if (!requested) {
       setActive(blank());
       return;
     }
     if (active?.id === requested) return;
+    setActive(null);
     api<{ domain: DomainId; aiMode: AiMode; messages: StoredMessage[] }>(
       `/conversations/${requested}`,
     )
@@ -97,12 +116,12 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
         if (c.domain !== domain) router.replace(assistantHref(c.domain, requested));
         else setActive({ id: requested, messages: toUiMessages(c.messages), aiMode: c.aiMode });
       })
-      .catch(() => !cancelled && setActive(blank()));
+      .catch(() => !cancelled && setLoadFailed(true));
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to URL changes
-  }, [requested]);
+  }, [requested, attempt]);
 
   const open = (id: string | null) => {
     setHistoryOpen(false);
@@ -122,8 +141,15 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to a change of the mode
   }, [context]);
 
-  const remove = async (id: string) => {
-    await api(`/conversations/${id}`, { method: 'DELETE' }).catch(() => undefined);
+  const remove = async ({ id }: ConversationSummary) => {
+    setRemoveState('busy');
+    try {
+      await api(`/conversations/${id}`, { method: 'DELETE' });
+    } catch {
+      setRemoveState('failed');
+      return;
+    }
+    setRemoving(null);
     if (active?.id === id) open(null);
     refresh();
   };
@@ -138,11 +164,21 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
         {t.assistant.history}
       </h2>
       <div className="-mx-1 flex-1 overflow-y-auto px-1">
-        {conversations === null ? (
-          <div className="grid gap-2">
-            <Skeleton className="h-10" />
-            <Skeleton className="h-10" />
+        {listFailed && (
+          <div role="alert" className="grid justify-items-start gap-2 px-2 pb-2 text-sm">
+            <p className="text-destructive">{t.assistant.historyFailed}</p>
+            <Button size="sm" variant="outline" onClick={refresh}>
+              {t.common.retry}
+            </Button>
           </div>
+        )}
+        {conversations === null ? (
+          !listFailed && (
+            <div className="grid gap-2">
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
+            </div>
+          )
         ) : conversations.length === 0 ? (
           <p className="px-2 text-sm text-muted-foreground">{t.assistant.noHistory}</p>
         ) : (
@@ -168,7 +204,10 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
                   variant="ghost"
                   className="size-7 opacity-60 group-hover:opacity-100"
                   aria-label={`${t.assistant.deleteChat}: ${c.title}`}
-                  onClick={() => void remove(c.id)}
+                  onClick={() => {
+                    setRemoveState('idle');
+                    setRemoving(c);
+                  }}
                 >
                   <Trash2 />
                 </Button>
@@ -221,6 +260,18 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
             onNewChat={() => open(null)}
             onTurnFinished={refresh}
           />
+        ) : loadFailed ? (
+          <div role="alert" className="mx-auto grid max-w-3xl justify-items-start gap-3 p-6">
+            <p className="text-sm text-destructive">{t.assistant.loadFailed}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => setAttempt((n) => n + 1)}>
+                {t.common.retry}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => open(null)}>
+                {t.assistant.newChat}
+              </Button>
+            </div>
+          </div>
         ) : (
           <div className="mx-auto grid w-full max-w-3xl gap-4 p-6">
             <Skeleton className="h-16" />
@@ -228,6 +279,39 @@ function DomainWorkspace({ domain }: { domain: DomainId }) {
           </div>
         )}
       </div>
+      <Dialog
+        open={removing !== null}
+        onOpenChange={(next) => !next && removeState !== 'busy' && setRemoving(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t.assistant.deleteChat}?</DialogTitle>
+            <DialogDescription>{removing?.title}</DialogDescription>
+          </DialogHeader>
+          {removeState === 'failed' && (
+            <p role="alert" className="text-sm text-destructive">
+              {t.assistant.deleteFailed}
+            </p>
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={removeState === 'busy'}
+              onClick={() => setRemoving(null)}
+            >
+              {t.common.cancel}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={removeState === 'busy'}
+              onClick={() => removing && void remove(removing)}
+              data-testid="confirm-delete-chat"
+            >
+              {t.assistant.deleteChat}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

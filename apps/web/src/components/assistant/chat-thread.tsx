@@ -32,7 +32,7 @@ interface Props {
 const FOLLOW_DISTANCE = 80;
 
 /** Characters that a model may get in one message. The server has the same limit. */
-const MAX_PAID_INPUT = 1000;
+const MAX_INPUT = 1000;
 
 export function ChatThread({
   domain,
@@ -110,7 +110,9 @@ export function ChatThread({
       },
     });
 
-  const problem = modeProblem(mode, aiStatus);
+  /** Right after a reload nothing is known about the mode yet, which is not a problem. */
+  const loading = mode !== 'demo' && !aiStatus && !ai.failed;
+  const problem = loading ? null : modeProblem(mode, aiStatus);
   /** A conversation belongs to the mode that it was held in. */
   const readOnly = storedMode !== null && storedMode !== mode;
   const blocked = readOnly || problem !== null;
@@ -142,7 +144,7 @@ export function ChatThread({
   };
   const sendText = (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || busy || blocked) return;
+    if (!trimmed || busy || blocked || loading) return;
     clearError();
     follow();
     if (messages.length === 0)
@@ -151,7 +153,7 @@ export function ChatThread({
     setInput('');
   };
   const sendAction = (action: ChatAction, label: string) => {
-    if (busy || blocked) return;
+    if (busy || blocked || loading) return;
     clearError();
     follow();
     void sendMessage({ text: label, metadata: { action } });
@@ -319,8 +321,8 @@ export function ChatThread({
               }
             }}
             placeholder={copy.placeholder}
-            maxLength={mode === 'demo' ? 2000 : MAX_PAID_INPUT}
-            disabled={blocked}
+            maxLength={MAX_INPUT}
+            disabled={blocked || loading}
             rows={1}
             className="max-h-40 min-h-11 resize-none"
           />
@@ -340,7 +342,7 @@ export function ChatThread({
             <Button
               type="submit"
               size="icon"
-              disabled={blocked || !input.trim()}
+              disabled={blocked || loading || !input.trim()}
               aria-label={t.assistant.send}
               data-testid="send-button"
               className="size-11"

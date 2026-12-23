@@ -61,7 +61,7 @@ const en = {
   byok: {
     before: 'Before you connect',
     facts: [
-      'The server of this site keeps the credential in its memory while you are connected. It is not saved, and it is never sent back to your browser.',
+      'The server of this site keeps the credential in its memory while you are connected, for 30 minutes at most. It is not saved, and it is never sent back to your browser.',
       'The provider receives your messages and matching passages of the demo documents.',
       'The provider can charge your account. This site limits only its own requests, not other uses of your account.',
       'Use a separate credential with a low limit that you can revoke.',
@@ -129,7 +129,8 @@ const en = {
   errors: {
     AI_MODE_DISABLED: 'This mode is not switched on for this site.',
     AI_PAUSED: 'This mode is paused. Please try again later or use the demo.',
-    AI_STORE_UNAVAILABLE: 'The server cannot count usage right now, so nothing was sent to a model. Try again in a moment.',
+    AI_STORE_UNAVAILABLE:
+      'The server cannot count usage right now, so nothing was sent to a model. Try again in a moment.',
     AI_BUSY: 'Too many conversations are running. Please try again in a moment.',
     AI_TURN_IN_PROGRESS: 'Your previous message is still being answered.',
     AI_TURN_DUPLICATE: 'This message has already been sent.',
@@ -219,7 +220,7 @@ const vi: typeof en = {
   byok: {
     before: 'Trước khi kết nối',
     facts: [
-      'Máy chủ của trang này giữ khóa trong bộ nhớ khi bạn đang kết nối. Khóa không được lưu lại và không bao giờ gửi ngược về trình duyệt.',
+      'Máy chủ của trang này giữ khóa trong bộ nhớ khi bạn đang kết nối, tối đa 30 phút. Khóa không được lưu lại và không bao giờ gửi ngược về trình duyệt.',
       'Nhà cung cấp nhận tin nhắn của bạn và các đoạn tài liệu demo liên quan.',
       'Nhà cung cấp có thể tính tiền vào tài khoản của bạn. Trang này chỉ giới hạn yêu cầu của chính nó, không giới hạn các cách dùng khác của tài khoản.',
       'Hãy dùng một khóa riêng, hạn mức thấp và thu hồi được.',
@@ -286,7 +287,8 @@ const vi: typeof en = {
   errors: {
     AI_MODE_DISABLED: 'Trang này chưa bật chế độ này.',
     AI_PAUSED: 'Chế độ này đang tạm dừng. Hãy thử lại sau hoặc dùng bản demo.',
-    AI_STORE_UNAVAILABLE: 'Máy chủ hiện không ghi được lượt dùng nên không gửi gì tới mô hình. Hãy thử lại sau ít phút.',
+    AI_STORE_UNAVAILABLE:
+      'Máy chủ hiện không ghi được lượt dùng nên không gửi gì tới mô hình. Hãy thử lại sau ít phút.',
     AI_BUSY: 'Đang có quá nhiều cuộc trò chuyện. Hãy thử lại sau giây lát.',
     AI_TURN_IN_PROGRESS: 'Tin nhắn trước của bạn vẫn đang được trả lời.',
     AI_TURN_DUPLICATE: 'Tin nhắn này đã được gửi rồi.',

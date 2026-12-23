@@ -31,7 +31,9 @@ export function useQuota(mode: AiMode): string[] {
     grant?.state === 'active' ? grant.expiresAt : (connection?.idleExpiresAt ?? null),
   );
   const time = left === null ? [] : [t.ai.timeLeft(clock(left))];
-  if (grant) return [t.ai.turnsLeft(grant.turnsLeft), ...time];
+  // Turns of an invitation whose time is over cannot be used any more.
+  if (grant && (grant.state === 'active' || grant.turnsLeft === 0))
+    return [t.ai.turnsLeft(grant.turnsLeft), ...time];
   if (connection?.state === 'active')
     return [t.ai.requestsLeft(connection.usage.callLimit - connection.usage.calls), ...time];
   return [];
@@ -73,8 +75,8 @@ export function ModeSwitcher({ disabled }: { disabled?: boolean }) {
         >
           <Settings2 aria-hidden />
           {name}
-          {mode === 'sponsored' && status?.sponsored.grant && (
-            <span className="text-muted-foreground">{status.sponsored.grant.turnsLeft}</span>
+          {mode === 'sponsored' && quota.length > 0 && (
+            <span className="text-muted-foreground">{status?.sponsored.grant?.turnsLeft}</span>
           )}
         </Button>
       </DialogTrigger>

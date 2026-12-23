@@ -95,6 +95,8 @@ test('an invitation gives five turns across domains, languages and reloads @mobi
 }) => {
   await redeem(page, 'WRONG-WRONG-WRONG-WRONG-WRONG');
   await expect(page.getByTestId('ai-message').first()).toContainText('This code is not valid');
+  // A typing error can be corrected.
+  await expect(page.locator('#invitation-code')).toHaveValue('WRONG-WRONG-WRONG-WRONG-WRONG');
   await redeem(page);
   const quota = page.getByTestId('ai-quota-sponsored');
   await expect(quota).toContainText('5 free AI turns remaining');
@@ -302,6 +304,21 @@ test('a pasted key is masked, cleared and kept nowhere, with the keyboard only @
   });
   const cookies = JSON.stringify(await page.context().cookies());
   for (const text of [kept, cookies, ...received]) expect(text).not.toContain('SENTINEL');
+});
+
+test('a human check that does not load can be tried again', async ({ page, context }) => {
+  let blocked = true;
+  await context.route('https://challenges.cloudflare.com/**', (route) =>
+    blocked ? route.abort() : route.fallback(),
+  );
+  await page.goto('/settings');
+  await page.locator('#invitation-code').fill(issueInvitation());
+  await expect(page.getByText('The check could not be loaded.')).toBeVisible();
+  await expect(page.getByTestId('ai-redeem')).toBeDisabled();
+  blocked = false;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await page.getByTestId('ai-redeem').click();
+  await expect(page.getByTestId('ai-quota-sponsored')).toContainText('5 free AI turns remaining');
 });
 
 test('says why a mode is off', async ({ page }) => {

@@ -40,7 +40,7 @@ export const MESSAGES = {
   },
   noEvidence: {
     vi: 'Tôi không tìm thấy thông tin này trong chính sách của cửa hàng, nên không thể trả lời chắc chắn. Bạn có thể xem trang "Nguồn tài liệu" hoặc hỏi về đổi trả, giao hàng, bảo hành, thanh toán.',
-    en: 'I couldn’t find this in the store policies, so I can’t answer it reliably. You can browse the Sources page, or ask about returns, shipping, warranty or payment.',
+    en: 'I couldn’t find this in the store policies, so I can’t answer it reliably. You can browse the Knowledge page, or ask about returns, shipping, warranty or payment.',
   },
   suggestions: {
     vi: [
