@@ -1,5 +1,8 @@
 # DomainPilot AI
 
+[![CI](https://github.com/duc99nd/domainpilot-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/duc99nd/domainpilot-ai/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-5d7018.svg)](LICENSE)
+
 DomainPilot AI is a bilingual assistant (English and Vietnamese) that answers questions from documents, looks up records and prepares changes for the user to confirm. One pipeline serves two separate demos: booking doctors and supporting an online store.
 
 ![Booking an appointment, switching to the store, comparing headphones, opening the return policy and preparing a return.](docs/screenshots/domainpilot-highlights.gif)
@@ -234,3 +237,5 @@ Register an id, write a module with typed tools and rules, add documents in both
 ## License
 
 [MIT](LICENSE). Third-party packages and data: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Built by [Trinh Van Duc](https://duc99nd.github.io/).
