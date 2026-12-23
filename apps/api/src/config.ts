@@ -155,6 +155,8 @@ function checkAccess(config: AppConfig): void {
   // Otherwise the mode that promises "no request leaves the server" could make paid requests.
   if ((paid || config.PUBLIC_MODE) && config.LLM_PROVIDER !== 'mock')
     fail('LLM_PROVIDER must be mock when PUBLIC_MODE or an AI_*_ENABLED mode is on');
+  if (paid && config.CHAT_MAX_INPUT_CHARS > 1000)
+    fail('CHAT_MAX_INPUT_CHARS must be at most 1000 when an AI_*_ENABLED mode is on');
   // The question of a visitor would go to the owner's account, past the ledger.
   if (paid && ['openai', 'gemini'].includes(config.EMBEDDING_PROVIDER))
     fail('EMBEDDING_PROVIDER must be none or local when an AI_*_ENABLED mode is on');

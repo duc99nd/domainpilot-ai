@@ -312,6 +312,7 @@ describe('configuration', () => {
       'embeddings on the bill of the owner next to a paid mode',
       { AI_BYOK_ENABLED: 'true', EMBEDDING_PROVIDER: 'openai', OPENAI_API_KEY: 'x' },
     ],
+    ['longer messages', { AI_BYOK_ENABLED: 'true', CHAT_MAX_INPUT_CHARS: '1001' }],
     ['a raised daily limit', { AI_SPONSORED_CALLS_PER_DAY: '51' }],
     ['a test server outside of tests', { AI_TEST_UPSTREAM: 'http://127.0.0.1:1' }],
     ['a test server elsewhere', { NODE_ENV: 'test', AI_TEST_UPSTREAM: 'http://evil.example' }],

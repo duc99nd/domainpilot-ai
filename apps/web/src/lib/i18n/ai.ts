@@ -129,7 +129,7 @@ const en = {
   errors: {
     AI_MODE_DISABLED: 'This mode is not switched on for this site.',
     AI_PAUSED: 'This mode is paused. Please try again later or use the demo.',
-    AI_STORE_UNAVAILABLE: 'Usage cannot be counted right now, so no paid request is sent.',
+    AI_STORE_UNAVAILABLE: 'The server cannot count usage right now, so nothing was sent to a model. Try again in a moment.',
     AI_BUSY: 'Too many conversations are running. Please try again in a moment.',
     AI_TURN_IN_PROGRESS: 'Your previous message is still being answered.',
     AI_TURN_DUPLICATE: 'This message has already been sent.',
@@ -286,7 +286,7 @@ const vi: typeof en = {
   errors: {
     AI_MODE_DISABLED: 'Trang này chưa bật chế độ này.',
     AI_PAUSED: 'Chế độ này đang tạm dừng. Hãy thử lại sau hoặc dùng bản demo.',
-    AI_STORE_UNAVAILABLE: 'Hiện không ghi được mức dùng nên không gửi yêu cầu trả phí nào.',
+    AI_STORE_UNAVAILABLE: 'Máy chủ hiện không ghi được lượt dùng nên không gửi gì tới mô hình. Hãy thử lại sau ít phút.',
     AI_BUSY: 'Đang có quá nhiều cuộc trò chuyện. Hãy thử lại sau giây lát.',
     AI_TURN_IN_PROGRESS: 'Tin nhắn trước của bạn vẫn đang được trả lời.',
     AI_TURN_DUPLICATE: 'Tin nhắn này đã được gửi rồi.',
