@@ -1,4 +1,4 @@
-import type { ModelRoute } from './catalog.js';
+import { nanoFromUsd, type ModelRoute } from './catalog.js';
 
 /**
  * The only way a sponsored or visitor-paid request leaves the server.
@@ -25,14 +25,27 @@ export type UnknownReason =
   | 'network'
   | 'server'
   | 'rate_limit'
+  /** The provider refused the credential itself. */
   | 'auth'
+  /** An empty balance or a spent limit. */
   | 'payment'
+  /** Refused for another reason, such as a moderation rule. The credential may be fine. */
+  | 'forbidden'
   | 'rejected'
   | 'missing_usage'
   | 'model_mismatch';
 
+/** The provider used more than the server had assumed as the upper bound. */
+export type Breach = 'cost_above_bound' | 'tokens_above_limit';
+
 export type CallResult =
-  | { kind: 'metered'; inputTokens: number; outputTokens: number; costNano: number }
+  | {
+      kind: 'metered';
+      inputTokens: number;
+      outputTokens: number;
+      costNano: number;
+      breach?: Breach;
+    }
   /** The request left the server and its cost is not known: the reservation has to stay. */
   | { kind: 'unknown'; reason: UnknownReason; retryAfterMs: number | null };
 
@@ -40,7 +53,10 @@ export type CallResult =
 export interface CallGate {
   /** Called right before the request. Throws `CallRefusedError` to stop it. */
   reserve(call: { reserveNano: number }): Promise<string>;
-  /** The request never left the server. */
+  /**
+   * The request never left the server. Neither this nor `settle` may fail: what cannot be
+   * written now has to be kept, and to be written before the next reservation.
+   */
   release(ticket: string): Promise<void>;
   settle(ticket: string, result: CallResult): Promise<void>;
 }
@@ -68,22 +84,45 @@ class ProviderCallError extends Error {
 }
 
 /**
- * Tokens in a request, without a tokenizer (its tables need about 100 MB of memory).
- * Planner requests measure 4.2 bytes per token, so three ASCII characters per token leaves a
- * margin of 40 %; every other character counts as a whole token.
+ * Upper bound for the tokens of a request. A tokenizer would need about 130 MB of memory per
+ * vocabulary, and those of the current models are not public, so the text is counted by what
+ * is known about it:
+ *
+ * - Prompts and tool schemas are written in this repository. They measure 4.2 bytes per token.
+ * - Tool results, passages and earlier replies are ordinary text, down to 2.3 bytes per token
+ *   in Vietnamese.
+ * - A visitor can type anything. Only one token per byte is certain for that.
+ *
+ * `tokens.test.ts` compares the first two with two public tokenizers. Should a provider still
+ * report more than the limit, the payments stop (`tokens_above_limit`).
  */
-export function estimateTokens(text: string): number {
-  let ascii = 0;
-  let other = 0;
-  for (const char of text) {
-    if (char.charCodeAt(0) < 128) ascii += 1;
-    else other += 1;
-  }
-  return Math.ceil(ascii / 3) + other;
-}
+const FIXED_BYTES_PER_TOKEN = 3.5;
+const TEXT_BYTES_PER_TOKEN = 2;
 
-/** Tokens a provider may add around the messages and tools (roles, separators). */
-const FRAMING_TOKENS = 256;
+/** Tokens a provider may add around the messages and tools (roles, separators, instructions). */
+const FRAMING_TOKENS = 384;
+
+const jsonBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? '');
+
+/**
+ * @param visitorText What the visitor typed, when it is only a part of the last message. Null:
+ *   everything in the user messages comes from the visitor.
+ */
+export function tokenBound(body: string, visitorText: string | null): number {
+  const { messages } = JSON.parse(body) as { messages: Array<{ role: string; content: unknown }> };
+  const dynamic = messages.filter((m) => m.role !== 'system');
+  const dynamicBytes = dynamic.reduce((sum, m) => sum + jsonBytes(m), 0);
+  const visitorBytes =
+    visitorText === null
+      ? dynamic.reduce((sum, m) => sum + (m.role === 'user' ? jsonBytes(m.content) : 0), 0)
+      : Math.min(jsonBytes(visitorText), dynamicBytes);
+  return (
+    Math.ceil((Buffer.byteLength(body) - dynamicBytes) / FIXED_BYTES_PER_TOKEN) +
+    Math.ceil((dynamicBytes - visitorBytes) / TEXT_BYTES_PER_TOKEN) +
+    visitorBytes +
+    FRAMING_TOKENS
+  );
+}
 
 /** The most a request can cost: no tokenizer produces more tokens than there are bytes. */
 export function worstCaseNano(
@@ -96,8 +135,9 @@ export function worstCaseNano(
   );
 }
 
-/** Upper bound of the bytes that `estimateTokens` lets through (four bytes per character). */
-export const maxRequestBytes = (maxInputTokens: number) => maxInputTokens * 4;
+/** Upper bound of the bytes that `tokenBound` lets through. */
+export const maxRequestBytes = (maxInputTokens: number) =>
+  Math.floor((maxInputTokens - FRAMING_TOKENS) * FIXED_BYTES_PER_TOKEN);
 
 /** Fields copied from the SDK's request. Everything else is dropped. */
 const ALLOWED_FIELDS = ['messages', 'tools', 'tool_choice', 'stream'] as const;
@@ -124,6 +164,8 @@ export class MeteredTransport {
    * which no longer tells a timeout from a cancellation.
    */
   signal: AbortSignal | undefined;
+  /** See `tokenBound`. */
+  visitorText: string | null = null;
   /** Sum of the known costs; null after a call whose cost is unknown. */
   costNano: number | null = 0;
 
@@ -144,18 +186,18 @@ export class MeteredTransport {
     const reasonFor = () => abortReason(this.signal) ?? abortReason(signal) ?? 'network';
     let ticket: string;
     let request: { body: string; streaming: boolean };
+    let reserveNano: number;
     let credential: string;
     try {
       request = this.prepare(input, init);
       if (this.sent >= this.limits.maxCallsPerTurn) throw new CallRefusedError('AI_BUSY');
       signal?.throwIfAborted();
-      ticket = await gate.reserve({
-        reserveNano: worstCaseNano(
-          route,
-          Buffer.byteLength(request.body),
-          this.limits.maxOutputTokens,
-        ),
-      });
+      reserveNano = worstCaseNano(
+        route,
+        Buffer.byteLength(request.body),
+        this.limits.maxOutputTokens,
+      );
+      ticket = await gate.reserve({ reserveNano });
     } catch (error) {
       // Whatever went wrong here, nothing was sent. Without a record there is no permission.
       if (!signal?.aborted)
@@ -166,15 +208,16 @@ export class MeteredTransport {
     try {
       // Cancelled, or disconnected, while the reservation was being written: nothing was sent.
       signal?.throwIfAborted();
+      // The last step before the request: the permission may have ended a moment ago.
       credential = this.options.credential();
     } catch (error) {
-      await gate.release(ticket);
       if (error instanceof CallRefusedError) this.refusal = error;
+      await gate.release(ticket);
       throw error;
     }
 
     this.sent += 1;
-    const settle = this.settler(ticket);
+    const settle = this.settler(ticket, reserveNano);
     let response: Response;
     try {
       response = await globalThis.fetch(this.options.resolve?.(route.chatUrl) ?? route.chatUrl, {
@@ -224,32 +267,44 @@ export class MeteredTransport {
       ...route.body,
       [route.outputLimitField]: this.limits.maxOutputTokens,
     });
-    if (estimateTokens(body) + FRAMING_TOKENS > this.limits.maxInputTokens)
+    if (tokenBound(body, this.visitorText) > this.limits.maxInputTokens)
       throw new CallRefusedError('PROMPT_TOO_LARGE');
     return { body, streaming };
   }
 
   /** Reports the outcome once, whatever happens afterwards. */
-  private settler(ticket: string) {
+  private settler(ticket: string, reserveNano: number) {
     let done = false;
-    return async (result: CallResult) => {
+    return async (outcome: CallResult) => {
       if (done) return;
       done = true;
+      const breach = outcome.kind === 'metered' ? this.breachOf(outcome, reserveNano) : null;
+      const result = breach ? { ...outcome, breach } : outcome;
       this.costNano =
         this.costNano === null || result.kind === 'unknown'
           ? null
           : this.costNano + result.costNano;
-      // A failed write leaves the full reservation in place, which is the safe side.
-      await this.options.gate.settle(ticket, result).catch(() => undefined);
+      await this.options.gate.settle(ticket, result);
     };
   }
 
-  /** Report an error status. The body is read only for its machine-readable code. */
+  private breachOf(
+    { inputTokens, outputTokens, costNano }: Extract<CallResult, { kind: 'metered' }>,
+    reserveNano: number,
+  ): Breach | null {
+    if (costNano > reserveNano) return 'cost_above_bound';
+    const { maxInputTokens, maxOutputTokens } = this.limits;
+    return inputTokens > maxInputTokens || outputTokens > maxOutputTokens
+      ? 'tokens_above_limit'
+      : null;
+  }
+
+  /** Report an error status. The body is read only for its machine-readable codes. */
   private async failed(response: Response, settle: (r: CallResult) => Promise<void>) {
     const text = await readLimited(response, 20_000).catch(() => '');
-    const outOfCredit = /"(code|type)"\s*:\s*"insufficient[_a-z]*"/i.test(text);
-    const status = outOfCredit ? 402 : response.status;
-    await settle(unknown(reasonOf(status), retryAfter(response)));
+    const reason = reasonOf(response.status, errorIn(text));
+    await settle(unknown(reason, retryAfter(response)));
+    const status = { payment: 402, rate_limit: 429 }[reason as string] ?? response.status;
     return new Response(JSON.stringify({ error: { message: 'Provider request failed' } }), {
       status,
       headers: { 'content-type': 'application/json' },
@@ -341,7 +396,7 @@ export class MeteredTransport {
   }
 
   private problemWith(reply: Reply): UnknownReason | null {
-    if (reply.error) return reasonOf(Number(reply.error.code) || 500);
+    if (reply.error) return reasonOf(Number(reply.error.code) || 500, reply.error);
     // Some events carry no model. One that names another model is a substitution.
     if (reply.model && !isSameModel(this.options.route.model, reply.model)) return 'model_mismatch';
     return null;
@@ -357,14 +412,16 @@ export class MeteredTransport {
     const byTokens = input * route.inputNanoPerToken + output * route.outputNanoPerToken;
     if (!route.reportsCost)
       return { kind: 'metered', inputTokens: input, outputTokens: output, costNano: byTokens };
-    const cost = usage.cost;
-    if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0)
-      return unknown('missing_usage');
+    // With a key of the upstream provider in the account, `cost` is only the fee of OpenRouter.
+    const parts = usage.is_byok
+      ? [usage.cost, usage.cost_details?.upstream_inference_cost]
+      : [usage.cost];
+    if (!parts.every(isAmount)) return unknown('missing_usage');
     return {
       kind: 'metered',
       inputTokens: input,
       outputTokens: output,
-      costNano: Math.ceil(cost * 1e9 - 1e-3),
+      costNano: parts.reduce((sum, usd) => sum + nanoFromUsd(usd), 0),
     };
   }
 }
@@ -374,14 +431,22 @@ interface ReportedUsage {
   completion_tokens?: number;
   total_tokens?: number;
   cost?: number;
+  is_byok?: boolean;
+  cost_details?: { upstream_inference_cost?: number | null };
+}
+interface ReportedError {
+  code?: unknown;
+  type?: unknown;
+  metadata?: { limit_source?: unknown } | null;
 }
 interface Reply {
   model?: string;
   usage?: ReportedUsage;
-  error?: { code?: unknown };
+  error?: ReportedError;
 }
 
 const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
+const isAmount = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 
 /** The model itself or a dated snapshot of it, such as `name-2026-10-07` or `name-20261007`. */
 export function isSameModel(expected: string, actual: string): boolean {
@@ -402,9 +467,27 @@ function abortReason(signal: AbortSignal | undefined): UnknownReason | null {
     : 'cancelled';
 }
 
-function reasonOf(status: number): UnknownReason {
-  if (status === 401 || status === 403) return 'auth';
+function errorIn(text: string): ReportedError {
+  try {
+    return (JSON.parse(text) as Reply).error ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Only 401 says that the credential is not valid. OpenRouter also answers 403 for a flagged
+ * message and for a spent limit, and names the limit in `limit_source`.
+ */
+function reasonOf(status: number, error: ReportedError): UnknownReason {
+  const limit = String(error.metadata?.limit_source ?? '');
+  if (limit === 'openrouter_in_flight_budget') return 'rate_limit';
+  if (/(_key_limit|_credits|_budget)$/.test(limit)) return 'payment';
+  if ([error.code, error.type].some((c) => /^insufficient[_a-z]*$/i.test(String(c))))
+    return 'payment';
+  if (status === 401) return 'auth';
   if (status === 402) return 'payment';
+  if (status === 403) return 'forbidden';
   if (status === 429) return 'rate_limit';
   if (status === 408 || status === 504) return 'timeout';
   return status >= 500 ? 'server' : 'rejected';

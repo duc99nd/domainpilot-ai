@@ -43,6 +43,7 @@ export async function createExternalProvider(
     async plan(input) {
       let { history } = input;
       transport.signal = input.signal;
+      transport.visitorText = null;
       for (;;) {
         transport.refusal = null;
         try {
@@ -55,6 +56,7 @@ export async function createExternalProvider(
     },
     stream(input) {
       transport.signal = input.signal;
+      transport.visitorText = input.visitorText ?? null;
       return model.stream(input);
     },
   };

@@ -96,6 +96,8 @@ export interface LlmProvider {
   stream(input: {
     system: string;
     prompt: string;
+    /** The part of the prompt that the visitor typed. */
+    visitorText?: string;
     signal?: AbortSignal;
   }): AsyncGenerator<string, Usage>;
 }

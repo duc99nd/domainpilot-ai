@@ -439,6 +439,7 @@ export function buildAgentGraph(input: AgentInput, deps: AgentDeps, turn: Domain
       const generator = deps.provider.stream({
         system: turn.answerPrompt(state.language),
         prompt: answerUserPrompt(question, toolSummary, state.evidence),
+        visitorText: question,
         signal: withTimeout(deps.llmTimeoutMs, deps.signal),
       });
       let next = await generator.next();

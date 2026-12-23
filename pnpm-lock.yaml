@@ -390,6 +390,9 @@ importers:
       '@careguide/config':
         specifier: workspace:*
         version: link:../config
+      js-tiktoken:
+        specifier: 1.0.21
+        version: 1.0.21
     optionalDependencies:
       '@huggingface/transformers':
         specifier: 4.3.2

@@ -27,6 +27,8 @@ export interface CatalogProvider {
   chatUrl: string;
   /** Reads the state of a key. Documented by the provider as free of charge. */
   keyCheckUrl: string;
+  /** The key check also states the spending limit of the key and what is left of it. */
+  reportsLimit: boolean;
   /** OAuth with PKCE, for providers that document it for third-party applications. */
   oauth: { authorizeUrl: string; exchangeUrl: string } | null;
   /** Page where the owner of a key revokes it. */
@@ -55,6 +57,8 @@ function pinned(upstream: string, price: ModelPrice): CatalogModel['body'] {
 }
 
 const SMALL: ModelPrice = { inputUsdPerMTok: 0.125, outputUsdPerMTok: 0.5 };
+/** The list of OpenAI also has a price for prompts that stay in the cache for 12 hours. */
+const SMALL_DIRECT: ModelPrice = { inputUsdPerMTok: 0.25, outputUsdPerMTok: 0.5 };
 
 export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
   {
@@ -62,6 +66,7 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     label: 'OpenRouter',
     chatUrl: 'https://openrouter.ai/api/v1/chat/completions',
     keyCheckUrl: 'https://openrouter.ai/api/v1/key',
+    reportsLimit: true,
     oauth: {
       authorizeUrl: 'https://openrouter.ai/auth',
       exchangeUrl: 'https://openrouter.ai/api/v1/auth/keys',
@@ -84,13 +89,15 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
       },
     ],
     priceSource: 'https://openrouter.ai/api/v1/models',
-    priceReviewedOn: '2026-12-22',
+    priceReviewedOn: '2026-12-23',
   },
   {
     id: 'openai',
     label: 'OpenAI',
     chatUrl: 'https://api.openai.com/v1/chat/completions',
     keyCheckUrl: 'https://api.openai.com/v1/models',
+    // No documented way for a key to read its own limit. Offered only if the owner allows it.
+    reportsLimit: false,
     // OpenAI documents no way for a visitor to lend a key to somebody else's website.
     oauth: null,
     revokeUrl: 'https://platform.openai.com/api-keys',
@@ -100,13 +107,13 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
       {
         id: 'gpt-6-luna',
         label: 'GPT-6 Luna',
-        price: SMALL,
+        price: SMALL_DIRECT,
         // Chat Completions accepts tools for this model only without reasoning.
         body: { reasoning_effort: 'none', store: false },
       },
     ],
     priceSource: 'https://developers.openai.com/api/docs/pricing',
-    priceReviewedOn: '2026-12-22',
+    priceReviewedOn: '2026-12-23',
   },
 ];
 
@@ -128,8 +135,13 @@ export interface ModelRoute {
 /** 1 USD per million tokens is 1,000 nano-dollars per token. */
 export const nanoPerToken = (usdPerMTok: number) => Math.ceil(usdPerMTok * 1000 - 1e-6);
 export const usdFromNano = (nano: number) => nano / 1e9;
-/** Rounded up when it is a cost; round a limit down with `Math.floor` instead. */
+/** Rounded up: for a cost. The small offset hides the error of the binary fraction. */
 export const nanoFromUsd = (usd: number) => Math.ceil(usd * 1e9 - 1e-3);
+/** Rounded down: for a limit. */
+export const nanoWithinUsd = (usd: number) => Math.floor(usd * 1e9 + 1e-3);
+
+export const catalogProvider = (id: string): CatalogProvider | undefined =>
+  PROVIDER_CATALOG.find((p) => p.id === id);
 
 export function catalogRoute(providerId: string, modelId: string): ModelRoute | null {
   const provider = PROVIDER_CATALOG.find((p) => p.id === providerId);

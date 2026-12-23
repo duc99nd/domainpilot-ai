@@ -11,7 +11,6 @@ import {
   CallRefusedError,
   DEFAULT_CALL_LIMITS,
   MeteredTransport,
-  estimateTokens,
   isSameModel,
   maxRequestBytes,
   worstCaseNano,
@@ -123,7 +122,7 @@ describe('metered transport', () => {
     ]);
     // One token per byte is more than any tokenizer produces.
     const bytes = Buffer.byteLength(String(sent[0]!.init.body));
-    expect(g.reserved[0]).toBe((bytes + 256) * 125 + 512 * 500);
+    expect(g.reserved[0]).toBe((bytes + 384) * 125 + 512 * 500);
     expect(transport).toMatchObject({ sent: 1, costNano: 15_100 });
   });
 
@@ -142,7 +141,7 @@ describe('metered transport', () => {
       kind: 'metered',
       inputTokens: 100,
       outputTokens: 50,
-      costNano: 100 * 125 + 50 * 500,
+      costNano: 100 * OPENAI.inputNanoPerToken + 50 * OPENAI.outputNanoPerToken,
     });
   });
 
@@ -170,11 +169,121 @@ describe('metered transport', () => {
     ).rejects.toThrow('PROMPT_TOO_LARGE');
     expect(transport.isTooLarge()).toBe(true);
     expect([sent.length, g.log.length]).toEqual([0, 0]);
-    // The most bytes that pass: emoji of four bytes that count as one token each.
-    await post(transport, body({ messages: [{ role: 'user', content: '😀'.repeat(3700) }] }));
+    // Exactly at the limit, with the kind of text that allows the most bytes; then above it.
     const max = worstCaseNano(ROUTE, maxRequestBytes(DEFAULT_CALL_LIMITS.maxInputTokens));
-    expect(g.reserved[0]).toBeLessThanOrEqual(max);
-    expect(estimateTokens('ăâđ')).toBe(3);
+    const system = (bytes: number) =>
+      body({ messages: [{ role: 'system', content: 'p'.repeat(bytes) }] });
+    let fits = 0;
+    for (let step = 8192; step >= 1; step /= 2) {
+      const accepted = await post(transport, system(fits + step)).then(
+        () => true,
+        () => false,
+      );
+      // The limit of three requests per turn is not the subject here.
+      transport.sent = 0;
+      if (accepted) fits += step;
+    }
+    expect(fits).toBeGreaterThan(12_000);
+    expect(Math.max(...g.reserved)).toBeLessThanOrEqual(max);
+    expect(Math.max(...g.reserved)).toBeGreaterThan(max * 0.99);
+  });
+
+  it('counts every byte that a visitor typed, and not only the letters', async () => {
+    upstream(() => json({ usage: USAGE }));
+    const transport = new MeteredTransport({
+      route: ROUTE,
+      gate: gate().value,
+      credential: () => KEY,
+    });
+    const typed = (content: string) =>
+      post(transport, body({ messages: [{ role: 'user', content }] }));
+    await typed('#'.repeat(3500));
+    await expect(typed('#'.repeat(3800))).rejects.toThrow('PROMPT_TOO_LARGE');
+    await expect(typed('😀'.repeat(1000))).rejects.toThrow('PROMPT_TOO_LARGE');
+  });
+
+  it.each([
+    ['a cost above the reservation', { cost: 1 }, 'cost_above_bound'],
+    ['more input than allowed', { prompt_tokens: 4097, total_tokens: 4107 }, 'tokens_above_limit'],
+    ['more output than allowed', { completion_tokens: 513 }, 'tokens_above_limit'],
+    ['hidden reasoning above the limit', { total_tokens: 700 }, 'tokens_above_limit'],
+  ])('reports %s together with the real numbers', async (_, usage, breach) => {
+    upstream(() => json({ usage: { ...USAGE, ...usage } }));
+    const g = gate();
+    await post(new MeteredTransport({ route: ROUTE, gate: g.value, credential: () => KEY }));
+    expect(g.log[1]).toMatchObject({ kind: 'metered', breach });
+  });
+
+  it('adds what the upstream provider charges when the account has a key of its own', async () => {
+    const settled = async (usage: object) => {
+      upstream(() => json({ usage: { ...USAGE, cost: 0.000001, is_byok: true, ...usage } }));
+      const g = gate();
+      await post(new MeteredTransport({ route: ROUTE, gate: g.value, credential: () => KEY }));
+      return g.log[1];
+    };
+    expect(await settled({ cost_details: { upstream_inference_cost: 0.00002 } })).toMatchObject({
+      kind: 'metered',
+      costNano: 21_000,
+    });
+    for (const details of [
+      {},
+      { cost_details: null },
+      { cost_details: { upstream_inference_cost: null } },
+    ])
+      expect(await settled(details)).toMatchObject({ kind: 'unknown', reason: 'missing_usage' });
+  });
+
+  it.each([
+    ['401', 401, { code: 401 }, 'auth', 401],
+    [
+      '403 for a flagged message',
+      403,
+      { code: 403, metadata: { reasons: ['x'] } },
+      'forbidden',
+      403,
+    ],
+    [
+      '403 for a spent limit',
+      403,
+      { metadata: { limit_source: 'openrouter_key_limit' } },
+      'payment',
+      402,
+    ],
+    [
+      '402 for an empty account',
+      402,
+      { metadata: { limit_source: 'openrouter_credits' } },
+      'payment',
+      402,
+    ],
+    [
+      '402 while others run',
+      402,
+      { metadata: { limit_source: 'openrouter_in_flight_budget' } },
+      'rate_limit',
+      429,
+    ],
+    ['429 for an empty balance', 429, { code: 'insufficient_quota' }, 'payment', 402],
+    ['429', 429, { code: 429 }, 'rate_limit', 429],
+    ['400', 400, {}, 'rejected', 400],
+  ])('tells %s apart, before and inside a stream', async (_, status, error, reason, shown) => {
+    upstream(() => json({ error }, status));
+    const g = gate();
+    const transport = new MeteredTransport({ route: ROUTE, gate: g.value, credential: () => KEY });
+    expect((await post(transport)).status).toBe(shown);
+    expect(g.log[1]).toMatchObject({ kind: 'unknown', reason });
+
+    upstream(
+      () => new Response(`data: ${JSON.stringify({ error: { code: status, ...error } })}\n\n`),
+    );
+    const streamed = gate();
+    const other = new MeteredTransport({
+      route: ROUTE,
+      gate: streamed.value,
+      credential: () => KEY,
+    });
+    await expect((await post(other, body({ stream: true }))).text()).rejects.toThrow();
+    expect(streamed.log[1]).toMatchObject({ kind: 'unknown', reason });
   });
 
   it('gives the reservation back only when nothing was sent', async () => {
