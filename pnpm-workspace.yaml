@@ -29,6 +29,11 @@ minimumReleaseAgeExclude:
 # newest release that runs on every platform we support.
 overrides:
   onnxruntime-node: 1.23.2
+  # Patched releases of packages that onnxruntime-node 1.23.2 and Prisma 7.10.1 pin
+  # to vulnerable versions. Remove each line once its parent asks for a fixed one.
+  onnxruntime-node>adm-zip: 0.6.1
+  '@prisma/config>effect': 3.22.6
+  prisma>mysql2: 3.27.0
 
 permissions:
   ai:
